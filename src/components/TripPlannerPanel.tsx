@@ -67,7 +67,7 @@ interface TripPlannerPanelProps {
 }
 
 const QUICK_LANDMARKS: Array<{ label: string; stopCode: string }> = [
-  { label: 'Terminal Hospital General', stopCode: 'TERM-HG' },
+  { label: 'Terminal Zacatecas', stopCode: 'TERM-HG' },
   { label: 'Terminal Guadalupe Siglo XXI', stopCode: 'TERM-GPE' },
   { label: 'Plaza Bicentenario', stopCode: 'EX-24' },
   { label: 'La Feria / UAZ', stopCode: 'EX-27' },
@@ -259,7 +259,7 @@ export function TripPlannerPanel({
                 setOriginQuery(e.target.value);
                 setOpenDropdown('origin');
               }}
-              placeholder="Busca colonia, terminal o parada (ej. Colinas, Hospital General...)"
+              placeholder="Busca colonia, terminal o parada (ej. Colinas, Terminal Zacatecas...)"
               className="w-full pl-9 pr-8 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900 bg-white"
             />
             {originStop && (

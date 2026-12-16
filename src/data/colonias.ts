@@ -3,17 +3,18 @@ import { ColoniaEntry } from '../types/transit';
 export const COLONIAS_DIRECTORY: ColoniaEntry[] = [
   {
     id: 'terminal-hospital-general',
-    name: 'Hospital General de Zacatecas "Luz González Cosío"',
+    name: 'Terminal Zacatecas',
     municipality: 'Zacatecas',
     center: [22.77748, -102.61898],
     routes: ['TR1', 'AL03', 'AL20'],
     notes:
-      'Terminal Poniente del sistema PlataBús junto a Ciudad Gobierno. Conecta directamente con Troncal TR1 y alimentadoras AL03 y AL20.',
+      'Terminal Poniente de Zacatecas junto al Hospital General "Luz González Cosío" y Ciudad Gobierno. Conecta directamente con Troncal TR1 y alimentadoras AL03 y AL20.',
     aliases: [
+      'Terminal Zacatecas',
       'Hospital General',
+      'Hospital General de Zacatecas',
       'Luz Gonzalez Cosio',
       'Terminal Poniente',
-      'Hospital Zacatecas',
       'Ciudad Gobierno',
     ],
   },

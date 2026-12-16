@@ -59,7 +59,8 @@ test('defines both official Terminals and connects them directly in routing grap
   const termGpe = PLATABUS_NETWORK.stops[termGpeIdx];
   assert.equal(termHg.isTerminal, true);
   assert.equal(termGpe.isTerminal, true);
-  assert.ok(termHg.name.includes('Luz González Cosío'));
+  assert.equal(termHg.name, 'Terminal Zacatecas');
+  assert.ok((termHg.terminalAddress ?? '').includes('Luz González Cosío'));
   assert.ok((termGpe.terminalAddress ?? '').includes('98615'));
 
   const trip = planTrip(termHgIdx, termGpeIdx, 'balanced');
@@ -116,6 +117,7 @@ test('resolves colonias in both searchColonias and searchStops (case/accent inse
     assert.ok(stopResults.length >= 1, `Expected stop results matching colonia "${query}"`);
   }
 
+  assert.ok(searchStops('Terminal Zacatecas', 5).some((s) => s.stop.code === 'TERM-HG'));
   assert.equal(searchColonias('Aeropuerto').length, 0);
 });
 
@@ -125,6 +127,6 @@ test('generates readable shareable trip summary', () => {
   const trip = planTrip(orig, dest, 'balanced');
   assert.ok(trip);
   const txt = buildShareableTripSummary(trip);
-  assert.ok(txt.includes('PlataBús Zacatecas'));
+  assert.ok(txt.includes('PlataBús Line'));
   assert.ok(txt.includes('BUFA'));
 });

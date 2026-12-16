@@ -498,7 +498,7 @@ export function buildShareableTripSummary(plan: TripPlan): string {
   const origin = stops[plan.originStopIdx];
   const dest = stops[plan.destStopIdx];
   const lines = [
-    `Ruta PlataBús Zacatecas`,
+    `Ruta PlataBús Line`,
     `Origen: ${origin.name} (${origin.code})`,
     `Destino: ${dest.name} (${dest.code})`,
     `Duración estimada: ${plan.totalEstimatedMin} min | Transbordos: ${plan.transfers}`,

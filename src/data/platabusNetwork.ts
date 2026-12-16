@@ -33,12 +33,12 @@ export const CATEGORY_LABELS: Record<
 export const TRANSIT_TERMINALS: TerminalMeta[] = [
   {
     code: 'TERM-HG',
-    name: 'Terminal Hospital General de Zacatecas "Luz González Cosío"',
-    shortName: 'Hospital General',
-    address: 'Circuito Ciudad Gobierno s/n, Zona Poniente, Zacatecas, Zac.',
+    name: 'Terminal Zacatecas',
+    shortName: 'Terminal Zacatecas',
+    address: 'Junto al Hospital General "Luz González Cosío", Circuito Ciudad Gobierno, Zacatecas, Zac.',
     ll: [22.77748, -102.61898],
     description:
-      'Terminal Poniente de enlace con el Hospital General "Luz González Cosío", Troncal TR1 y alimentadoras AL03 y AL20 hacia Ciudad Administrativa.',
+      'Terminal Poniente de Zacatecas (junto al Hospital General "Luz González Cosío"), enlace de Troncal TR1 y alimentadoras AL03 y AL20 hacia Ciudad Administrativa.',
     routes: ['TR1', 'AL03', 'AL20'],
   },
   {
@@ -292,8 +292,9 @@ const ROUTE_DETAILS: Record<
     firstRun: '05:30',
     lastRun: '22:45',
     corridorSummary:
-      'Eje principal sobre Boulevard Adolfo López Mateos y Héroes de Chapultepec conectando Terminal Hospital General "Luz González Cosío", Zacatecas Centro y Terminal Guadalupe (Vialidad Siglo XXI).',
+      'Eje principal sobre Boulevard Adolfo López Mateos y Héroes de Chapultepec conectando Terminal Zacatecas (Hospital General), Zacatecas Centro y Terminal Guadalupe (Vialidad Siglo XXI).',
     colonias: [
+      'Terminal Zacatecas',
       'Hospital General "Luz González Cosío"',
       'Paseos del Valle',
       'Palacio de Justicia',
@@ -347,8 +348,8 @@ const ROUTE_DETAILS: Record<
     firstRun: '06:00',
     lastRun: '21:00',
     corridorSummary:
-      'Circuito de enlace entre Terminal Hospital General "Luz González Cosío", Paseos del Valle y Palacio de Justicia hacia Ciudad Administrativa.',
-    colonias: ['Hospital General "Luz González Cosío"', 'Paseos del Valle', 'Palacio de Justicia'],
+      'Circuito de enlace entre Terminal Zacatecas (Hospital General), Paseos del Valle y Palacio de Justicia hacia Ciudad Administrativa.',
+    colonias: ['Terminal Zacatecas', 'Hospital General "Luz González Cosío"', 'Paseos del Valle', 'Palacio de Justicia'],
   },
   AL04: {
     defaultFrequencyMin: 12,

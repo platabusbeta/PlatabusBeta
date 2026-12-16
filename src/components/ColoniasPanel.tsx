@@ -59,7 +59,7 @@ export function ColoniasPanel({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Ej. Colinas del Padre, Gavilanes, Hospital General, Siglo XXI..."
+            placeholder="Ej. Colinas del Padre, Gavilanes, Terminal Zacatecas, Siglo XXI..."
             className="w-full pl-9 pr-8 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900 bg-white"
           />
           {query && (

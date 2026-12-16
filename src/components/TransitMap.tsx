@@ -24,8 +24,14 @@ type BasemapId = 'osm' | 'esri_street' | 'satellite';
 type PickTarget = 'origin' | 'dest' | 'location' | null;
 
 const NETWORK_BOUNDS: L.LatLngBoundsExpression = [
-  [22.715, -102.632],
-  [22.805, -102.468],
+  [22.695, -102.656],
+  [22.794, -102.470],
+];
+
+// Hard pan/zoom boundary around Zacatecas–Guadalupe so the map never drifts to other states
+const SERVICE_AREA_MAX_BOUNDS: L.LatLngBoundsExpression = [
+  [22.675, -102.685],
+  [22.815, -102.440],
 ];
 
 interface TransitMapProps {
@@ -204,16 +210,31 @@ export function TransitMap({
     if (!containerRef.current || mapRef.current) return;
 
     const map = L.map(containerRef.current, {
-      center: [22.765, -102.555],
+      center: [22.758, -102.56],
       zoom: 12,
+      minZoom: 11,
+      maxZoom: 18,
+      maxBounds: SERVICE_AREA_MAX_BOUNDS,
+      maxBoundsViscosity: 1.0,
+      bounceAtZoomLimits: false,
+      worldCopyJump: false,
       zoomControl: true,
       preferCanvas: true,
     });
-    map.fitBounds(NETWORK_BOUNDS, { padding: [26, 26], maxZoom: 12 });
+    map.fitBounds(NETWORK_BOUNDS, { padding: [22, 22], maxZoom: 12 });
+    const clampServiceMinZoom = () => {
+      const fitted = map.getBoundsZoom(NETWORK_BOUNDS, false);
+      const nextMinZoom = Math.max(11, Math.min(12, fitted));
+      map.setMinZoom(nextMinZoom);
+      if (map.getZoom() < nextMinZoom) {
+        map.setZoom(nextMinZoom, { animate: false });
+      }
+    };
+    clampServiceMinZoom();
 
     const initialTile = L.tileLayer(BASEMAPS.osm.url, {
       attribution: BASEMAPS.osm.attribution,
-      maxZoom: 19,
+      maxZoom: 18,
     }).addTo(map);
 
     tileLayerRef.current = initialTile;
@@ -232,6 +253,7 @@ export function TransitMap({
 
     const observer = new ResizeObserver(() => {
       map.invalidateSize({ pan: false, animate: false });
+      clampServiceMinZoom();
     });
     observer.observe(containerRef.current);
 
@@ -616,7 +638,7 @@ export function TransitMap({
 
   const handleResetView = () => {
     mapRef.current?.fitBounds(NETWORK_BOUNDS, {
-      padding: [26, 26],
+      padding: [22, 22],
       maxZoom: 12,
       animate: true,
     });

@@ -19,7 +19,7 @@ export function TutorialPanel({ onGoToPlanner, onGoToColonias }: TutorialPanelPr
     <div className="space-y-4">
       <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2">
         <h2 className="text-base font-bold text-slate-900">
-          Tutorial: ¿Cómo funciona el sistema PlataBús Zacatecas?
+          Tutorial: ¿Cómo funciona el sistema PlataBús Line?
         </h2>
         <p className="text-xs text-slate-600 leading-relaxed">
           PlataBús organiza el transporte público de Zacatecas y Guadalupe mediante un modelo integrado de <b>2 tipos de rutas</b> (Troncales Verdes y Alimentadoras/Auxiliares Rosas) conectadas en <b>2 Terminales Oficiales</b>.
@@ -73,7 +73,7 @@ export function TutorialPanel({ onGoToPlanner, onGoToColonias }: TutorialPanelPr
                 Terminales Oficiales — Símbolo T
               </div>
               <p className="text-xs text-slate-600 leading-relaxed">
-                <b>Poniente:</b> Hospital General de Zacatecas &ldquo;Luz González Cosío&rdquo;.{' '}
+                <b>Poniente:</b> Terminal Zacatecas (junto al Hospital General &ldquo;Luz González Cosío&rdquo;).{' '}
                 <b>Oriente:</b> Terminal Guadalupe en Avenida (Vialidad) Siglo XXI, C.P. 98615.
               </p>
             </div>
