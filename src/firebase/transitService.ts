@@ -1,0 +1,500 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  limit,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  Unsubscribe,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import { ROUTE_CATALOG } from '../data/platabusNetwork';
+import {
+  AnnouncementRecord,
+  AnnouncementSeverity,
+  CorridaRecord,
+  CorridaStatus,
+  RouteCategory,
+  SuggestionCategory,
+  SuggestionRecord,
+  SuggestionStatus,
+} from '../types/transit';
+import { auth, db } from './config';
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+function toIsoString(val: unknown): string {
+  if (val instanceof Timestamp) {
+    return val.toDate().toISOString();
+  }
+  if (typeof val === 'string') return val;
+  return new Date().toISOString();
+}
+
+export function subscribeToCorridas(
+  onData: (records: Record<string, CorridaRecord>) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const path = 'corridas';
+  const q = query(
+    collection(db, path),
+    where('status', 'in', ['normal', 'demora', 'desvio', 'suspendida']),
+    limit(60)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const next: Record<string, CorridaRecord> = {};
+      snap.docs.forEach((d) => {
+        const raw = d.data();
+        const code = String(raw.routeCode ?? d.id);
+        if (code === 'CT-1' || code === 'CT-2' || code.startsWith('AP-')) {
+          return;
+        }
+        const rawCat = String(raw.category ?? 'alimentadora');
+        const category: RouteCategory =
+          rawCat === 'troncal' ? 'troncal' : 'alimentadora';
+        next[d.id] = {
+          routeCode: code,
+          routeName: String(raw.routeName ?? ''),
+          category,
+          frequencyMinutes: Number(raw.frequencyMinutes ?? 15),
+          firstRun: String(raw.firstRun ?? '06:00'),
+          lastRun: String(raw.lastRun ?? '21:30'),
+          status: (raw.status as CorridaStatus) ?? 'normal',
+          note: String(raw.note ?? ''),
+          updatedByUid: String(raw.updatedByUid ?? ''),
+          updatedAt: toIsoString(raw.updatedAt),
+        };
+      });
+      onData(next);
+    },
+    (error) => {
+      if (onError) onError(error);
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch {
+        // Logged via handleFirestoreError
+      }
+    }
+  );
+}
+
+export function subscribeToAnnouncements(
+  isAdminUser: boolean,
+  onData: (items: AnnouncementRecord[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const path = 'announcements';
+  const q = isAdminUser
+    ? query(collection(db, path), limit(50))
+    : query(collection(db, path), where('active', '==', true), limit(30));
+
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: AnnouncementRecord[] = snap.docs
+        .map((d) => {
+          const raw = d.data();
+          return {
+            id: d.id,
+            title: String(raw.title ?? ''),
+            message: String(raw.message ?? ''),
+            severity: (raw.severity as AnnouncementSeverity) ?? 'info',
+            affectedRoutes: Array.isArray(raw.affectedRoutes)
+              ? raw.affectedRoutes
+                  .map((x) => String(x))
+                  .filter((c) => c !== 'CT-1' && c !== 'CT-2')
+                  .slice(0, 10)
+              : [],
+            waitMinutes: Number(raw.waitMinutes ?? 0),
+            colonia: String(raw.colonia ?? ''),
+            active: Boolean(raw.active),
+            createdByUid: String(raw.createdByUid ?? ''),
+            createdAt: toIsoString(raw.createdAt),
+            updatedAt: toIsoString(raw.updatedAt),
+          };
+        })
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      onData(items);
+    },
+    (error) => {
+      if (onError) onError(error);
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch {
+        // Logged via handleFirestoreError
+      }
+    }
+  );
+}
+
+export function subscribeToSuggestions(
+  onData: (items: SuggestionRecord[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const path = 'suggestions';
+  const q = query(collection(db, path), limit(80));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: SuggestionRecord[] = snap.docs
+        .map((d) => {
+          const raw = d.data();
+          return {
+            id: d.id,
+            title: String(raw.title ?? ''),
+            category: (raw.category as SuggestionCategory) ?? 'otro',
+            message: String(raw.message ?? ''),
+            authorName: String(raw.authorName ?? ''),
+            status: (raw.status as SuggestionStatus) ?? 'pendiente',
+            adminNote: String(raw.adminNote ?? ''),
+            createdAt: toIsoString(raw.createdAt),
+            updatedAt: toIsoString(raw.updatedAt),
+          };
+        })
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      onData(items);
+    },
+    (error) => {
+      if (onError) onError(error);
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch {
+        // Logged via handleFirestoreError
+      }
+    }
+  );
+}
+
+export async function createSuggestion(input: {
+  title: string;
+  category: SuggestionCategory;
+  message: string;
+  authorName: string;
+}): Promise<void> {
+  const cleanTitle = input.title.trim().slice(0, 120);
+  const cleanMessage = input.message.trim().slice(0, 800);
+  if (cleanTitle.length < 3 || cleanMessage.length < 5) {
+    throw new Error('Escribe un asunto breve (mín. 3 letras) y tu sugerencia (mín. 5 letras).');
+  }
+
+  const id = `sug_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  const path = `suggestions/${id}`;
+  const payload = {
+    title: cleanTitle,
+    category: input.category,
+    message: cleanMessage,
+    authorName: input.authorName.trim().slice(0, 80),
+    status: 'pendiente' as const,
+    adminNote: '',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, 'suggestions', id), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateSuggestionStatus(
+  id: string,
+  status: SuggestionStatus,
+  adminNote: string
+): Promise<void> {
+  const path = `suggestions/${id}`;
+  try {
+    await updateDoc(doc(db, 'suggestions', id), {
+      status,
+      adminNote: adminNote.trim().slice(0, 280),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteSuggestion(id: string): Promise<void> {
+  const path = `suggestions/${id}`;
+  try {
+    await deleteDoc(doc(db, 'suggestions', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function saveCorrida(
+  input: Omit<CorridaRecord, 'updatedByUid' | 'updatedAt'>,
+  uid: string
+): Promise<void> {
+  const routeCode = input.routeCode.trim().slice(0, 20);
+  if (!/^[a-zA-Z0-9_-]+$/.test(routeCode)) {
+    throw new Error('Código de ruta inválido.');
+  }
+  const cleanName = input.routeName.trim().slice(0, 120);
+  if (cleanName.length < 2) {
+    throw new Error('El nombre de la ruta debe tener al menos 2 caracteres.');
+  }
+  const path = `corridas/${routeCode}`;
+  const payload = {
+    routeCode,
+    routeName: cleanName,
+    category: input.category,
+    frequencyMinutes: Math.min(180, Math.max(1, Math.round(input.frequencyMinutes))),
+    firstRun: /^\d{2}:\d{2}$/.test(input.firstRun) ? input.firstRun : '06:00',
+    lastRun: /^\d{2}:\d{2}$/.test(input.lastRun) ? input.lastRun : '21:30',
+    status: input.status,
+    note: input.note.trim().slice(0, 280),
+    updatedByUid: uid,
+    updatedAt: serverTimestamp(),
+  };
+  try {
+    await setDoc(doc(db, 'corridas', routeCode), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteCorridaOverride(routeCode: string): Promise<void> {
+  const cleanCode = routeCode.trim().slice(0, 20);
+  const path = `corridas/${cleanCode}`;
+  try {
+    await deleteDoc(doc(db, 'corridas', cleanCode));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function createAnnouncement(
+  input: {
+    title: string;
+    message: string;
+    severity: AnnouncementSeverity;
+    affectedRoutes: string[];
+    waitMinutes: number;
+    colonia: string;
+  },
+  uid: string
+): Promise<void> {
+  const id = `aviso_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  const path = `announcements/${id}`;
+  const payload = {
+    title: input.title.trim().slice(0, 120),
+    message: input.message.trim().slice(0, 600),
+    severity: input.severity,
+    affectedRoutes: input.affectedRoutes
+      .map((r) => r.trim().slice(0, 20))
+      .filter(Boolean)
+      .slice(0, 10),
+    waitMinutes: Math.min(180, Math.max(0, Math.round(input.waitMinutes))),
+    colonia: input.colonia.trim().slice(0, 100),
+    active: true,
+    createdByUid: uid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  try {
+    await setDoc(doc(db, 'announcements', id), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateAnnouncement(
+  id: string,
+  input: {
+    title: string;
+    message: string;
+    severity: AnnouncementSeverity;
+    affectedRoutes: string[];
+    waitMinutes: number;
+    colonia: string;
+    active: boolean;
+  }
+): Promise<void> {
+  const path = `announcements/${id}`;
+  const payload = {
+    title: input.title.trim().slice(0, 120),
+    message: input.message.trim().slice(0, 600),
+    severity: input.severity,
+    affectedRoutes: input.affectedRoutes
+      .map((r) => r.trim().slice(0, 20))
+      .filter(Boolean)
+      .slice(0, 10),
+    waitMinutes: Math.min(180, Math.max(0, Math.round(input.waitMinutes))),
+    colonia: input.colonia.trim().slice(0, 100),
+    active: input.active,
+    updatedAt: serverTimestamp(),
+  };
+  try {
+    await updateDoc(doc(db, 'announcements', id), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function toggleAnnouncementActive(
+  id: string,
+  active: boolean
+): Promise<void> {
+  const path = `announcements/${id}`;
+  try {
+    await updateDoc(doc(db, 'announcements', id), {
+      active,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function resolveAllActiveAnnouncements(
+  activeAnnouncements: AnnouncementRecord[]
+): Promise<number> {
+  const targets = activeAnnouncements.filter((a) => a.active).slice(0, 30);
+  if (targets.length === 0) return 0;
+  const batch = writeBatch(db);
+  targets.forEach((a) => {
+    batch.update(doc(db, 'announcements', a.id), {
+      active: false,
+      updatedAt: serverTimestamp(),
+    });
+  });
+  try {
+    await batch.commit();
+    return targets.length;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, 'announcements/batch');
+  }
+}
+
+export async function deleteAnnouncement(id: string): Promise<void> {
+  const path = `announcements/${id}`;
+  try {
+    await deleteDoc(doc(db, 'announcements', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function syncCatalogCorridas(
+  uid: string,
+  existingCodes: Set<string> = new Set(),
+  onlyMissing = true
+): Promise<number> {
+  const targets = onlyMissing
+    ? ROUTE_CATALOG.filter((r) => !existingCodes.has(r.code))
+    : ROUTE_CATALOG;
+  if (targets.length === 0) return 0;
+
+  const batch = writeBatch(db);
+  targets.forEach((route) => {
+    const ref = doc(db, 'corridas', route.code);
+    batch.set(ref, {
+      routeCode: route.code,
+      routeName: route.name.slice(0, 120),
+      category: route.category,
+      frequencyMinutes: route.defaultFrequencyMin,
+      firstRun: route.firstRun,
+      lastRun: route.lastRun,
+      status: 'normal',
+      note: 'Operación regular conforme a horario programado.',
+      updatedByUid: uid,
+      updatedAt: serverTimestamp(),
+    });
+  });
+  try {
+    await batch.commit();
+    return targets.length;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'corridas/batch');
+  }
+}
+
+export async function normalizeDelayedCorridas(
+  liveCorridas: Record<string, CorridaRecord>,
+  uid: string
+): Promise<number> {
+  const delayed = Object.values(liveCorridas).filter(
+    (c) => c.status !== 'normal'
+  );
+  if (delayed.length === 0) return 0;
+  const batch = writeBatch(db);
+  delayed.forEach((c) => {
+    batch.set(doc(db, 'corridas', c.routeCode), {
+      routeCode: c.routeCode,
+      routeName: c.routeName.slice(0, 120),
+      category: c.category,
+      frequencyMinutes: c.frequencyMinutes,
+      firstRun: c.firstRun,
+      lastRun: c.lastRun,
+      status: 'normal',
+      note: 'Servicio normalizado por operación.',
+      updatedByUid: uid,
+      updatedAt: serverTimestamp(),
+    });
+  });
+  try {
+    await batch.commit();
+    return delayed.length;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'corridas/normalize-batch');
+  }
+}

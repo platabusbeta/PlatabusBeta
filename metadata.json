@@ -1,0 +1,6 @@
+{
+  "name": "PlataBús Zacatecas · Planeador de Rutas",
+  "description": "Sistema inteligente de transporte público PlataBús Zacatecas-Guadalupe: cálculo de rutas, búsqueda por colonias, tutorial, mapas y panel de operación.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

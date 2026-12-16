@@ -1,0 +1,212 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'vizj110601_26@cetis113.edu.mx';
+    }
+
+    function isValidCorrida(data) {
+      return data.keys().hasAll([
+          'routeCode',
+          'routeName',
+          'category',
+          'frequencyMinutes',
+          'firstRun',
+          'lastRun',
+          'status',
+          'note',
+          'updatedByUid',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'routeCode',
+          'routeName',
+          'category',
+          'frequencyMinutes',
+          'firstRun',
+          'lastRun',
+          'status',
+          'note',
+          'updatedByUid',
+          'updatedAt'
+        ])
+        && data.routeCode is string && data.routeCode.size() >= 2 && data.routeCode.size() <= 20 && data.routeCode.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.routeName is string && data.routeName.size() >= 2 && data.routeName.size() <= 120
+        && data.category in ['alimentadora', 'troncal']
+        && (data.frequencyMinutes is int || data.frequencyMinutes is float) && data.frequencyMinutes >= 1 && data.frequencyMinutes <= 180
+        && data.firstRun is string && data.firstRun.size() == 5 && data.firstRun.matches('^([01]\\d|2[0-3]):[0-5]\\d$')
+        && data.lastRun is string && data.lastRun.size() == 5 && data.lastRun.matches('^([01]\\d|2[0-3]):[0-5]\\d$')
+        && data.status in ['normal', 'demora', 'desvio', 'suspendida']
+        && data.note is string && data.note.size() <= 280
+        && data.updatedByUid is string && data.updatedByUid == request.auth.uid && data.updatedByUid.size() <= 128
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll([
+          'title',
+          'message',
+          'severity',
+          'affectedRoutes',
+          'waitMinutes',
+          'colonia',
+          'active',
+          'createdByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title',
+          'message',
+          'severity',
+          'affectedRoutes',
+          'waitMinutes',
+          'colonia',
+          'active',
+          'createdByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 120
+        && data.message is string && data.message.size() >= 5 && data.message.size() <= 600
+        && data.severity in ['info', 'demora', 'critico']
+        && data.affectedRoutes is list && data.affectedRoutes.size() <= 10
+        && (data.affectedRoutes.size() == 0 || (data.affectedRoutes[0] is string && data.affectedRoutes[0].size() <= 20))
+        && (data.waitMinutes is int || data.waitMinutes is float) && data.waitMinutes >= 0 && data.waitMinutes <= 180
+        && data.colonia is string && data.colonia.size() <= 100
+        && data.active is bool
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidSuggestion(data) {
+      return data.keys().hasAll([
+          'title',
+          'category',
+          'message',
+          'authorName',
+          'status',
+          'adminNote',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title',
+          'category',
+          'message',
+          'authorName',
+          'status',
+          'adminNote',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 120
+        && data.category in ['rutas', 'mapa', 'datos', 'funcion', 'otro']
+        && data.message is string && data.message.size() >= 5 && data.message.size() <= 800
+        && data.authorName is string && data.authorName.size() <= 80
+        && data.status in ['pendiente', 'en_revision', 'implementada', 'descartada']
+        && data.adminNote is string && data.adminNote.size() <= 280
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    match /corridas/{routeId} {
+      allow get: if isValidId(routeId);
+      allow list: if resource.data.status in ['normal', 'demora', 'desvio', 'suspendida'];
+      allow create: if isAdmin()
+        && isValidId(routeId)
+        && isValidCorrida(incoming())
+        && incoming().routeCode == routeId;
+      allow update: if isAdmin()
+        && isValidId(routeId)
+        && isValidCorrida(incoming())
+        && incoming().routeCode == existing().routeCode
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'routeName',
+          'category',
+          'frequencyMinutes',
+          'firstRun',
+          'lastRun',
+          'status',
+          'note',
+          'updatedByUid',
+          'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(routeId);
+    }
+
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && (resource.data.active == true || isAdmin());
+      allow list: if resource.data.active == true || isAdmin();
+      allow create: if isAdmin()
+        && isValidId(announcementId)
+        && isValidAnnouncement(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(announcementId)
+        && isValidAnnouncement(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'message',
+          'severity',
+          'affectedRoutes',
+          'waitMinutes',
+          'colonia',
+          'active',
+          'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(announcementId);
+    }
+
+    match /suggestions/{suggestionId} {
+      allow get: if isAdmin() && isValidId(suggestionId);
+      allow list: if isAdmin();
+      allow create: if isValidId(suggestionId)
+        && isValidSuggestion(incoming())
+        && incoming().status == 'pendiente'
+        && incoming().adminNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(suggestionId)
+        && isValidSuggestion(incoming())
+        && incoming().title == existing().title
+        && incoming().category == existing().category
+        && incoming().message == existing().message
+        && incoming().authorName == existing().authorName
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'adminNote',
+          'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(suggestionId);
+    }
+  }
+}

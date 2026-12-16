@@ -1,0 +1,171 @@
+export type RouteCategory = 'alimentadora' | 'troncal';
+
+export type CorridaStatus = 'normal' | 'demora' | 'desvio' | 'suspendida';
+
+export type AnnouncementSeverity = 'info' | 'demora' | 'critico';
+
+export type RoutingPreference = 'balanced' | 'fewest_transfers' | 'fastest';
+
+export type SuggestionCategory = 'rutas' | 'mapa' | 'datos' | 'funcion' | 'otro';
+
+export type SuggestionStatus =
+  | 'pendiente'
+  | 'en_revision'
+  | 'implementada'
+  | 'descartada';
+
+export interface Stop {
+  code: string;
+  name: string;
+  ll: [number, number];
+  official: boolean;
+  route?: number;
+  traces: number[];
+  accessible?: boolean;
+  coloniaHint?: string;
+  isTerminal?: boolean;
+  terminalShortName?: string;
+  terminalAddress?: string;
+}
+
+export interface TerminalMeta {
+  code: string;
+  name: string;
+  shortName: string;
+  address: string;
+  ll: [number, number];
+  description: string;
+  routes: string[];
+}
+
+export interface Trace {
+  code: string;
+  name: string;
+  variant: number;
+  line: [number, number][];
+  group: string;
+  category: RouteCategory;
+}
+
+export interface NetworkData {
+  stops: Stop[];
+  traces: Trace[];
+  nodes: [number, number, number, number][];
+  edges: [number, number, number, number][];
+}
+
+export interface RouteMeta {
+  code: string;
+  name: string;
+  category: RouteCategory;
+  htmlGroup: string;
+  color: string;
+  traceIndices: number[];
+  defaultFrequencyMin: number;
+  firstRun: string;
+  lastRun: string;
+  corridorSummary: string;
+  colonias: string[];
+  avgSpeedKmh: number;
+}
+
+export interface CorridaRecord {
+  routeCode: string;
+  routeName: string;
+  category: RouteCategory;
+  frequencyMinutes: number;
+  firstRun: string;
+  lastRun: string;
+  status: CorridaStatus;
+  note: string;
+  updatedByUid: string;
+  updatedAt: string;
+}
+
+export interface AnnouncementRecord {
+  id: string;
+  title: string;
+  message: string;
+  severity: AnnouncementSeverity;
+  affectedRoutes: string[];
+  waitMinutes: number;
+  colonia: string;
+  active: boolean;
+  createdByUid: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SuggestionRecord {
+  id: string;
+  title: string;
+  category: SuggestionCategory;
+  message: string;
+  authorName: string;
+  status: SuggestionStatus;
+  adminNote: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ColoniaEntry {
+  id: string;
+  name: string;
+  municipality: 'Zacatecas' | 'Guadalupe';
+  center: [number, number];
+  routes: string[];
+  notes: string;
+  aliases?: string[];
+}
+
+export interface TripRideSegment {
+  type: 'ride';
+  traceIndex: number;
+  routeCode: string;
+  routeName: string;
+  category: RouteCategory;
+  color: string;
+  variant: number;
+  fromStopIdx: number;
+  toStopIdx: number;
+  intermediateStopIndices: number[];
+  distanceMeters: number;
+  estimatedRideMin: number;
+  estimatedWaitMin: number;
+  line: [number, number][];
+}
+
+export interface TripWalkSegment {
+  type: 'walk';
+  label: string;
+  fromStopIdx: number;
+  toStopIdx: number;
+  distanceMeters: number;
+  estimatedWalkMin: number;
+}
+
+export type TripSegment = TripRideSegment | TripWalkSegment;
+
+export interface TripPlan {
+  originStopIdx: number;
+  destStopIdx: number;
+  segments: TripSegment[];
+  totalBusMeters: number;
+  totalWalkMeters: number;
+  transfers: number;
+  estimatedRideMin: number;
+  estimatedWaitMin: number;
+  estimatedWalkMin: number;
+  totalEstimatedMin: number;
+}
+
+export interface SavedTrip {
+  id: string;
+  originCode: string;
+  originName: string;
+  destCode: string;
+  destName: string;
+  transfers: number;
+  totalMin: number;
+  savedAt: string;
+}

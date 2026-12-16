@@ -1,0 +1,222 @@
+{
+  "entities": {
+    "Corrida": {
+      "title": "Corrida",
+      "description": "Horario, frecuencia de paso y estado operativo de una ruta del sistema PlataBús.",
+      "type": "object",
+      "properties": {
+        "routeCode": {
+          "type": "string",
+          "description": "Código oficial de la ruta (ej. TR1, TR2, AL03).",
+          "minLength": 2,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "routeName": {
+          "type": "string",
+          "description": "Nombre descriptivo de la ruta.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "description": "Clasificación de la ruta en el sistema PlataBús.",
+          "enum": ["alimentadora", "troncal"]
+        },
+        "frequencyMinutes": {
+          "type": "number",
+          "description": "Frecuencia promedio de paso en minutos."
+        },
+        "firstRun": {
+          "type": "string",
+          "description": "Hora de primera corrida en formato HH:MM.",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+        },
+        "lastRun": {
+          "type": "string",
+          "description": "Hora de última corrida en formato HH:MM.",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+        },
+        "status": {
+          "type": "string",
+          "description": "Estado operativo actual de la ruta.",
+          "enum": ["normal", "demora", "desvio", "suspendida"]
+        },
+        "note": {
+          "type": "string",
+          "description": "Nota operativa breve para usuarios.",
+          "maxLength": 280
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "UID del administrador que realizó la actualización.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca temporal de última actualización."
+        }
+      },
+      "required": [
+        "routeCode",
+        "routeName",
+        "category",
+        "frequencyMinutes",
+        "firstRun",
+        "lastRun",
+        "status",
+        "note",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Anuncio en vivo de incidencias, desvíos y tiempos estimados de espera en el servicio PlataBús.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Título breve de la incidencia o aviso.",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "message": {
+          "type": "string",
+          "description": "Detalle de la situación en circulación.",
+          "minLength": 5,
+          "maxLength": 600
+        },
+        "severity": {
+          "type": "string",
+          "description": "Nivel de severidad del aviso.",
+          "enum": ["info", "demora", "critico"]
+        },
+        "affectedRoutes": {
+          "type": "array",
+          "description": "Lista acotada de códigos de ruta afectados (máximo 10)."
+        },
+        "waitMinutes": {
+          "type": "number",
+          "description": "Tiempo estimado adicional o intervalo de paso en minutos."
+        },
+        "colonia": {
+          "type": "string",
+          "description": "Colonia o zona afectada.",
+          "maxLength": 100
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Indica si el aviso está vigente para el público."
+        },
+        "createdByUid": {
+          "type": "string",
+          "description": "UID del administrador que creó el aviso.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca temporal de creación."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca temporal de actualización."
+        }
+      },
+      "required": [
+        "title",
+        "message",
+        "severity",
+        "affectedRoutes",
+        "waitMinutes",
+        "colonia",
+        "active",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Suggestion": {
+      "title": "Suggestion",
+      "description": "Sugerencias ciudadanas para mejorar la página, rutas, paradas o información.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Asunto breve de la sugerencia.",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "description": "Área de mejora sugerida.",
+          "enum": ["rutas", "mapa", "datos", "funcion", "otro"]
+        },
+        "message": {
+          "type": "string",
+          "description": "Descripción de la propuesta o cambio solicitado.",
+          "minLength": 5,
+          "maxLength": 800
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Nombre opcional o zona del usuario que envía la sugerencia.",
+          "maxLength": 80
+        },
+        "status": {
+          "type": "string",
+          "description": "Estado de revisión por el administrador.",
+          "enum": ["pendiente", "en_revision", "implementada", "descartada"]
+        },
+        "adminNote": {
+          "type": "string",
+          "description": "Nota interna o seguimiento de administración.",
+          "maxLength": 280
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca temporal de envío."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca temporal de última revisión."
+        }
+      },
+      "required": [
+        "title",
+        "category",
+        "message",
+        "authorName",
+        "status",
+        "adminNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/corridas/{routeId}": {
+      "schema": { "$ref": "#/entities/Corrida" },
+      "description": "Horarios, frecuencias de paso y estado operativo por ruta."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Avisos públicos de incidencias y demoras en tiempo real."
+    },
+    "/suggestions/{suggestionId}": {
+      "schema": { "$ref": "#/entities/Suggestion" },
+      "description": "Buzón de sugerencias ciudadanas para mejorar la plataforma."
+    }
+  }
+}
