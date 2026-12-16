@@ -1,13 +1,20 @@
 @import "tailwindcss";
 @import "leaflet/dist/leaflet.css";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   html,
   body {
     font-family: "DM Sans", system-ui, -apple-system, sans-serif;
-    background-color: #f8fafc;
+    background-color: #ffffff;
     color: #0f172a;
     -webkit-font-smoothing: antialiased;
+  }
+
+  html.dark,
+  html.dark body {
+    background-color: #000000;
+    color: #ffffff;
   }
 
   h1,
@@ -29,6 +36,26 @@
   background: #e2e8f0;
 }
 
+html.dark .leaflet-container {
+  background: #09090b;
+}
+
+/* Invert street tiles only in Negro contrast mode; never invert satellite photography */
+html.dark .map-basemap-streets .leaflet-tile-pane {
+  filter: invert(0.92) hue-rotate(180deg) contrast(1.08) brightness(0.94);
+}
+
+html.dark .leaflet-popup-content-wrapper,
+html.dark .leaflet-popup-tip {
+  background-color: #09090b;
+  color: #ffffff;
+  border: 1px solid #3f3f46;
+}
+
+html.dark .leaflet-popup-close-button {
+  color: #ffffff !important;
+}
+
 .airport-badge-icon {
   background: #111827;
   color: #facc15;
@@ -40,8 +67,4 @@
   font-size: 11px;
   font-weight: 700;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
-}
-
-.high-contrast-mode {
-  filter: contrast(1.12);
 }

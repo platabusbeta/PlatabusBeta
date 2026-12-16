@@ -135,6 +135,12 @@ export interface TripRideSegment {
   line: [number, number][];
 }
 
+export interface WalkStreetStep {
+  instruction: string;
+  streetName: string;
+  distanceMeters: number;
+}
+
 export interface TripWalkSegment {
   type: 'walk';
   label: string;
@@ -142,6 +148,16 @@ export interface TripWalkSegment {
   toStopIdx: number;
   distanceMeters: number;
   estimatedWalkMin: number;
+  path?: [number, number][];
+  steps?: WalkStreetStep[];
+  streetSource?: 'osm' | 'grid';
+}
+
+export interface MapFocusTarget {
+  coords: [number, number];
+  label?: string;
+  zoom?: number;
+  nonce: number;
 }
 
 export type TripSegment = TripRideSegment | TripWalkSegment;

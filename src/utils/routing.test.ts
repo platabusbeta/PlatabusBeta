@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import { COLONIAS_DIRECTORY } from '../data/colonias.ts';
 import { PLATABUS_NETWORK, ROUTE_BY_CODE, ROUTE_CATALOG } from '../data/platabusNetwork.ts';
@@ -7,6 +9,7 @@ import {
   findNearestStops,
   getNearestStopForColonia,
   getRouteCategoryCounts,
+  getStopsForRoute,
   haversineMeters,
   planTrip,
   searchColonias,
@@ -37,6 +40,128 @@ test('preserves only the 22 official HTML routes (40 traces) and removes Centro 
   const counts = getRouteCategoryCounts();
   assert.equal(counts.troncal, 2);
   assert.equal(counts.alimentadora, 20);
+});
+
+test('verifies exact 1:1 parity of all 36 Alimentadora/Auxiliar traces and Troncal corridor up to Martínez Domínguez with the HTML', () => {
+  const htmlPath = path.resolve(
+    process.cwd(),
+    'public/assets/aistudio/PlataB_s___Planeador_de_viajes___Versi_n_1.0_ba050f69.html'
+  );
+  const html = fs.readFileSync(htmlPath, 'utf8');
+  const match = html.match(/const network=(\{.*?\});/);
+  assert.ok(match, 'HTML reference must contain embedded const network');
+  const htmlNetwork = JSON.parse(match[1]) as {
+    stops: Array<{ code: string; ll: [number, number] }>;
+    traces: Array<{ code: string; variant: number; line: [number, number][] }>;
+  };
+
+  assert.equal(PLATABUS_NETWORK.traces.length, htmlNetwork.traces.length);
+  htmlNetwork.traces.forEach((ht, idx) => {
+    const appTrace = PLATABUS_NETWORK.traces[idx];
+    assert.equal(appTrace.code, ht.code);
+    assert.equal(appTrace.variant, ht.variant);
+    if (ht.code === 'TR1' || ht.code === 'TR2') {
+      // Unchanged corridor up to Martínez Domínguez matches HTML 1:1
+      if (ht.code === 'TR1' && ht.variant === 1) {
+        assert.deepEqual(appTrace.line.slice(0, 489), ht.line.slice(0, 489));
+      } else if (ht.code === 'TR1' && ht.variant === 2) {
+        assert.deepEqual(
+          appTrace.line.slice(appTrace.line.length - (ht.line.length - 89)),
+          ht.line.slice(89)
+        );
+      } else if (ht.code === 'TR2' && ht.variant === 1) {
+        assert.deepEqual(
+          appTrace.line.slice(28, 28 + (1229 - 85)),
+          ht.line.slice(85, 1229)
+        );
+      }
+      return;
+    }
+    assert.deepEqual(appTrace.line, ht.line);
+  });
+});
+
+test('routes TR1 and TR2 along Calzada Siglo XXI through EX-29, EX-30, EX-38, EX-39, and Terminal Guadalupe', () => {
+  const minDistToTrace = (code: string, variant: number, ll: [number, number]) => {
+    const tr = PLATABUS_NETWORK.traces.find((t) => t.code === code && t.variant === variant);
+    assert.ok(tr, `Missing trace ${code} v${variant}`);
+    return Math.min(...tr.line.map((pt) => haversineMeters(ll, pt)));
+  };
+
+  const ex29 = PLATABUS_NETWORK.stops.find((s) => s.code === 'EX-29')!;
+  const ex30 = PLATABUS_NETWORK.stops.find((s) => s.code === 'EX-30')!;
+  const ex38 = PLATABUS_NETWORK.stops.find((s) => s.code === 'EX-38')!;
+  const ex39 = PLATABUS_NETWORK.stops.find((s) => s.code === 'EX-39')!;
+  const termGpe = PLATABUS_NETWORK.stops.find((s) => s.code === 'TERM-GPE')!;
+
+  // No Siglo XXI official stops left orphaned
+  for (const s of [ex29, ex30, ex38, ex39]) {
+    assert.ok(s.traces.length >= 2, `Stop ${s.code} should belong to TR1 and TR2`);
+  }
+
+  // TR1 v1 (NB) & TR1 v2 (SB) & TR2 v1 (loop) pass directly on Calzada Siglo XXI
+  assert.ok(minDistToTrace('TR1', 1, ex29.ll) <= 15);
+  assert.ok(minDistToTrace('TR1', 1, ex30.ll) <= 15);
+  assert.ok(minDistToTrace('TR1', 1, termGpe.ll) <= 15);
+
+  assert.ok(minDistToTrace('TR1', 2, termGpe.ll) <= 15);
+  assert.ok(minDistToTrace('TR1', 2, ex38.ll) <= 15);
+  assert.ok(minDistToTrace('TR1', 2, ex39.ll) <= 15);
+
+  assert.ok(minDistToTrace('TR2', 1, ex29.ll) <= 15);
+  assert.ok(minDistToTrace('TR2', 1, ex30.ll) <= 15);
+  assert.ok(minDistToTrace('TR2', 1, ex38.ll) <= 15);
+  assert.ok(minDistToTrace('TR2', 1, ex39.ll) <= 15);
+
+  // Must NOT cut through Av. Villa de Guadalupe residential street [22.76481, -102.48215]
+  const wrongInnerStreet: [number, number] = [22.76481, -102.48215];
+  assert.ok(minDistToTrace('TR1', 1, wrongInnerStreet) > 500);
+  assert.ok(minDistToTrace('TR1', 2, wrongInnerStreet) > 500);
+  assert.ok(minDistToTrace('TR2', 1, wrongInnerStreet) > 500);
+
+  // Verify routing to/from Siglo XXI stops and AL11 transfer at Martínez Domínguez
+  const ex30Idx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'EX-30');
+  const bufaIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'EX-01');
+  const termGpeIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'TERM-GPE');
+  const al11EastIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'PP-0518');
+
+  const toTerm = planTrip(ex30Idx, termGpeIdx, 'balanced');
+  assert.ok(toTerm);
+  assert.equal(toTerm.transfers, 0);
+
+  const toCentro = planTrip(ex30Idx, bufaIdx, 'balanced');
+  assert.ok(toCentro);
+  assert.ok(toCentro.segments.some((s) => s.type === 'ride' && (s.routeCode === 'TR1' || s.routeCode === 'TR2')));
+
+  const al11ToTerm = planTrip(al11EastIdx, termGpeIdx, 'balanced');
+  assert.ok(al11ToTerm);
+  assert.ok(al11ToTerm.segments.some((s) => s.type === 'ride' && (s.routeCode === 'TR1' || s.routeCode === 'TR2')));
+  assert.ok(al11ToTerm.transfers <= 1);
+  assert.ok(al11ToTerm.totalWalkMeters <= 500);
+});
+
+test('orders Terminal Zacatecas and Terminal Guadalupe accurately along TR1, TR2, and AL13', () => {
+  const tr1V1 = getStopsForRoute('TR1', 1);
+  assert.equal(tr1V1[0].stop.code, 'TERM-HG');
+  assert.equal(tr1V1[tr1V1.length - 1].stop.code, 'TERM-GPE');
+  assert.ok(tr1V1.some((x) => x.stop.code === 'EX-29'));
+  assert.ok(tr1V1.some((x) => x.stop.code === 'EX-30'));
+
+  const tr1V2 = getStopsForRoute('TR1', 2);
+  assert.equal(tr1V2[0].stop.code, 'TERM-GPE');
+  assert.equal(tr1V2[tr1V2.length - 1].stop.code, 'TERM-HG');
+  assert.ok(tr1V2.some((x) => x.stop.code === 'EX-38'));
+  assert.ok(tr1V2.some((x) => x.stop.code === 'EX-39'));
+
+  const tr2V1 = getStopsForRoute('TR2', 1);
+  assert.equal(tr2V1[0].stop.code, 'TERM-GPE');
+  assert.equal(tr2V1[tr2V1.length - 1].stop.code, 'EX-30');
+  assert.ok(tr2V1.some((x) => x.stop.code === 'EX-38'));
+  assert.ok(tr2V1.some((x) => x.stop.code === 'EX-39'));
+  assert.ok(tr2V1.some((x) => x.stop.code === 'EX-29'));
+
+  const al13V1 = getStopsForRoute('AL13', 1);
+  assert.equal(al13V1[al13V1.length - 1].stop.code, 'TERM-GPE');
 });
 
 test('enforces exact color coding and HTML Auxiliares group metadata', () => {
@@ -89,7 +214,7 @@ test('every HTML route listed for each colonia passes within 800m of its center'
   }
 });
 
-test('calculates multi-modal trip from Alimentadora/Colonia across Zacatecas-Guadalupe', () => {
+test('calculates multi-modal trip from Alimentadora/Colonia across Zacatecas-Guadalupe with non-diagonal walk geometry', () => {
   const bufaIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'EX-01');
   const admvaIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'PP-0956');
   assert.ok(bufaIdx >= 0 && admvaIdx >= 0);
@@ -100,6 +225,12 @@ test('calculates multi-modal trip from Alimentadora/Colonia across Zacatecas-Gua
   assert.ok(trip.totalEstimatedMin > 10);
   const rides = trip.segments.filter((s) => s.type === 'ride');
   assert.ok(rides.some((r) => r.routeCode === 'AL20'));
+
+  const walks = trip.segments.filter((s) => s.type === 'walk');
+  for (const w of walks) {
+    assert.ok(w.steps && w.steps.length >= 1, 'Each walk segment should include street instructions');
+    assert.ok(w.path && w.path.length >= 2, 'Each walk segment should include path coordinates');
+  }
 });
 
 test('resolves colonias in both searchColonias and searchStops (case/accent insensitive)', () => {

@@ -13,6 +13,7 @@ import {
   PLATABUS_NETWORK,
 } from '../data/platabusNetwork';
 import {
+  MapFocusTarget,
   RouteCategory,
   TripPlan,
   TripRideSegment,
@@ -24,7 +25,7 @@ type BasemapId = 'osm' | 'esri_street' | 'satellite';
 type PickTarget = 'origin' | 'dest' | 'location' | null;
 
 const NETWORK_BOUNDS: L.LatLngBoundsExpression = [
-  [22.695, -102.656],
+  [22.694, -102.666],
   [22.794, -102.470],
 ];
 
@@ -46,7 +47,8 @@ interface TransitMapProps {
   activePlan: TripPlan | null;
   pickTarget: PickTarget;
   userLocation: { lat: number; lng: number; label: string } | null;
-  focusCoords: [number, number] | null;
+  focusTarget: MapFocusTarget | null;
+  themeMode?: 'blanco' | 'negro';
   onSelectOrigin: (stopIdx: number) => void;
   onSelectDest: (stopIdx: number) => void;
   onMapPickLocation: (lat: number, lng: number) => void;
@@ -91,7 +93,7 @@ function buildStopPopupElement(
   ).join(', ');
 
   const popupNode = document.createElement('div');
-  popupNode.className = 'min-w-[220px] space-y-2 text-slate-900';
+  popupNode.className = 'min-w-[220px] space-y-2 text-slate-900 dark:text-white';
 
   const typeText = stop.isTerminal
     ? 'Terminal Oficial PlataBús'
@@ -102,20 +104,20 @@ function buildStopPopupElement(
   popupNode.innerHTML = `
     <div>
       <div class="text-[11px] font-semibold uppercase tracking-wide ${
-        stop.isTerminal ? 'text-emerald-700' : 'text-slate-500'
+        stop.isTerminal ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500 dark:text-zinc-400'
       }">${stop.code} · ${typeText}</div>
-      <div class="text-sm font-bold text-slate-900 leading-snug mt-0.5">${stop.name}</div>
+      <div class="text-sm font-bold text-slate-900 dark:text-white leading-snug mt-0.5">${stop.name}</div>
       ${
         stop.terminalAddress
-          ? `<div class="text-xs text-slate-600 mt-0.5">${stop.terminalAddress}</div>`
+          ? `<div class="text-xs text-slate-600 dark:text-zinc-300 mt-0.5">${stop.terminalAddress}</div>`
           : ''
       }
       ${
         stop.coloniaHint && !stop.isTerminal
-          ? `<div class="text-[11px] text-slate-500 mt-0.5">Zona: ${stop.coloniaHint.split(' · ').slice(0, 2).join(', ')}</div>`
+          ? `<div class="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">Zona: ${stop.coloniaHint.split(' · ').slice(0, 2).join(', ')}</div>`
           : ''
       }
-      ${routeTags ? `<div class="text-xs text-slate-700 font-medium mt-1">Rutas: ${routeTags}</div>` : ''}
+      ${routeTags ? `<div class="text-xs text-slate-700 dark:text-zinc-200 font-medium mt-1">Rutas: ${routeTags}</div>` : ''}
     </div>
   `;
 
@@ -140,7 +142,7 @@ function buildStopPopupElement(
   btnFav.type = 'button';
   btnFav.textContent = isFav ? '★ Guardada' : '☆ Guardar';
   btnFav.className =
-    'px-2.5 py-1 rounded border border-slate-300 text-slate-800 text-xs font-medium cursor-pointer hover:bg-slate-100';
+    'px-2.5 py-1 rounded border border-slate-300 dark:border-zinc-600 text-slate-800 dark:text-white text-xs font-medium cursor-pointer hover:bg-slate-100 dark:hover:bg-zinc-800';
   btnFav.onclick = () => callbacks.onToggleFavoriteStop(stopIdx);
 
   const gmapsLink = document.createElement('a');
@@ -149,7 +151,7 @@ function buildStopPopupElement(
   gmapsLink.rel = 'noopener noreferrer';
   gmapsLink.textContent = 'Google Maps';
   gmapsLink.className =
-    'px-2.5 py-1 rounded border border-slate-300 text-slate-700 text-xs font-medium hover:bg-slate-100 inline-block';
+    'px-2.5 py-1 rounded border border-slate-300 dark:border-zinc-600 text-slate-700 dark:text-white text-xs font-medium hover:bg-slate-100 dark:hover:bg-zinc-800 inline-block';
 
   actions.append(btnOrig, btnDest, btnFav, gmapsLink);
   popupNode.append(actions);
@@ -168,7 +170,8 @@ export function TransitMap({
   activePlan,
   pickTarget,
   userLocation,
-  focusCoords,
+  focusTarget,
+  themeMode = 'blanco',
   onSelectOrigin,
   onSelectDest,
   onMapPickLocation,
@@ -184,6 +187,7 @@ export function TransitMap({
   const terminalsLayerRef = useRef<L.LayerGroup | null>(null);
   const tripLayerRef = useRef<L.LayerGroup | null>(null);
   const userLayerRef = useRef<L.LayerGroup | null>(null);
+  const focusLayerRef = useRef<L.LayerGroup | null>(null);
 
   const [basemap, setBasemap] = useState<BasemapId>('osm');
   const [isExpanded, setIsExpanded] = useState(false);
@@ -243,6 +247,7 @@ export function TransitMap({
     tripLayerRef.current = L.layerGroup().addTo(map);
     terminalsLayerRef.current = L.layerGroup().addTo(map);
     userLayerRef.current = L.layerGroup().addTo(map);
+    focusLayerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
 
     map.on('click', (e: L.LeafletMouseEvent) => {
@@ -286,12 +291,69 @@ export function TransitMap({
     map.getContainer().style.cursor = pickTarget ? 'crosshair' : '';
   }, [pickTarget]);
 
-  // Handle focus coordinates (e.g. from Colonia search or Stop selection)
+  // Render focused Colonia / Zone target cleanly without GPS interference
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !focusCoords) return;
-    map.setView(focusCoords, 14, { animate: true });
-  }, [focusCoords]);
+    const layer = focusLayerRef.current;
+    if (!map || !layer) return;
+    layer.clearLayers();
+    if (!focusTarget) return;
+
+    const targetZoom = focusTarget.zoom ?? 15;
+    map.setView(focusTarget.coords, targetZoom, { animate: true });
+
+    // Large zone highlight circle
+    L.circle(focusTarget.coords, {
+      radius: 260,
+      color: themeMode === 'negro' ? '#FFFFFF' : '#0F172A',
+      weight: 2.5,
+      dashArray: '6 5',
+      fillColor: '#16A34A',
+      fillOpacity: 0.16,
+    }).addTo(layer);
+
+    // Clear central marker + permanent tooltip/popup label
+    const pin = L.circleMarker(focusTarget.coords, {
+      radius: 8,
+      color: '#FFFFFF',
+      weight: 2.5,
+      fillColor: '#16A34A',
+      fillOpacity: 1,
+    }).addTo(layer);
+
+    if (focusTarget.label) {
+      pin.bindPopup(
+        `<div class="text-xs font-bold text-slate-900 dark:text-white">Zona: ${focusTarget.label}</div>`
+      );
+      pin.bindTooltip(focusTarget.label, {
+        permanent: true,
+        direction: 'top',
+        offset: [0, -10],
+      });
+    }
+  }, [focusTarget, themeMode]);
+
+  // Render user GPS location independently from focusTarget
+  useEffect(() => {
+    const layer = userLayerRef.current;
+    const map = mapRef.current;
+    if (!layer || !map) return;
+    layer.clearLayers();
+
+    if (!userLocation) return;
+
+    L.circleMarker([userLocation.lat, userLocation.lng], {
+      radius: 9,
+      color: '#FFFFFF',
+      weight: 2.5,
+      fillColor: '#2563EB',
+      fillOpacity: 1,
+    })
+      .bindTooltip(userLocation.label)
+      .addTo(layer);
+
+    map.setView([userLocation.lat, userLocation.lng], 14, { animate: true });
+  }, [userLocation]);
 
   // Render network routes
   useEffect(() => {
@@ -342,7 +404,7 @@ export function TransitMap({
       const line = L.polyline(trace.line, {
         color: baseColor,
         weight: baseWeight,
-        opacity: isFocused ? 0.98 : 0.8,
+        opacity: isFocused ? 0.98 : 0.82,
       }).addTo(layer);
 
       line.bindTooltip(
@@ -462,7 +524,7 @@ export function TransitMap({
     favoriteSet,
   ]);
 
-  // Always render Official Terminals with distinct Terminal (T) Symbols
+  // Always render Official Terminals with centered Terminal (T) Symbols
   useEffect(() => {
     const layer = terminalsLayerRef.current;
     if (!layer) return;
@@ -482,17 +544,17 @@ export function TransitMap({
       const icon = L.divIcon({
         className: 'platabus-terminal-marker',
         html: `
-          <div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);cursor:pointer;">
+          <div style="position:relative;width:28px;height:28px;cursor:pointer;">
             <div style="width:28px;height:28px;border-radius:8px;background:${bgColor};color:#ffffff;border:2.5px solid #ffffff;box-shadow:0 2px 8px rgba(15,23,42,0.45);display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;font-weight:800;font-size:13px;letter-spacing:-0.02em;">
               T
             </div>
-            <div style="margin-top:2px;padding:1px 6px;border-radius:4px;background:rgba(15,23,42,0.92);color:#ffffff;border:1px solid rgba(255,255,255,0.85);font-size:10px;font-weight:700;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,0.3);">
+            <div style="position:absolute;top:30px;left:50%;transform:translateX(-50%);padding:1px 6px;border-radius:4px;background:rgba(15,23,42,0.94);color:#ffffff;border:1px solid rgba(255,255,255,0.85);font-size:10px;font-weight:700;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,0.3);">
               ${stop.terminalShortName ?? stop.name}
             </div>
           </div>
         `,
-        iconSize: [0, 0],
-        iconAnchor: [0, 0],
+        iconSize: [28, 28],
+        iconAnchor: [14, 14],
       });
 
       const marker = L.marker(stop.ll, { icon, zIndexOffset: 900 });
@@ -517,7 +579,7 @@ export function TransitMap({
     });
   }, [originStopIdx, destStopIdx, favoriteSet]);
 
-  // Render active planned trip
+  // Render active planned trip (with street-following walk paths)
   useEffect(() => {
     const map = mapRef.current;
     const layer = tripLayerRef.current;
@@ -533,12 +595,20 @@ export function TransitMap({
         const wSeg = seg as TripWalkSegment;
         const a = PLATABUS_NETWORK.stops[wSeg.fromStopIdx].ll;
         const b = PLATABUS_NETWORK.stops[wSeg.toStopIdx].ll;
-        boundsPts.push(a, b);
-        L.polyline([a, b], {
-          color: '#B45309',
-          dashArray: '6 6',
-          weight: 4,
-          opacity: 0.95,
+        const walkPath = wSeg.path && wSeg.path.length >= 2 ? wSeg.path : [a, b];
+        boundsPts.push(...walkPath);
+
+        L.polyline(walkPath, {
+          color: '#FFFFFF',
+          weight: 7,
+          opacity: 0.9,
+        }).addTo(layer);
+
+        L.polyline(walkPath, {
+          color: '#D97706',
+          dashArray: '8 6',
+          weight: 4.5,
+          opacity: 1,
         })
           .bindTooltip(`${wSeg.label} (${formatDistance(wSeg.distanceMeters)})`)
           .addTo(layer);
@@ -603,39 +673,6 @@ export function TransitMap({
     }
   }, [activePlan]);
 
-  // Render user GPS location & focused colonia ring
-  useEffect(() => {
-    const layer = userLayerRef.current;
-    const map = mapRef.current;
-    if (!layer || !map) return;
-    layer.clearLayers();
-
-    if (focusCoords) {
-      L.circleMarker(focusCoords, {
-        radius: 15,
-        color: '#0F172A',
-        weight: 2,
-        dashArray: '4 4',
-        fillColor: '#16A34A',
-        fillOpacity: 0.14,
-      }).addTo(layer);
-    }
-
-    if (!userLocation) return;
-
-    L.circleMarker([userLocation.lat, userLocation.lng], {
-      radius: 9,
-      color: '#FFFFFF',
-      weight: 2.5,
-      fillColor: '#2563EB',
-      fillOpacity: 1,
-    })
-      .bindTooltip(userLocation.label)
-      .addTo(layer);
-
-    map.setView([userLocation.lat, userLocation.lng], 14, { animate: true });
-  }, [userLocation, focusCoords]);
-
   const handleResetView = () => {
     mapRef.current?.fitBounds(NETWORK_BOUNDS, {
       padding: [22, 22],
@@ -645,22 +682,22 @@ export function TransitMap({
   };
 
   const mapCenterStopUrl = useMemo(() => {
-    const ll: [number, number] = focusCoords ?? [22.765, -102.555];
+    const ll: [number, number] = focusTarget?.coords ?? [22.765, -102.555];
     return `https://www.google.com/maps/@${ll[0]},${ll[1]},13z`;
-  }, [focusCoords]);
+  }, [focusTarget]);
 
   return (
     <div
-      className={`relative bg-slate-100 border border-slate-200 rounded-xl overflow-hidden flex flex-col ${
+      className={`relative bg-slate-100 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl overflow-hidden flex flex-col ${
         isExpanded
           ? 'fixed inset-3 z-50 shadow-2xl'
           : 'h-[480px] lg:h-[calc(100vh-148px)] min-h-[440px]'
       }`}
     >
       {/* Map top overlay controls */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-white/95 border-b border-slate-200 z-20">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-white/95 dark:bg-zinc-950 border-b border-slate-200 dark:border-zinc-700 z-20">
         <div className="flex items-center gap-1.5 overflow-x-auto">
-          <Layers className="w-4 h-4 text-slate-500 shrink-0" />
+          <Layers className="w-4 h-4 text-slate-500 dark:text-zinc-400 shrink-0" />
           {(Object.keys(BASEMAPS) as BasemapId[]).map((id) => (
             <button
               key={id}
@@ -668,8 +705,8 @@ export function TransitMap({
               onClick={() => setBasemap(id)}
               className={`px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                 basemap === id
-                  ? 'bg-slate-900 text-white'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  ? 'bg-slate-900 dark:bg-white text-white dark:text-black'
+                  : 'bg-slate-100 dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-800'
               }`}
             >
               {BASEMAPS[id].label}
@@ -682,7 +719,7 @@ export function TransitMap({
             <button
               type="button"
               onClick={onCancelPick}
-              className="px-2.5 py-1 rounded-md text-xs font-semibold bg-amber-100 text-amber-900 border border-amber-300 whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-2.5 py-1 rounded-md text-xs font-semibold bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Crosshair className="w-3.5 h-3.5 inline mr-1" />
               Cancelar selección
@@ -692,7 +729,7 @@ export function TransitMap({
             href={mapCenterStopUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="px-2.5 py-1 rounded-md text-xs font-medium bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+            className="px-2.5 py-1 rounded-md text-xs font-medium bg-white dark:bg-zinc-900 border border-slate-300 dark:border-zinc-600 text-slate-700 dark:text-white hover:bg-slate-50 dark:hover:bg-zinc-800 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
           >
             <ExternalLink className="w-3.5 h-3.5" />
             Google Maps
@@ -701,7 +738,8 @@ export function TransitMap({
             type="button"
             onClick={handleResetView}
             title="Centrar mapa en Zacatecas–Guadalupe"
-            className="p-1.5 rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
+            aria-label="Centrar mapa en Zacatecas–Guadalupe"
+            className="p-1.5 rounded-md border border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-slate-700 dark:text-white hover:bg-slate-50 dark:hover:bg-zinc-800 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
@@ -709,7 +747,8 @@ export function TransitMap({
             type="button"
             onClick={() => setIsExpanded((prev) => !prev)}
             title={isExpanded ? 'Contraer mapa' : 'Ampliar mapa'}
-            className="p-1.5 rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
+            aria-label={isExpanded ? 'Contraer mapa' : 'Ampliar mapa'}
+            className="p-1.5 rounded-md border border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-slate-700 dark:text-white hover:bg-slate-50 dark:hover:bg-zinc-800 cursor-pointer"
           >
             {isExpanded ? (
               <Minimize2 className="w-3.5 h-3.5" />
@@ -722,7 +761,7 @@ export function TransitMap({
 
       {/* Pick instruction ribbon */}
       {pickTarget && (
-        <div className="bg-slate-900 text-white text-xs px-3 py-1.5 flex items-center justify-between z-20">
+        <div className="bg-slate-900 dark:bg-white text-white dark:text-black text-xs px-3 py-1.5 flex items-center justify-between z-20">
           <span>
             {pickTarget === 'origin'
               ? 'Haz clic en una parada o terminal del mapa para fijarla como Origen.'
@@ -740,29 +779,50 @@ export function TransitMap({
         </div>
       )}
 
+      {/* Focused Zone Ribbon */}
+      {focusTarget?.label && !activePlan && !selectedRouteCode && (
+        <div className="bg-emerald-50 dark:bg-zinc-900 border-b border-emerald-200 dark:border-zinc-700 text-emerald-950 dark:text-white text-xs px-3 py-1.5 flex items-center justify-between z-20">
+          <span className="truncate font-medium">
+            Zona enfocada: <b>{focusTarget.label}</b>
+          </span>
+          <button
+            type="button"
+            onClick={handleResetView}
+            className="underline font-semibold cursor-pointer ml-2 shrink-0"
+          >
+            Ver red completa
+          </button>
+        </div>
+      )}
+
       {/* Leaflet Canvas */}
-      <div ref={containerRef} className="w-full flex-1 z-10" />
+      <div
+        ref={containerRef}
+        className={`w-full flex-1 z-10 ${
+          basemap === 'satellite' ? 'map-basemap-satellite' : 'map-basemap-streets'
+        }`}
+      />
 
       {/* Bottom Legend Bar */}
-      <div className="bg-white/95 border-t border-slate-200 px-3 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-xs z-20">
+      <div className="bg-white/95 dark:bg-zinc-950 border-t border-slate-200 dark:border-zinc-700 px-3 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-xs z-20">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span className="inline-flex items-center gap-1.5 font-medium text-slate-800 whitespace-nowrap">
+          <span className="inline-flex items-center gap-1.5 font-medium text-slate-800 dark:text-white whitespace-nowrap">
             <span className="w-4 h-1 rounded-full bg-[#DB2777] inline-block" />
             <span className="w-2.5 h-2.5 rounded-full bg-[#DB2777] border border-white ring-1 ring-[#DB2777] inline-block" />
-            Alimentadora / Auxiliar y paradas (Rosa)
+            Alimentadora / Auxiliar (Rosa)
           </span>
-          <span className="inline-flex items-center gap-1.5 font-medium text-slate-800 whitespace-nowrap">
+          <span className="inline-flex items-center gap-1.5 font-medium text-slate-800 dark:text-white whitespace-nowrap">
             <span className="w-4 h-1.5 rounded-full bg-[#16A34A] inline-block" />
             Troncal (Verde)
           </span>
-          <span className="inline-flex items-center gap-1.5 font-medium text-slate-800 whitespace-nowrap">
-            <span className="w-4 h-4 rounded bg-slate-900 text-white text-[10px] font-extrabold inline-flex items-center justify-center">
+          <span className="inline-flex items-center gap-1.5 font-medium text-slate-800 dark:text-white whitespace-nowrap">
+            <span className="w-4 h-4 rounded bg-slate-900 dark:bg-white text-white dark:text-black text-[10px] font-extrabold inline-flex items-center justify-center">
               T
             </span>
             Terminales oficiales
           </span>
         </div>
-        <span className="text-[11px] text-slate-500 whitespace-nowrap">
+        <span className="text-[11px] text-slate-500 dark:text-zinc-400 whitespace-nowrap">
           Toca cualquier parada, terminal o trazo para ver detalles
         </span>
       </div>

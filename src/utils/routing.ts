@@ -15,6 +15,7 @@ import {
   TripSegment,
   TripWalkSegment,
 } from '../types/transit';
+import { buildOrthogonalWalkFallback } from './walking';
 
 export function haversineMeters(a: [number, number], b: [number, number]): number {
   const R = 6371000;
@@ -62,7 +63,16 @@ const nodesByStop: number[][] = (() => {
 
 function getAccessNodes(stopIdx: number, includeNearby = false): Array<{ n: number; dist: number }> {
   const exact = (nodesByStop[stopIdx] ?? []).map((n) => ({ n, dist: 0 }));
-  if (exact.length > 0 && !includeNearby) return exact;
+  if (exact.length > 0 && !includeNearby) {
+    const crossStreet = stops
+      .map((s, j) => ({
+        j,
+        d: haversineMeters(stops[stopIdx].ll, s.ll),
+      }))
+      .filter((x) => x.j !== stopIdx && (nodesByStop[x.j]?.length ?? 0) > 0 && x.d <= 360)
+      .flatMap((x) => nodesByStop[x.j].map((n) => ({ n, dist: x.d })));
+    return exact.concat(crossStreet);
+  }
 
   const nearby = stops
     .map((s, j) => ({
@@ -257,14 +267,23 @@ export function planTrip(
   const walkSpeedMPerMin = 75; // ~4.5 km/h
 
   if (nodes[raw.first][0] !== originStopIdx) {
-    const d = Math.max(10, Math.round(raw.startWalk));
+    const firstStopIdx = nodes[raw.first][0];
+    const fallbackWalk = buildOrthogonalWalkFallback(
+      stops[originStopIdx].ll,
+      stops[firstStopIdx].ll,
+      stops[firstStopIdx].name
+    );
+    const d = Math.max(10, Math.round(fallbackWalk.distanceMeters));
     segments.push({
       type: 'walk',
       label: 'Acceso peatonal a parada de abordaje',
       fromStopIdx: originStopIdx,
-      toStopIdx: nodes[raw.first][0],
+      toStopIdx: firstStopIdx,
       distanceMeters: d,
       estimatedWalkMin: Math.max(1, Math.round(d / walkSpeedMPerMin)),
+      path: fallbackWalk.path,
+      steps: fallbackWalk.steps,
+      streetSource: fallbackWalk.streetSource,
     });
   }
 
@@ -321,7 +340,12 @@ export function planTrip(
       rideRun = [];
       const fromIdx = nodes[e[0]][0];
       const toIdx = nodes[e[1]][0];
-      const d = Math.max(10, Math.round(e[2]));
+      const fallbackWalk = buildOrthogonalWalkFallback(
+        stops[fromIdx].ll,
+        stops[toIdx].ll,
+        stops[toIdx].name
+      );
+      const d = Math.max(10, Math.round(Math.max(e[2], fallbackWalk.distanceMeters)));
       const seg: TripWalkSegment = {
         type: 'walk',
         label: 'Transbordo entre rutas',
@@ -329,6 +353,9 @@ export function planTrip(
         toStopIdx: toIdx,
         distanceMeters: d,
         estimatedWalkMin: Math.max(1, Math.round(d / walkSpeedMPerMin)),
+        path: fallbackWalk.path,
+        steps: fallbackWalk.steps,
+        streetSource: fallbackWalk.streetSource,
       };
       segments.push(seg);
     } else {
@@ -338,14 +365,23 @@ export function planTrip(
   flushRide(rideRun);
 
   if (nodes[raw.last][0] !== destStopIdx) {
-    const d = Math.max(10, Math.round(raw.endWalk));
+    const lastStopIdx = nodes[raw.last][0];
+    const fallbackWalk = buildOrthogonalWalkFallback(
+      stops[lastStopIdx].ll,
+      stops[destStopIdx].ll,
+      stops[destStopIdx].name
+    );
+    const d = Math.max(10, Math.round(fallbackWalk.distanceMeters));
     segments.push({
       type: 'walk',
       label: 'Acceso peatonal al destino',
-      fromStopIdx: nodes[raw.last][0],
+      fromStopIdx: lastStopIdx,
       toStopIdx: destStopIdx,
       distanceMeters: d,
       estimatedWalkMin: Math.max(1, Math.round(d / walkSpeedMPerMin)),
+      path: fallbackWalk.path,
+      steps: fallbackWalk.steps,
+      streetSource: fallbackWalk.streetSource,
     });
   }
 
@@ -454,16 +490,27 @@ export function getNearestStopForColonia(
 }
 
 export function getStopsForRoute(routeCode: string, variant?: number): Array<{ stopIdx: number; stop: Stop }> {
-  const traceIndices = traces
-    .map((t, i) => ({ t, i }))
-    .filter((x) => x.t.code === routeCode && (variant === undefined || x.t.variant === variant))
-    .map((x) => x.i);
+  const traceOrder = new Map<number, number>();
+  traces.forEach((t, i) => {
+    if (t.code === routeCode && (variant === undefined || t.variant === variant)) {
+      traceOrder.set(i, traceOrder.size);
+    }
+  });
+
+  const matchedNodes = nodes
+    .filter((n) => traceOrder.has(n[1]))
+    .sort((a, b) => {
+      const orderDiff = (traceOrder.get(a[1]) ?? 0) - (traceOrder.get(b[1]) ?? 0);
+      if (orderDiff !== 0) return orderDiff;
+      if (a[2] !== b[2]) return a[2] - b[2];
+      return a[3] - b[3];
+    });
 
   const seen = new Set<number>();
   const ordered: Array<{ stopIdx: number; stop: Stop }> = [];
 
-  for (const n of nodes) {
-    if (traceIndices.includes(n[1]) && !seen.has(n[0])) {
+  for (const n of matchedNodes) {
+    if (!seen.has(n[0])) {
       seen.add(n[0]);
       ordered.push({ stopIdx: n[0], stop: stops[n[0]] });
     }
@@ -511,6 +558,12 @@ export function buildShareableTripSummary(plan: TripPlan): string {
       lines.push(
         `${idx + 1}. Caminar ${formatDistance(seg.distanceMeters)} (${seg.estimatedWalkMin} min): ${stops[seg.fromStopIdx].name} -> ${stops[seg.toStopIdx].name}`
       );
+      if (seg.steps && seg.steps.length > 0) {
+        seg.steps.forEach((st) => {
+          const distTag = st.distanceMeters > 0 ? ` (${formatDistance(st.distanceMeters)})` : '';
+          lines.push(`   - ${st.instruction}${distTag}`);
+        });
+      }
     } else {
       lines.push(
         `${idx + 1}. Abordar ${seg.routeCode} (${seg.routeName}) en ${stops[seg.fromStopIdx].name} hasta ${stops[seg.toStopIdx].name} (~${seg.estimatedRideMin} min)`

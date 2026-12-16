@@ -102,6 +102,289 @@ function classifyHtmlGroup(group: string): RouteCategory {
   return 'alimentadora';
 }
 
+// Official Calzada / Vialidad Siglo XXI road geometry (OSM Ways 359694598 & 359694606)
+// connecting Carretera 45 (Martínez Domínguez) directly north/south to Terminal Guadalupe
+const SIGLO_XXI_NB_LINE: [number, number][] = [
+  [22.7507, -102.47702], // Junction Carretera 45 / Calzada Siglo XXI
+  [22.75099, -102.47699],
+  [22.75127, -102.47689],
+  [22.7514, -102.47682],
+  [22.75165, -102.47661], // EX-29 siglo XXI (NB)
+  [22.75193, -102.47648],
+  [22.75212, -102.47639],
+  [22.75227, -102.47635],
+  [22.75382, -102.47613],
+  [22.75494, -102.47598],
+  [22.75558, -102.47588],
+  [22.7566, -102.47573],
+  [22.75711, -102.47562], // EX-30 Ámericas (Preparatoria CM) (NB)
+  [22.75833, -102.47574],
+  [22.75886, -102.47574],
+  [22.75988, -102.47559],
+  [22.76058, -102.47549],
+  [22.76265, -102.47519],
+  [22.76319, -102.47517],
+  [22.76417, -102.4752],
+  [22.76524, -102.47525],
+  [22.76622, -102.47529],
+  [22.7669, -102.47532],
+  [22.76808, -102.47537],
+  [22.76889, -102.4754],
+  [22.76972, -102.47543],
+  [22.77062, -102.47548],
+  [22.77075, -102.47551],
+  [22.7709, -102.47561],
+  [22.77101, -102.47577],
+  [22.77108, -102.4761],
+  [22.77114, -102.47642], // Terminal Guadalupe (TERM-GPE)
+];
+
+const SIGLO_XXI_SB_LINE: [number, number][] = [
+  [22.77114, -102.47642], // Terminal Guadalupe (TERM-GPE)
+  [22.77099, -102.47634],
+  [22.77086, -102.47593],
+  [22.77072, -102.47572],
+  [22.7705, -102.47567],
+  [22.7697, -102.47564],
+  [22.76808, -102.47556],
+  [22.76685, -102.47551],
+  [22.76616, -102.47549],
+  [22.76512, -102.47545],
+  [22.76336, -102.47537],
+  [22.76243, -102.47542],
+  [22.76063, -102.4757],
+  [22.75991, -102.4758],
+  [22.75887, -102.47595],
+  [22.75835, -102.47594],
+  [22.75705, -102.47589], // EX-38 ÁMERICAS (O-P) (SB)
+  [22.75647, -102.47595],
+  [22.75504, -102.47615],
+  [22.75247, -102.47653],
+  [22.75206, -102.47664],
+  [22.75162, -102.47698], // EX-39 SIGLO XXI (O-P) (SB)
+  [22.7512, -102.47716],
+  [22.75099, -102.47721],
+  [22.75099, -102.47758],
+  [22.75099, -102.47824],
+  [22.75098, -102.47951],
+  [22.75098, -102.48087], // EX-42 MARTINEZ DOMINGUEZ (O-P) (WB)
+];
+
+function applySigloXxiTroncalFix(
+  stops: Stop[],
+  traces: Trace[],
+  nodes: [number, number, number, number][],
+  edges: [number, number, number, number][]
+) {
+  const findTraceIdx = (code: string, variant: number) =>
+    traces.findIndex((t) => t.code === code && t.variant === variant);
+  const tr1V1Idx = findTraceIdx('TR1', 1);
+  const tr1V2Idx = findTraceIdx('TR1', 2);
+  const tr2V1Idx = findTraceIdx('TR2', 1);
+  if (tr1V1Idx < 0 || tr1V2Idx < 0 || tr2V1Idx < 0) return;
+
+  const stopIdxByCode = new Map<string, number>();
+  stops.forEach((s, idx) => stopIdxByCode.set(s.code, idx));
+  const ex29Idx = stopIdxByCode.get('EX-29');
+  const ex30Idx = stopIdxByCode.get('EX-30');
+  const ex38Idx = stopIdxByCode.get('EX-38');
+  const ex39Idx = stopIdxByCode.get('EX-39');
+  const ex42Idx = stopIdxByCode.get('EX-42');
+  if (
+    ex29Idx === undefined ||
+    ex30Idx === undefined ||
+    ex38Idx === undefined ||
+    ex39Idx === undefined ||
+    ex42Idx === undefined
+  ) {
+    return;
+  }
+
+  // Segment indices inside SIGLO_XXI_NB_LINE & SIGLO_XXI_SB_LINE
+  const NB_EX29_OFFSET = 4; // [22.75165, -102.47661]
+  const NB_EX30_OFFSET = 12; // [22.75711, -102.47562]
+  const SB_EX38_SEG = 16; // [22.75705, -102.47589]
+  const SB_EX39_SEG = 21; // [22.75162, -102.47698]
+  const SB_EX42_SEG = 27; // [22.75098, -102.48087]
+
+  // 1. Update polylines along Calzada Siglo XXI
+  // TR1 v1: keep 0..488 (to [22.75071, -102.47716]), then go north via Calzada Siglo XXI
+  const tr1V1KeepLen = 489;
+  traces[tr1V1Idx].line = [
+    ...traces[tr1V1Idx].line.slice(0, tr1V1KeepLen),
+    ...SIGLO_XXI_NB_LINE.map((p) => [p[0], p[1]] as [number, number]),
+  ];
+
+  // TR1 v2: replace 0..88 (old Villa de Guadalupe detour) with southbound Calzada Siglo XXI
+  const tr1V2JoinIdx = 89; // [22.75098, -102.48160]
+  const tr1V2Shift = SIGLO_XXI_SB_LINE.length - tr1V2JoinIdx;
+  traces[tr1V2Idx].line = [
+    ...SIGLO_XXI_SB_LINE.map((p) => [p[0], p[1]] as [number, number]),
+    ...traces[tr1V2Idx].line.slice(tr1V2JoinIdx),
+  ];
+
+  // TR2 v1: replace start 0..84 with SB Calzada Siglo XXI and end 1229..1358 with NB Calzada Siglo XXI
+  const tr2V1StartJoinIdx = 85; // [22.75098, -102.48166]
+  const tr2V1EndKeepLen = 1229; // up to [1228] = [22.75071, -102.47761]
+  const tr2V1Shift = SIGLO_XXI_SB_LINE.length - tr2V1StartJoinIdx;
+  const tr2V1NbBase = SIGLO_XXI_SB_LINE.length + (tr2V1EndKeepLen - tr2V1StartJoinIdx);
+  traces[tr2V1Idx].line = [
+    ...SIGLO_XXI_SB_LINE.map((p) => [p[0], p[1]] as [number, number]),
+    ...traces[tr2V1Idx].line.slice(tr2V1StartJoinIdx, tr2V1EndKeepLen),
+    ...SIGLO_XXI_NB_LINE.map((p) => [p[0], p[1]] as [number, number]),
+  ];
+
+  // 2. Retire misplaced U-turn / detour nodes and adjust shifted indices
+  const retiredNodeIndices = new Set<number>();
+
+  nodes.forEach((n, ni) => {
+    if (n[1] === tr1V1Idx && n[2] > 488) {
+      retiredNodeIndices.add(ni);
+    } else if (n[1] === tr1V2Idx) {
+      if (n[2] < tr1V2JoinIdx) {
+        retiredNodeIndices.add(ni);
+      } else {
+        n[2] += tr1V2Shift;
+      }
+    } else if (n[1] === tr2V1Idx) {
+      if (n[2] < tr2V1StartJoinIdx || n[2] >= tr2V1EndKeepLen) {
+        retiredNodeIndices.add(ni);
+      } else {
+        n[2] += tr2V1Shift;
+      }
+    }
+  });
+
+  // 3. Insert corrected Siglo XXI stop nodes in exact travel order
+  const addNode = (stopIdx: number, traceIdx: number, segIdx: number): number => {
+    const ni = nodes.length;
+    nodes.push([stopIdx, traceIdx, segIdx, 0]);
+    if (!stops[stopIdx].traces.includes(traceIdx)) {
+      stops[stopIdx].traces.push(traceIdx);
+    }
+    return ni;
+  };
+
+  // TR1 v1 northbound Siglo XXI: EX-29 -> EX-30 (before TERM-GPE)
+  const tr1V1Ex29Node = addNode(ex29Idx, tr1V1Idx, tr1V1KeepLen + NB_EX29_OFFSET);
+  const tr1V1Ex30Node = addNode(ex30Idx, tr1V1Idx, tr1V1KeepLen + NB_EX30_OFFSET);
+
+  // TR1 v2 southbound Siglo XXI: EX-38 -> EX-39 -> EX-42 (after TERM-GPE)
+  const tr1V2Ex38Node = addNode(ex38Idx, tr1V2Idx, SB_EX38_SEG);
+  const tr1V2Ex39Node = addNode(ex39Idx, tr1V2Idx, SB_EX39_SEG);
+  const tr1V2Ex42Node = addNode(ex42Idx, tr1V2Idx, SB_EX42_SEG);
+
+  // TR2 v1 outbound southbound: EX-38 -> EX-39 -> EX-42; return northbound: EX-29 -> EX-30
+  const tr2V1Ex38Node = addNode(ex38Idx, tr2V1Idx, SB_EX38_SEG);
+  const tr2V1Ex39Node = addNode(ex39Idx, tr2V1Idx, SB_EX39_SEG);
+  const tr2V1Ex42Node = addNode(ex42Idx, tr2V1Idx, SB_EX42_SEG);
+  const tr2V1Ex29Node = addNode(ex29Idx, tr2V1Idx, tr2V1NbBase + NB_EX29_OFFSET);
+  const tr2V1Ex30Node = addNode(ex30Idx, tr2V1Idx, tr2V1NbBase + NB_EX30_OFFSET);
+
+  // 4. Clean stop.traces for EX-29, EX-30, EX-38, EX-39, EX-42
+  stops[ex29Idx].traces = [tr1V1Idx, tr2V1Idx];
+  stops[ex30Idx].traces = [tr1V1Idx, tr2V1Idx];
+  stops[ex38Idx].traces = [tr1V2Idx, tr2V1Idx];
+  stops[ex39Idx].traces = [tr1V2Idx, tr2V1Idx];
+  stops[ex42Idx].traces = [tr1V2Idx, tr2V1Idx];
+
+  // 5. Filter out retired nodes' edges & stale ride edges on TR1/TR2, then compact nodes & remap edge indices
+  const patchedTraceSet = new Set([tr1V1Idx, tr1V2Idx, tr2V1Idx]);
+  const retainedEdges = edges.filter((e) => {
+    if (retiredNodeIndices.has(e[0]) || retiredNodeIndices.has(e[1])) return false;
+    if (e[3] === 0 && patchedTraceSet.has(nodes[e[0]][1])) return false;
+    return true;
+  });
+
+  const oldToNew = new Map<number, number>();
+  const compactedNodes: [number, number, number, number][] = [];
+  nodes.forEach((n, oldIdx) => {
+    if (retiredNodeIndices.has(oldIdx)) return;
+    oldToNew.set(oldIdx, compactedNodes.length);
+    compactedNodes.push(n);
+  });
+
+  nodes.length = 0;
+  nodes.push(...compactedNodes);
+
+  edges.length = 0;
+  for (const e of retainedEdges) {
+    const u = oldToNew.get(e[0]);
+    const v = oldToNew.get(e[1]);
+    if (u !== undefined && v !== undefined) {
+      edges.push([u, v, e[2], e[3]]);
+    }
+  }
+
+  for (const ti of [tr1V1Idx, tr1V2Idx, tr2V1Idx]) {
+    const activeNodes = nodes
+      .map((n, ni) => ({ n, ni }))
+      .filter((x) => x.n[1] === ti)
+      .sort((a, b) => a.n[2] - b.n[2] || a.n[3] - b.n[3]);
+    for (let i = 0; i < activeNodes.length - 1; i++) {
+      const a = activeNodes[i];
+      const b = activeNodes[i + 1];
+      const rideDist = polylineDistMeters(traces[ti].line, a.n[2], b.n[2]);
+      edges.push([a.ni, b.ni, rideDist, 0]);
+    }
+  }
+
+  // 6. Wire walking transfer edges across Calzada Siglo XXI & Martínez Domínguez
+  const activeNodesForStop = (stopIdx: number) =>
+    nodes
+      .map((n, ni) => ({ n, ni }))
+      .filter((x) => x.n[0] === stopIdx)
+      .map((x) => x.ni);
+
+  const linkBidirectional = (aNodes: number[], bNodes: number[], distMeters: number) => {
+    for (const a of aNodes) {
+      for (const b of bNodes) {
+        if (a !== b && nodes[a][1] !== nodes[b][1]) {
+          edges.push([a, b, distMeters, 1]);
+          edges.push([b, a, distMeters, 1]);
+        }
+      }
+    }
+  };
+
+  const remapped = (oldNi: number) => oldToNew.get(oldNi)!;
+  const ex15Idx = stopIdxByCode.get('EX-15');
+  // Across Calzada Siglo XXI (NB <-> SB stops)
+  linkBidirectional(
+    [remapped(tr1V1Ex29Node), remapped(tr2V1Ex29Node)],
+    [remapped(tr1V2Ex39Node), remapped(tr2V1Ex39Node)],
+    38
+  );
+  linkBidirectional(
+    [remapped(tr1V1Ex30Node), remapped(tr2V1Ex30Node)],
+    [remapped(tr1V2Ex38Node), remapped(tr2V1Ex38Node)],
+    28
+  );
+  if (ex15Idx !== undefined) {
+    linkBidirectional(
+      activeNodesForStop(ex15Idx),
+      [remapped(tr1V2Ex42Node), remapped(tr2V1Ex42Node)],
+      89
+    );
+  }
+  linkBidirectional([remapped(tr1V2Ex42Node)], [remapped(tr2V1Ex42Node)], 1);
+
+  // Connect AL11 eastern terminus (PP-0518 / PP-0587 on Av. Villa de Guadalupe) to Martínez Domínguez (EX-42 / EX-15)
+  for (const al11StopCode of ['PP-0518', 'PP-0587']) {
+    const sIdx = stopIdxByCode.get(al11StopCode);
+    if (sIdx === undefined) continue;
+    const alNodes = activeNodesForStop(sIdx);
+    linkBidirectional(
+      alNodes,
+      [remapped(tr1V2Ex42Node), remapped(tr2V1Ex42Node)],
+      262
+    );
+    if (ex15Idx !== undefined) {
+      linkBidirectional(alNodes, activeNodesForStop(ex15Idx), 337);
+    }
+  }
+}
+
 function buildNetwork(): NetworkData {
   const raw = rawNetworkJson as unknown as RawNetwork;
 
@@ -123,6 +406,9 @@ function buildNetwork(): NetworkData {
   const edges: [number, number, number, number][] = raw.edges.map(
     (e) => [e[0], e[1], e[2], e[3]]
   );
+
+  // Correct Troncal TR1 / TR2 routing along Calzada Siglo XXI before wiring terminals
+  applySigloXxiTroncalFix(stops, traces, nodes, edges);
 
   // Build trace index helpers to attach the two main Terminals into the routing graph
   const findTraceIdx = (code: string, variant: number) =>
@@ -292,7 +578,7 @@ const ROUTE_DETAILS: Record<
     firstRun: '05:30',
     lastRun: '22:45',
     corridorSummary:
-      'Eje principal sobre Boulevard Adolfo López Mateos y Héroes de Chapultepec conectando Terminal Zacatecas (Hospital General), Zacatecas Centro y Terminal Guadalupe (Vialidad Siglo XXI).',
+      'Eje principal sobre Boulevard Adolfo López Mateos, Héroes de Chapultepec, Martínez Domínguez y Calzada Siglo XXI (paradas Siglo XXI y Américas / Preparatoria CM) hasta Terminal Guadalupe.',
     colonias: [
       'Terminal Zacatecas',
       'Hospital General "Luz González Cosío"',
@@ -306,6 +592,8 @@ const ROUTE_DETAILS: Record<
       'Rincón Colonial',
       'Sauceda de la Borda',
       'Bonito Pueblo',
+      'Martínez Domínguez',
+      'Calzada Siglo XXI / Américas',
       'Terminal Guadalupe · Vialidad Siglo XXI',
     ],
   },
@@ -314,9 +602,10 @@ const ROUTE_DETAILS: Record<
     firstRun: '05:45',
     lastRun: '22:15',
     corridorSummary:
-      'Corredor troncal extendido desde Terminal Guadalupe (Vialidad Siglo XXI) y Boulevard hasta el poniente en Cieneguillas.',
+      'Corredor troncal extendido desde Terminal Guadalupe sobre Calzada Siglo XXI (Américas y Siglo XXI), Martínez Domínguez y Boulevard hasta el poniente en Cieneguillas.',
     colonias: [
       'Terminal Guadalupe · Vialidad Siglo XXI',
+      'Calzada Siglo XXI / Américas',
       'Martínez Domínguez',
       'Bonito Pueblo',
       'Sauceda de la Borda',

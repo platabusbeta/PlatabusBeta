@@ -50,9 +50,9 @@ export const COLONIAS_DIRECTORY: ColoniaEntry[] = [
     name: 'Centro de Guadalupe',
     municipality: 'Guadalupe',
     center: [22.7488, -102.5174],
-    routes: ['TR1', 'TR2', 'AL02', 'AL09', 'AL10', 'AL11', 'AL14', 'AL15', 'AL16'],
+    routes: ['AL02', 'AL09', 'AL10', 'AL11', 'AL14', 'AL15', 'AL16'],
     notes:
-      'Jardín Juárez, Convento de Guadalupe, Presidencia Municipal y enlaces hacia Sauceda.',
+      'Jardín Juárez, Convento de Guadalupe, Presidencia Municipal y enlaces hacia Sauceda (las Troncales TR1/TR2 circulan por el Boulevard 780 m al norte).',
     aliases: ['Jardin Juarez Guadalupe', 'Convento de Guadalupe', 'Presidencia Guadalupe'],
   },
   {
@@ -107,8 +107,8 @@ export const COLONIAS_DIRECTORY: ColoniaEntry[] = [
     name: 'Arroyo de las Sirenas',
     municipality: 'Zacatecas',
     center: [22.769, -102.5926],
-    routes: ['AL18', 'AL07', 'AL19', 'TR1', 'TR2'],
-    notes: 'Cobertura de la alimentadora AL18 y AL07 hacia Colinas del Padre y Depósito.',
+    routes: ['AL18', 'AL07', 'AL19'],
+    notes: 'Cobertura de la alimentadora AL18, AL07 y AL19 hacia Colinas del Padre, Buenos Aires y Depósito.',
   },
   {
     id: 'ciudad-administrativa',
@@ -287,8 +287,8 @@ export const COLONIAS_DIRECTORY: ColoniaEntry[] = [
     name: 'Conventos I y II',
     municipality: 'Guadalupe',
     center: [22.7485, -102.507],
-    routes: ['AL02', 'AL09', 'AL10', 'AL11', 'AL14', 'AL15', 'AL16', 'TR1', 'TR2'],
-    notes: 'Amplia cobertura de alimentadoras rosas en Guadalupe y cercanía al corredor troncal.',
+    routes: ['AL02', 'AL09', 'AL10', 'AL11', 'AL14', 'AL15', 'AL16'],
+    notes: 'Amplia cobertura de alimentadoras rosas en Guadalupe hacia Centro de Guadalupe y Sauceda.',
     aliases: ['Los Conventos', 'Conventos 1', 'Conventos 2'],
   },
   {
@@ -394,7 +394,18 @@ export const COLONIAS_DIRECTORY: ColoniaEntry[] = [
     center: [22.751, -102.48],
     routes: ['TR1', 'TR2', 'AL11'],
     notes:
-      'Parada troncal en Martínez Domínguez / acceso sur de Siglo XXI y enlace hacia AL11 y Terminal Guadalupe Norte.',
+      'Parada troncal en Martínez Domínguez / acceso sur de Calzada Siglo XXI y enlace hacia AL11 y Terminal Guadalupe Norte.',
+    aliases: ['Martinez Dominguez', 'Siglo XXI Sur', 'Acceso Siglo XXI'],
+  },
+  {
+    id: 'las-americas-siglo-xxi',
+    name: 'Las Américas / Preparatoria CM (Calzada Siglo XXI)',
+    municipality: 'Guadalupe',
+    center: [22.7571, -102.4757],
+    routes: ['TR1', 'TR2', 'AL16'],
+    notes:
+      'Paradas oficiales Ámericas (Preparatoria CM) sobre Calzada / Vialidad Siglo XXI con paso directo de las Troncales TR1 y TR2 hacia Terminal Guadalupe.',
+    aliases: ['Las Americas', 'Americas', 'Preparatoria CM', 'Calzada Siglo XXI', 'Vialidad Siglo XXI'],
   },
   {
     id: 'cieneguillas',
