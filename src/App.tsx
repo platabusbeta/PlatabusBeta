@@ -14,8 +14,7 @@ import {
   Route as RouteIcon,
   ShieldCheck,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import { AdminPanel } from './components/AdminPanel';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { ColoniasPanel } from './components/ColoniasPanel';
 import { RoutesAndAlertsPanel } from './components/RoutesAndAlertsPanel';
 import { SuggestionBoxPanel } from './components/SuggestionBoxPanel';
@@ -38,7 +37,16 @@ import {
   SuggestionRecord,
   TripPlan,
 } from './types/transit';
+import {
+  getPublicUrlWithoutAdmin,
+  isAdminEntryUrl,
+  isVerifiedAdminUser,
+} from './utils/adminAccess';
 import { getRouteCategoryCounts, planTrip } from './utils/routing';
+
+const AdminPanel = lazy(() =>
+  import('./components/AdminPanel').then((mod) => ({ default: mod.AdminPanel }))
+);
 
 type AppTab = 'planner' | 'colonias' | 'routes' | 'suggestions' | 'tutorial' | 'admin';
 
@@ -46,7 +54,9 @@ const FAV_STORAGE_KEY = 'platabus_favorite_stops_v1';
 const HISTORY_STORAGE_KEY = 'platabus_recent_trips_v1';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<AppTab>('planner');
+  const [activeTab, setActiveTab] = useState<AppTab>(() =>
+    typeof window !== 'undefined' && isAdminEntryUrl(window.location) ? 'admin' : 'planner'
+  );
   const [routesPanelSection, setRoutesPanelSection] = useState<'avisos' | 'rutas'>('avisos');
   const [highContrast, setHighContrast] = useState(false);
 
@@ -105,9 +115,21 @@ export default function App() {
   const [announcements, setAnnouncements] = useState<AnnouncementRecord[]>([]);
   const [suggestions, setSuggestions] = useState<SuggestionRecord[]>([]);
 
-  const isAdmin = Boolean(
-    user && user.emailVerified && user.email === ADMIN_EMAIL
-  );
+  const isAdmin = isVerifiedAdminUser(user, ADMIN_EMAIL);
+
+  useEffect(() => {
+    const syncAdminFromUrl = () => {
+      if (isAdminEntryUrl(window.location)) {
+        setActiveTab('admin');
+      }
+    };
+    window.addEventListener('hashchange', syncAdminFromUrl);
+    window.addEventListener('popstate', syncAdminFromUrl);
+    return () => {
+      window.removeEventListener('hashchange', syncAdminFromUrl);
+      window.removeEventListener('popstate', syncAdminFromUrl);
+    };
+  }, []);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (nextUser) => {
@@ -293,12 +315,19 @@ export default function App() {
     setActiveTab('routes');
   };
 
+  const handleExitAdminToPublic = () => {
+    const cleanUrl = getPublicUrlWithoutAdmin(window.location);
+    window.history.replaceState(null, '', cleanUrl);
+    setActiveTab('planner');
+  };
+
   const handleSignInGoogle = async () => {
     await signInWithPopup(auth, googleProvider);
   };
 
   const handleSignOut = async () => {
     await signOut(auth);
+    handleExitAdminToPublic();
   };
 
   const toggleCategory = (cat: RouteCategory) => {
@@ -330,21 +359,19 @@ export default function App() {
             </div>
           </div>
 
-          {/* Center: Navigation */}
+          {/* Center: Navigation (Public tabs only; Admin tab shown exclusively when owner is authenticated) */}
           <nav
             aria-label="Navegación principal"
             className="hidden lg:flex items-center gap-1 bg-slate-200/75 p-1 rounded-lg"
           >
-            {(
-              [
-                ['planner', 'Planeador', RouteIcon],
-                ['colonias', 'Colonias', MapPin],
-                ['routes', 'Avisos y Rutas', Bus],
-                ['suggestions', 'Sugerencias', MessageSquarePlus],
-                ['tutorial', 'Tutorial', BookOpen],
-                ['admin', 'Admin', ShieldCheck],
-              ] as const
-            ).map(([id, label, Icon]) => {
+            {[
+              ['planner', 'Planeador', RouteIcon] as const,
+              ['colonias', 'Colonias', MapPin] as const,
+              ['routes', 'Avisos y Rutas', Bus] as const,
+              ['suggestions', 'Sugerencias', MessageSquarePlus] as const,
+              ['tutorial', 'Tutorial', BookOpen] as const,
+              ...(isAdmin ? [['admin', 'Admin', ShieldCheck] as const] : []),
+            ].map(([id, label, Icon]) => {
               const active = activeTab === id;
               return (
                 <button
@@ -401,17 +428,15 @@ export default function App() {
         </div>
 
         {/* Mobile / Tablet Tab Strip */}
-        <div className="lg:hidden border-t border-slate-100 px-2 py-1.5 grid grid-cols-3 gap-1 bg-white">
-          {(
-            [
-              ['planner', 'Planeador'],
-              ['colonias', 'Colonias'],
-              ['routes', 'Avisos/Rutas'],
-              ['suggestions', 'Sugerencias'],
-              ['tutorial', 'Tutorial'],
-              ['admin', 'Admin'],
-            ] as const
-          ).map(([id, label]) => (
+        <div className="lg:hidden border-t border-slate-100 px-2 py-1.5 flex flex-wrap justify-center gap-1 bg-white">
+          {[
+            ['planner', 'Planeador'] as const,
+            ['colonias', 'Colonias'] as const,
+            ['routes', 'Avisos/Rutas'] as const,
+            ['suggestions', 'Sugerencias'] as const,
+            ['tutorial', 'Tutorial'] as const,
+            ...(isAdmin ? [['admin', 'Admin'] as const] : []),
+          ].map(([id, label]) => (
             <button
               key={id}
               type="button"
@@ -420,7 +445,7 @@ export default function App() {
                 setActiveTab(id);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className={`px-2 py-1.5 rounded-md text-[11px] font-semibold whitespace-nowrap text-center cursor-pointer ${
+              className={`px-2.5 py-1.5 rounded-md text-[11px] font-semibold whitespace-nowrap text-center cursor-pointer ${
                 activeTab === id
                   ? 'bg-slate-900 text-white'
                   : 'bg-slate-100 text-slate-700'
@@ -631,15 +656,24 @@ export default function App() {
           )}
 
           {activeTab === 'admin' && (
-            <AdminPanel
-              user={user}
-              isAdmin={isAdmin}
-              liveCorridas={liveCorridas}
-              announcements={announcements}
-              suggestions={suggestions}
-              onSignInGoogle={handleSignInGoogle}
-              onSignOut={handleSignOut}
-            />
+            <Suspense
+              fallback={
+                <div className="bg-white border border-slate-200 rounded-xl p-6 text-center text-xs text-slate-600">
+                  Cargando módulo privado...
+                </div>
+              }
+            >
+              <AdminPanel
+                user={user}
+                isAdmin={isAdmin}
+                liveCorridas={liveCorridas}
+                announcements={announcements}
+                suggestions={suggestions}
+                onSignInGoogle={handleSignInGoogle}
+                onSignOut={handleSignOut}
+                onBackToPublic={handleExitAdminToPublic}
+              />
+            </Suspense>
           )}
         </section>
 

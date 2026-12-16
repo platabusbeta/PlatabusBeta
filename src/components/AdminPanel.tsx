@@ -18,7 +18,6 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { ROUTE_BY_CODE, ROUTE_CATALOG } from '../data/platabusNetwork';
-import { ADMIN_EMAIL } from '../firebase/config';
 import {
   createAnnouncement,
   deleteAnnouncement,
@@ -50,6 +49,7 @@ interface AdminPanelProps {
   suggestions: SuggestionRecord[];
   onSignInGoogle: () => Promise<void>;
   onSignOut: () => Promise<void>;
+  onBackToPublic?: () => void;
 }
 
 type AdminSection = 'resumen' | 'corrida' | 'avisos' | 'sugerencias';
@@ -106,6 +106,7 @@ export function AdminPanel({
   suggestions,
   onSignInGoogle,
   onSignOut,
+  onBackToPublic,
 }: AdminPanelProps) {
   const [section, setSection] = useState<AdminSection>('resumen');
 
@@ -218,20 +219,31 @@ export function AdminPanel({
         </div>
         <div className="space-y-1">
           <h2 className="text-base font-bold text-slate-900">
-            Panel de Administrador Exclusivo
+            Acceso Privado · Administración
           </h2>
           <p className="text-xs text-slate-600 max-w-sm mx-auto">
-            Inicia sesión con tu cuenta autorizada de Google para corregir rutas y horarios de corridas, administrar avisos en vivo y revisar el buzón de sugerencias.
+            Área restringida exclusivamente para el propietario del sitio. Inicia sesión con tu cuenta autorizada de Google para administrar rutas, avisos y sugerencias.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void onSignInGoogle()}
-          className="px-4 py-2.5 rounded-lg bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 inline-flex items-center gap-2 cursor-pointer"
-        >
-          <LogIn className="w-4 h-4" />
-          Iniciar sesión con Google
-        </button>
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <button
+            type="button"
+            onClick={() => void onSignInGoogle()}
+            className="px-4 py-2.5 rounded-lg bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 inline-flex items-center gap-2 cursor-pointer"
+          >
+            <LogIn className="w-4 h-4" />
+            Iniciar sesión con Google
+          </button>
+          {onBackToPublic && (
+            <button
+              type="button"
+              onClick={onBackToPublic}
+              className="px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            >
+              Volver al sitio público
+            </button>
+          )}
+        </div>
       </div>
     );
   }
@@ -240,18 +252,29 @@ export function AdminPanel({
     return (
       <div className="bg-white border border-rose-200 rounded-xl p-6 space-y-3 text-center">
         <ShieldAlert className="w-7 h-7 text-rose-600 mx-auto" />
-        <h2 className="text-base font-bold text-slate-900">Acceso restringido</h2>
-        <p className="text-xs text-slate-600">
-          La sesión actual (<b>{user.email}</b>) no tiene permisos de administrador. Este panel es exclusivo para <b>{ADMIN_EMAIL}</b>.
+        <h2 className="text-base font-bold text-slate-900">Acceso denegado</h2>
+        <p className="text-xs text-slate-600 max-w-sm mx-auto">
+          La cuenta actual (<b>{user.email}</b>) no tiene permisos de administración para este portal.
         </p>
-        <button
-          type="button"
-          onClick={() => void onSignOut()}
-          className="px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5 cursor-pointer"
-        >
-          <LogOut className="w-3.5 h-3.5" />
-          Cerrar sesión y cambiar cuenta
-        </button>
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <button
+            type="button"
+            onClick={() => void onSignOut()}
+            className="px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            Cerrar sesión
+          </button>
+          {onBackToPublic && (
+            <button
+              type="button"
+              onClick={onBackToPublic}
+              className="px-3.5 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 cursor-pointer"
+            >
+              Volver al sitio público
+            </button>
+          )}
+        </div>
       </div>
     );
   }
