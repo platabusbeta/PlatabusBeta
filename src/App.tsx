@@ -518,8 +518,8 @@ export default function App() {
               <h1 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white tracking-tight whitespace-nowrap">
                 PlataBús Line
               </h1>
-              <div className="text-[11px] text-slate-500 dark:text-zinc-400 whitespace-nowrap hidden sm:block">
-                Zacatecas · Guadalupe · Servicio Gratuito
+              <div className="text-[11px] text-slate-500 dark:text-zinc-400 whitespace-nowrap">
+                Página No Oficial
               </div>
             </div>
           </div>
