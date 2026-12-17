@@ -100,7 +100,7 @@
         },
         "affectedRoutes": {
           "type": "array",
-          "description": "Lista acotada de códigos de ruta afectados (máximo 10)."
+          "description": "Lista acotada de códigos de ruta afectados (máximo 25)."
         },
         "waitMinutes": {
           "type": "number",
@@ -203,6 +203,51 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "SiteStats": {
+      "title": "SiteStats",
+      "description": "Contadores acumulados de vistas públicas y accesos al panel de administración.",
+      "type": "object",
+      "properties": {
+        "totalViews": {
+          "type": "number",
+          "description": "Total acumulado de visitas registradas en la página."
+        },
+        "adminViews": {
+          "type": "number",
+          "description": "Total acumulado de vistas registradas en el panel de administración."
+        },
+        "lastViewedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca temporal de la última vista registrada."
+        }
+      },
+      "required": ["totalViews", "adminViews", "lastViewedAt"]
+    },
+    "DailyView": {
+      "title": "DailyView",
+      "description": "Conteo diario de vistas públicas por fecha YYYY-MM-DD.",
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "description": "Fecha en formato YYYY-MM-DD.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "count": {
+          "type": "number",
+          "description": "Cantidad de vistas registradas en esa fecha."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca temporal de última visita del día."
+        }
+      },
+      "required": ["date", "count", "updatedAt"]
     }
   },
   "firestore": {
@@ -217,6 +262,14 @@
     "/suggestions/{suggestionId}": {
       "schema": { "$ref": "#/entities/Suggestion" },
       "description": "Buzón de sugerencias ciudadanas para mejorar la plataforma."
+    },
+    "/siteStats/{statId}": {
+      "schema": { "$ref": "#/entities/SiteStats" },
+      "description": "Estadísticas acumuladas de vistas del portal y panel administrativo."
+    },
+    "/dailyViews/{dateId}": {
+      "schema": { "$ref": "#/entities/DailyView" },
+      "description": "Conteo diario de visitas al portal por día (YYYY-MM-DD)."
     }
   }
 }

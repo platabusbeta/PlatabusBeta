@@ -2,6 +2,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  increment,
   limit,
   onSnapshot,
   query,
@@ -20,10 +21,17 @@ import {
   CorridaRecord,
   CorridaStatus,
   RouteCategory,
+  SiteViewStats,
   SuggestionCategory,
   SuggestionRecord,
   SuggestionStatus,
 } from '../types/transit';
+import {
+  buildBulkPresetEntries,
+  formatLocalDateKey,
+  FrequencyPresetMode,
+} from '../utils/adminHelpers';
+import { MAX_AFFECTED_ROUTES } from '../utils/routeSelection';
 import { auth, db } from './config';
 
 export enum OperationType {
@@ -160,7 +168,7 @@ export function subscribeToAnnouncements(
               ? raw.affectedRoutes
                   .map((x) => String(x))
                   .filter((c) => c !== 'CT-1' && c !== 'CT-2')
-                  .slice(0, 10)
+                  .slice(0, MAX_AFFECTED_ROUTES)
               : [],
             waitMinutes: Number(raw.waitMinutes ?? 0),
             colonia: String(raw.colonia ?? ''),
@@ -342,7 +350,7 @@ export async function createAnnouncement(
     affectedRoutes: input.affectedRoutes
       .map((r) => r.trim().slice(0, 20))
       .filter(Boolean)
-      .slice(0, 10),
+      .slice(0, MAX_AFFECTED_ROUTES),
     waitMinutes: Math.min(180, Math.max(0, Math.round(input.waitMinutes))),
     colonia: input.colonia.trim().slice(0, 100),
     active: true,
@@ -377,7 +385,7 @@ export async function updateAnnouncement(
     affectedRoutes: input.affectedRoutes
       .map((r) => r.trim().slice(0, 20))
       .filter(Boolean)
-      .slice(0, 10),
+      .slice(0, MAX_AFFECTED_ROUTES),
     waitMinutes: Math.min(180, Math.max(0, Math.round(input.waitMinutes))),
     colonia: input.colonia.trim().slice(0, 100),
     active: input.active,
@@ -498,3 +506,181 @@ export async function normalizeDelayedCorridas(
     handleFirestoreError(error, OperationType.WRITE, 'corridas/normalize-batch');
   }
 }
+
+export async function applyBulkFrequencyPreset(
+  mode: FrequencyPresetMode,
+  liveCorridas: Record<string, CorridaRecord>,
+  uid: string
+): Promise<number> {
+  const entries = buildBulkPresetEntries(mode, ROUTE_CATALOG, liveCorridas);
+  if (entries.length === 0) return 0;
+
+  const batch = writeBatch(db);
+  entries.forEach((entry) => {
+    batch.set(doc(db, 'corridas', entry.routeCode), {
+      routeCode: entry.routeCode,
+      routeName: entry.routeName,
+      category: entry.category,
+      frequencyMinutes: entry.frequencyMinutes,
+      firstRun: entry.firstRun,
+      lastRun: entry.lastRun,
+      status: entry.status,
+      note: entry.note,
+      updatedByUid: uid,
+      updatedAt: serverTimestamp(),
+    });
+  });
+
+  try {
+    await batch.commit();
+    return entries.length;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'corridas/bulk-preset');
+  }
+}
+
+function isDocNotFoundError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = (err as { code?: unknown }).code;
+  const msg = String((err as { message?: unknown }).message ?? '');
+  return code === 'not-found' || msg.includes('No document to update');
+}
+
+let publicSiteViewRecorded = false;
+let lastAdminPanelViewAt = 0;
+
+export async function recordPublicSiteView(): Promise<void> {
+  if (publicSiteViewRecorded) return;
+  publicSiteViewRecorded = true;
+
+  const statsRef = doc(db, 'siteStats', 'views');
+  try {
+    await updateDoc(statsRef, {
+      totalViews: increment(1),
+      lastViewedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    if (isDocNotFoundError(err)) {
+      try {
+        await setDoc(statsRef, {
+          totalViews: 1,
+          adminViews: 0,
+          lastViewedAt: serverTimestamp(),
+        });
+      } catch {
+        // Ignore race condition if another visitor initialized concurrently
+      }
+    }
+  }
+
+  const todayKey = formatLocalDateKey();
+  const dailyRef = doc(db, 'dailyViews', todayKey);
+  try {
+    await updateDoc(dailyRef, {
+      count: increment(1),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    if (isDocNotFoundError(err)) {
+      try {
+        await setDoc(dailyRef, {
+          date: todayKey,
+          count: 1,
+          updatedAt: serverTimestamp(),
+        });
+      } catch {
+        // Ignore race condition if another visitor initialized concurrently
+      }
+    }
+  }
+}
+
+export async function recordAdminPanelView(): Promise<void> {
+  const now = Date.now();
+  if (now - lastAdminPanelViewAt < 2500) return;
+  lastAdminPanelViewAt = now;
+
+  const statsRef = doc(db, 'siteStats', 'views');
+  try {
+    await updateDoc(statsRef, {
+      adminViews: increment(1),
+      lastViewedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    if (isDocNotFoundError(err)) {
+      try {
+        await setDoc(statsRef, {
+          totalViews: 0,
+          adminViews: 1,
+          lastViewedAt: serverTimestamp(),
+        });
+      } catch {
+        // Non-fatal telemetry initialization error
+      }
+    }
+  }
+}
+
+export function subscribeToSiteViews(
+  onData: (stats: SiteViewStats) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const todayKey = formatLocalDateKey();
+  const latest: SiteViewStats = {
+    totalViews: 0,
+    adminViews: 0,
+    todayViews: 0,
+    todayDate: todayKey,
+    lastViewedAt: null,
+  };
+
+  const emit = () => onData({ ...latest });
+
+  const unsubStats = onSnapshot(
+    doc(db, 'siteStats', 'views'),
+    (snap) => {
+      if (snap.exists()) {
+        const raw = snap.data();
+        latest.totalViews = Number(raw.totalViews ?? 0);
+        latest.adminViews = Number(raw.adminViews ?? 0);
+        latest.lastViewedAt = raw.lastViewedAt ? toIsoString(raw.lastViewedAt) : null;
+      }
+      emit();
+    },
+    (error) => {
+      if (onError) onError(error);
+      try {
+        handleFirestoreError(error, OperationType.GET, 'siteStats/views');
+      } catch {
+        // Logged via handleFirestoreError
+      }
+    }
+  );
+
+  const unsubDaily = onSnapshot(
+    doc(db, 'dailyViews', todayKey),
+    (snap) => {
+      if (snap.exists()) {
+        const raw = snap.data();
+        latest.todayViews = Number(raw.count ?? 0);
+      } else {
+        latest.todayViews = 0;
+      }
+      emit();
+    },
+    (error) => {
+      if (onError) onError(error);
+      try {
+        handleFirestoreError(error, OperationType.GET, `dailyViews/${todayKey}`);
+      } catch {
+        // Logged via handleFirestoreError
+      }
+    }
+  );
+
+  return () => {
+    unsubStats();
+    unsubDaily();
+  };
+}
+

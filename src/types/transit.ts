@@ -185,3 +185,12 @@ export interface SavedTrip {
   totalMin: number;
   savedAt: string;
 }
+
+export interface SiteViewStats {
+  totalViews: number;
+  adminViews: number;
+  todayViews: number;
+  todayDate: string;
+  lastViewedAt: string | null;
+}
+

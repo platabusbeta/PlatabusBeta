@@ -39,7 +39,7 @@ export const FLEET_UNIT_GUIDE: FleetUnitGuide[] = [
     title: 'Camión Rosa · Alimentadoras',
     badge: 'AL01 – AL20',
     colorHex: '#DB2777',
-    imageUrl: '/assets/aistudio/image_851021c0.png',
+    imageUrl: '/assets/aistudio/image__1__851021c0.png',
     imageAlt: 'Camión PlataBús 100% eléctrico negro con parte inferior color rosa y código AL28',
     visualCues: [
       'Se distingue rápido por su carrocería inferior y defensas color rosa.',
@@ -55,7 +55,7 @@ export const FLEET_UNIT_GUIDE: FleetUnitGuide[] = [
     title: 'Camión Negro Chiquito · Puro Centro',
     badge: 'Centro (CH)',
     colorHex: '#1E293B',
-    imageUrl: '/assets/aistudio/image_c9342bd5.png',
+    imageUrl: '/assets/aistudio/image__2__c9342bd5.png',
     imageAlt: 'Minibús compacto PlataBús totalmente negro con franja blanca y código CH09',
     visualCues: [
       'Unidad más corta y angosta, totalmente negra con línea blanca delgada.',
@@ -71,7 +71,7 @@ export const FLEET_UNIT_GUIDE: FleetUnitGuide[] = [
     title: 'Camión Negro Grande · Aeropuerto',
     badge: 'Aeropuerto (SU)',
     colorHex: '#B45309',
-    imageUrl: '/assets/aistudio/image_71bb6646.png',
+    imageUrl: '/assets/aistudio/image__3__71bb6646.png',
     imageAlt: 'Autobús largo PlataBús negro con franja dorada e ícono de avión y código SU01',
     visualCues: [
       'Autobús largo tipo ejecutivo, completamente negro con franja dorada.',

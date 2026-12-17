@@ -29,8 +29,11 @@ import { TutorialPanel } from './components/TutorialPanel';
 import { PLATABUS_NETWORK, ROUTE_BY_CODE, ROUTE_CATALOG } from './data/platabusNetwork';
 import { ADMIN_EMAIL, auth, googleProvider } from './firebase/config';
 import {
+  recordAdminPanelView,
+  recordPublicSiteView,
   subscribeToAnnouncements,
   subscribeToCorridas,
+  subscribeToSiteViews,
   subscribeToSuggestions,
 } from './firebase/transitService';
 import {
@@ -40,6 +43,7 @@ import {
   RouteCategory,
   RoutingPreference,
   SavedTrip,
+  SiteViewStats,
   SuggestionRecord,
   TripPlan,
   TripSegment,
@@ -113,6 +117,7 @@ export default function App() {
   const [selectedRouteCode, setSelectedRouteCode] = useState<string | null>(null);
   const [selectedVariant, setSelectedVariant] = useState<number | 'all'>('all');
   const [explorerGroup, setExplorerGroup] = useState<RouteFilterGroup>('alimentadora');
+  const [showAllSpotlightAlerts, setShowAllSpotlightAlerts] = useState(false);
   const [originStopIdx, setOriginStopIdx] = useState<number | null>(null);
   const [destStopIdx, setDestStopIdx] = useState<number | null>(null);
   const [preference, setPreference] = useState<RoutingPreference>('balanced');
@@ -165,6 +170,7 @@ export default function App() {
   const [liveCorridas, setLiveCorridas] = useState<Record<string, CorridaRecord>>({});
   const [announcements, setAnnouncements] = useState<AnnouncementRecord[]>([]);
   const [suggestions, setSuggestions] = useState<SuggestionRecord[]>([]);
+  const [siteViewStats, setSiteViewStats] = useState<SiteViewStats | null>(null);
 
   const isAdmin = isVerifiedAdminUser(user, ADMIN_EMAIL);
 
@@ -216,6 +222,8 @@ export default function App() {
 
   useEffect(() => {
     if (!authReady) return;
+    void recordPublicSiteView();
+
     const unsubCorridas = subscribeToCorridas(
       (data) => setLiveCorridas(data),
       () => {}
@@ -231,13 +239,26 @@ export default function App() {
           () => {}
         )
       : () => {};
+    const unsubSiteViews = isAdmin
+      ? subscribeToSiteViews(
+          (stats) => setSiteViewStats(stats),
+          () => {}
+        )
+      : () => {};
 
     return () => {
       unsubCorridas();
       unsubAlerts();
       unsubSuggestions();
+      unsubSiteViews();
     };
   }, [authReady, isAdmin]);
+
+  useEffect(() => {
+    if (authReady && isAdmin && activeTab === 'admin') {
+      void recordAdminPanelView();
+    }
+  }, [authReady, isAdmin, activeTab]);
 
   useEffect(() => {
     try {
@@ -837,7 +858,7 @@ export default function App() {
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
               <button
                 type="button"
                 onClick={() =>
@@ -881,78 +902,120 @@ export default function App() {
           </div>
 
           {activeAnnouncements.length > 0 && (
-            <div className="mt-3 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {activeAnnouncements.slice(0, 3).map((a) => {
-                const isCrit = a.severity === 'critico';
-                const isDelay = a.severity === 'demora';
-                const cardCls = isCrit
-                  ? 'bg-rose-100/90 dark:bg-rose-950/90 border-2 border-rose-500 dark:border-rose-400 shadow-sm'
-                  : isDelay
-                    ? 'bg-amber-50 dark:bg-amber-950/85 border-2 border-amber-500 dark:border-amber-400 shadow-sm'
-                    : 'bg-sky-50 dark:bg-sky-950/85 border-2 border-sky-500 dark:border-sky-400 shadow-sm';
-                const badgeCls = isCrit
-                  ? 'platabus-alert-blink bg-rose-600 text-white'
-                  : isDelay
-                    ? 'bg-amber-600 text-white'
-                    : 'bg-sky-600 text-white';
-                const badgeText = isCrit ? 'CRÍTICO' : isDelay ? 'DEMORA' : 'INFO';
+            <div className="mt-3 space-y-2.5">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {(showAllSpotlightAlerts
+                  ? activeAnnouncements
+                  : activeAnnouncements.slice(0, 3)
+                ).map((a) => {
+                  const isCrit = a.severity === 'critico';
+                  const isDelay = a.severity === 'demora';
+                  const cardCls = isCrit
+                    ? 'bg-rose-100/90 dark:bg-rose-950/90 border-2 border-rose-500 dark:border-rose-400 shadow-sm'
+                    : isDelay
+                      ? 'bg-amber-50 dark:bg-amber-950/85 border-2 border-amber-500 dark:border-amber-400 shadow-sm'
+                      : 'bg-sky-50 dark:bg-sky-950/85 border-2 border-sky-500 dark:border-sky-400 shadow-sm';
+                  const badgeCls = isCrit
+                    ? 'platabus-alert-blink bg-rose-600 text-white'
+                    : isDelay
+                      ? 'bg-amber-600 text-white'
+                      : 'bg-sky-600 text-white';
+                  const badgeText = isCrit ? 'CRÍTICO' : isDelay ? 'DEMORA' : 'INFO';
+                  const shownRoutes = a.affectedRoutes.slice(0, 8);
+                  const hiddenRoutesCount = Math.max(0, a.affectedRoutes.length - 8);
 
-                return (
-                  <div
-                    key={a.id}
-                    className={`${cardCls} rounded-xl p-3 space-y-2 text-xs`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-start gap-1.5 min-w-0">
-                        {isCrit ? (
-                          <AlertCircle className="w-4 h-4 text-rose-700 dark:text-rose-300 shrink-0 mt-0.5" />
-                        ) : (
-                          <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-300 shrink-0 mt-0.5" />
-                        )}
-                        <div className="min-w-0">
-                          <span
-                            className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-extrabold tracking-wide mb-1 ${badgeCls}`}
-                          >
-                            {badgeText}
-                          </span>
-                          <div className="text-[13px] font-extrabold text-slate-900 dark:text-white leading-snug">
-                            {a.title}
+                  return (
+                    <div
+                      key={a.id}
+                      className={`${cardCls} rounded-xl p-3 space-y-2 text-xs`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-1.5 min-w-0">
+                          {isCrit ? (
+                            <AlertCircle className="w-4 h-4 text-rose-700 dark:text-rose-300 shrink-0 mt-0.5" />
+                          ) : (
+                            <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-300 shrink-0 mt-0.5" />
+                          )}
+                          <div className="min-w-0">
+                            <span
+                              className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-extrabold tracking-wide mb-1 ${badgeCls}`}
+                            >
+                              {badgeText}
+                            </span>
+                            <div className="text-[13px] font-extrabold text-slate-900 dark:text-white leading-snug">
+                              {a.title}
+                            </div>
                           </div>
                         </div>
+                        {a.waitMinutes > 0 && (
+                          <span className="px-2 py-0.5 rounded bg-slate-900 dark:bg-white text-white dark:text-black font-mono-num text-[11px] font-extrabold shrink-0 whitespace-nowrap">
+                            ~{a.waitMinutes} min
+                          </span>
+                        )}
                       </div>
-                      {a.waitMinutes > 0 && (
-                        <span className="px-2 py-0.5 rounded bg-slate-900 dark:bg-white text-white dark:text-black font-mono-num text-[11px] font-extrabold shrink-0 whitespace-nowrap">
-                          ~{a.waitMinutes} min
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-slate-800 dark:text-zinc-100 font-medium leading-snug line-clamp-2">
-                      {a.message}
-                    </p>
-                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                      {a.colonia && (
-                        <span className="text-[11px] font-semibold text-slate-700 dark:text-zinc-200 mr-0.5">
-                          {a.colonia} ·
-                        </span>
-                      )}
-                      {a.affectedRoutes.map((code) => {
-                        const meta = ROUTE_BY_CODE[code];
-                        return (
+                      <p className="text-slate-800 dark:text-zinc-100 font-medium leading-snug line-clamp-2">
+                        {a.message}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                        {a.colonia && (
+                          <span className="text-[11px] font-semibold text-slate-700 dark:text-zinc-200 mr-0.5">
+                            {a.colonia} ·
+                          </span>
+                        )}
+                        {a.affectedRoutes.length >= ROUTE_CATALOG.length ? (
                           <button
-                            key={code}
                             type="button"
-                            onClick={() => handleSelectRouteFromOtherTab(code)}
-                            className="px-2 py-0.5 rounded text-[11px] font-extrabold text-white cursor-pointer shadow-xs hover:opacity-90"
-                            style={{ backgroundColor: meta?.color ?? '#0F172A' }}
+                            onClick={handleOpenAlertsTab}
+                            className="px-2 py-0.5 rounded bg-slate-900 dark:bg-white text-white dark:text-black text-[11px] font-extrabold cursor-pointer"
                           >
-                            {code}
+                            Toda la red ({a.affectedRoutes.length} rutas)
                           </button>
-                        );
-                      })}
+                        ) : (
+                          <>
+                            {shownRoutes.map((code) => {
+                              const meta = ROUTE_BY_CODE[code];
+                              return (
+                                <button
+                                  key={code}
+                                  type="button"
+                                  onClick={() => handleSelectRouteFromOtherTab(code)}
+                                  className="px-2 py-0.5 rounded text-[11px] font-extrabold text-white cursor-pointer shadow-xs hover:opacity-90"
+                                  style={{ backgroundColor: meta?.color ?? '#0F172A' }}
+                                >
+                                  {code}
+                                </button>
+                              );
+                            })}
+                            {hiddenRoutesCount > 0 && (
+                              <button
+                                type="button"
+                                onClick={handleOpenAlertsTab}
+                                className="px-2 py-0.5 rounded border border-slate-300 dark:border-zinc-500 bg-white dark:bg-zinc-900 text-slate-800 dark:text-white text-[11px] font-bold cursor-pointer"
+                              >
+                                +{hiddenRoutesCount} rutas más
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
+
+              {activeAnnouncements.length > 3 && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllSpotlightAlerts((prev) => !prev)}
+                    className="text-xs font-bold underline text-slate-900 dark:text-white cursor-pointer"
+                  >
+                    {showAllSpotlightAlerts
+                      ? 'Mostrar solo los 3 principales'
+                      : `Mostrar los ${activeAnnouncements.length} avisos activos aquí`}
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1005,7 +1068,7 @@ export default function App() {
       {/* Main Content Workspace */}
       <main className="flex-1 max-w-[1480px] w-full mx-auto p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-[440px_1fr] gap-4 items-start">
         {/* Left Workspace Column */}
-        <section className="space-y-3 order-2 lg:order-1">
+        <section className="space-y-3 order-2 lg:order-1 min-w-0">
           {plannerNotice && activeTab === 'planner' && (
             <div className="bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-700 text-amber-900 dark:text-amber-200 rounded-xl px-3.5 py-2.5 text-xs">
               {plannerNotice}
@@ -1141,6 +1204,7 @@ export default function App() {
                 liveCorridas={liveCorridas}
                 announcements={announcements}
                 suggestions={suggestions}
+                siteViewStats={siteViewStats}
                 onSignInGoogle={handleSignInGoogle}
                 onSignOut={handleSignOut}
                 onBackToPublic={handleExitAdminToPublic}
@@ -1152,7 +1216,7 @@ export default function App() {
         {/* Right Map & Layer Control Column */}
         <section
           id="transit-map-section"
-          className="scroll-mt-40 lg:scroll-mt-20 space-y-3 order-1 lg:order-2 lg:sticky lg:top-[72px]"
+          className="scroll-mt-40 lg:scroll-mt-20 space-y-3 order-1 lg:order-2 lg:sticky lg:top-[72px] min-w-0"
         >
           {/* 2-System Layer Filter Bar */}
           <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
@@ -1331,8 +1395,8 @@ export default function App() {
             </div>
 
             {previewRouteMeta && (
-              <div className="rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-900/90 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="min-w-0 space-y-0.5">
+              <div className="rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-900/90 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="min-w-0 space-y-1 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span
                       className="px-1.5 py-0.5 rounded text-white text-[11px] font-extrabold shrink-0"
@@ -1347,15 +1411,25 @@ export default function App() {
                       · {previewRouteStopsCount} paradas · Cada{' '}
                       {liveCorridas[previewRouteMeta.code]?.frequencyMinutes ??
                         previewRouteMeta.defaultFrequencyMin}{' '}
-                      min
+                      min ({liveCorridas[previewRouteMeta.code]?.firstRun ?? previewRouteMeta.firstRun}–
+                      {liveCorridas[previewRouteMeta.code]?.lastRun ?? previewRouteMeta.lastRun})
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-600 dark:text-zinc-300 line-clamp-2">
-                    {previewRouteMeta.corridorSummary}
+                  <p className="text-[11px] text-slate-700 dark:text-zinc-200 leading-snug">
+                    <b>Recorrido:</b> {previewRouteMeta.corridorSummary}
                   </p>
+                  {previewRouteMeta.colonias.length > 0 && (
+                    <p className="text-[11px] text-slate-600 dark:text-zinc-300 leading-snug">
+                      <b>Colonias y zonas:</b>{' '}
+                      {previewRouteMeta.colonias.slice(0, 6).join(' · ')}
+                      {previewRouteMeta.colonias.length > 6
+                        ? ` (+${previewRouteMeta.colonias.length - 6} más)`
+                        : ''}
+                    </p>
+                  )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
                   {previewRouteTracesCount > 1 && (
                     <div className="inline-flex rounded-md border border-slate-300 dark:border-zinc-600 overflow-hidden">
                       {(['all', 1, 2] as const).map((v) => (

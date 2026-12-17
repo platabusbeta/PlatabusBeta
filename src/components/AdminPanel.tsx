@@ -1,9 +1,13 @@
 import { User } from 'firebase/auth';
 import {
   AlertTriangle,
+  BellPlus,
   CheckCircle2,
+  Copy,
   Database,
+  Download,
   Edit3,
+  Eye,
   Lock,
   LogIn,
   LogOut,
@@ -14,11 +18,14 @@ import {
   Save,
   Search,
   ShieldAlert,
+  Sparkles,
   Trash2,
+  Zap,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { ROUTE_BY_CODE, ROUTE_CATALOG } from '../data/platabusNetwork';
 import {
+  applyBulkFrequencyPreset,
   createAnnouncement,
   deleteAnnouncement,
   deleteCorridaOverride,
@@ -36,9 +43,26 @@ import {
   AnnouncementSeverity,
   CorridaRecord,
   CorridaStatus,
+  SiteViewStats,
+  SuggestionCategory,
   SuggestionRecord,
   SuggestionStatus,
 } from '../types/transit';
+import {
+  ANNOUNCEMENT_TEMPLATES,
+  AnnouncementTemplate,
+  filterAdminSuggestions,
+  FrequencyPresetMode,
+  suggestionToAnnouncementDraft,
+} from '../utils/adminHelpers';
+import {
+  filterCatalogRoutes,
+  MAX_AFFECTED_ROUTES,
+  RouteBatchPreset,
+  RouteFilterGroup,
+  selectRoutesByPreset,
+  toggleRouteSelection,
+} from '../utils/routeSelection';
 import { normalizeText } from '../utils/routing';
 
 interface AdminPanelProps {
@@ -47,6 +71,7 @@ interface AdminPanelProps {
   liveCorridas: Record<string, CorridaRecord>;
   announcements: AnnouncementRecord[];
   suggestions: SuggestionRecord[];
+  siteViewStats: SiteViewStats | null;
   onSignInGoogle: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onBackToPublic?: () => void;
@@ -60,22 +85,26 @@ const STATUS_META: Record<
 > = {
   normal: {
     label: 'Normal',
-    badgeCls: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    badgeCls:
+      'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-200 border-emerald-200 dark:border-emerald-700',
     activeBtnCls: 'bg-emerald-700 text-white border-emerald-700',
   },
   demora: {
     label: 'Demora',
-    badgeCls: 'bg-amber-50 text-amber-900 border-amber-200',
+    badgeCls:
+      'bg-amber-50 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border-amber-200 dark:border-amber-700',
     activeBtnCls: 'bg-amber-600 text-white border-amber-600',
   },
   desvio: {
     label: 'Desvío',
-    badgeCls: 'bg-orange-50 text-orange-900 border-orange-200',
+    badgeCls:
+      'bg-orange-50 dark:bg-orange-950/70 text-orange-900 dark:text-orange-200 border-orange-200 dark:border-orange-700',
     activeBtnCls: 'bg-orange-600 text-white border-orange-600',
   },
   suspendida: {
     label: 'Suspendida',
-    badgeCls: 'bg-rose-50 text-rose-900 border-rose-200',
+    badgeCls:
+      'bg-rose-50 dark:bg-rose-950/70 text-rose-900 dark:text-rose-200 border-rose-200 dark:border-rose-700',
     activeBtnCls: 'bg-rose-700 text-white border-rose-700',
   },
 };
@@ -84,10 +113,22 @@ const SUGGESTION_STATUS_META: Record<
   SuggestionStatus,
   { label: string; cls: string }
 > = {
-  pendiente: { label: 'Pendiente', cls: 'bg-amber-50 text-amber-900 border-amber-200' },
-  en_revision: { label: 'En revisión', cls: 'bg-sky-50 text-sky-900 border-sky-200' },
-  implementada: { label: 'Implementada', cls: 'bg-emerald-50 text-emerald-900 border-emerald-200' },
-  descartada: { label: 'Descartada', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
+  pendiente: {
+    label: 'Pendiente',
+    cls: 'bg-amber-50 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border-amber-200 dark:border-amber-700',
+  },
+  en_revision: {
+    label: 'En revisión',
+    cls: 'bg-sky-50 dark:bg-sky-950/70 text-sky-900 dark:text-sky-200 border-sky-200 dark:border-sky-700',
+  },
+  implementada: {
+    label: 'Implementada',
+    cls: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-200 border-emerald-200 dark:border-emerald-700',
+  },
+  descartada: {
+    label: 'Descartada',
+    cls: 'bg-slate-100 dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-700',
+  },
 };
 
 const SUGGESTION_CAT_LABEL: Record<string, string> = {
@@ -98,12 +139,20 @@ const SUGGESTION_CAT_LABEL: Record<string, string> = {
   otro: 'Otro',
 };
 
+const CORRIDA_NOTE_PRESETS = [
+  ['Operación normal', 'Operación regular conforme a horario programado.'],
+  ['Hora pico', 'Refuerzo de unidades por alta demanda en hora pico.'],
+  ['Tráfico lento', 'Circulación lenta en vialidad principal; posible espera adicional.'],
+  ['Desvío por obra', 'Desvío temporal por obra vial; consultar paraderos alternos.'],
+] as const;
+
 export function AdminPanel({
   user,
   isAdmin,
   liveCorridas,
   announcements,
   suggestions,
+  siteViewStats,
   onSignInGoogle,
   onSignOut,
   onBackToPublic,
@@ -112,7 +161,10 @@ export function AdminPanel({
 
   // Resumen & Red state
   const [routeSearch, setRouteSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'todas' | 'incidencia' | 'normal' | 'sin_registro'>('todas');
+  const [categoryFilter, setCategoryFilter] = useState<RouteFilterGroup>('all');
+  const [statusFilter, setStatusFilter] = useState<
+    'todas' | 'incidencia' | 'normal' | 'sin_registro'
+  >('todas');
   const [busyBatch, setBusyBatch] = useState(false);
 
   // Corrida editor state
@@ -134,13 +186,17 @@ export function AdminPanel({
   const [alertWaitMin, setAlertWaitMin] = useState<number>(20);
   const [alertColonia, setAlertColonia] = useState('');
   const [alertRoutes, setAlertRoutes] = useState<string[]>(['TR1']);
+  const [alertRouteFilter, setAlertRouteFilter] = useState('');
   const [alertActive, setAlertActive] = useState<boolean>(true);
   const [publishingAlert, setPublishingAlert] = useState(false);
   const [alertFilter, setAlertFilter] = useState<'todos' | 'visibles' | 'resueltos'>('todos');
+  const [alertSearch, setAlertSearch] = useState('');
   const [confirmDeleteAlertId, setConfirmDeleteAlertId] = useState<string | null>(null);
 
   // Suggestions triage state
   const [sugFilter, setSugFilter] = useState<SuggestionStatus | 'todas'>('todas');
+  const [sugCatFilter, setSugCatFilter] = useState<SuggestionCategory | 'todas'>('todas');
+  const [sugSearch, setSugSearch] = useState('');
   const [sugNotesDraft, setSugNotesDraft] = useState<Record<string, string>>({});
   const [confirmDeleteSugId, setConfirmDeleteSugId] = useState<string | null>(null);
 
@@ -176,14 +232,16 @@ export function AdminPanel({
       missingCount: Math.max(0, ROUTE_CATALOG.length - liveKeys.size),
       delayedCount,
       activeAlertsCount,
+      totalAlertsCount: announcements.length,
       pendingSuggestionsCount,
+      totalSuggestionsCount: suggestions.length,
       avgFreq: Math.round(totalFreq / ROUTE_CATALOG.length),
     };
   }, [liveCorridas, announcements, suggestions]);
 
   const filteredOverviewRoutes = useMemo(() => {
     const q = normalizeText(routeSearch);
-    return ROUTE_CATALOG.filter((r) => {
+    return filterCatalogRoutes(ROUTE_CATALOG, '', categoryFilter).filter((r) => {
       const live = liveCorridas[r.code];
       const currentStatus: CorridaStatus = live?.status ?? 'normal';
       if (statusFilter === 'incidencia' && currentStatus === 'normal') return false;
@@ -198,30 +256,44 @@ export function AdminPanel({
         r.colonias.some((c) => normalizeText(c).includes(q))
       );
     });
-  }, [routeSearch, statusFilter, liveCorridas]);
+  }, [routeSearch, categoryFilter, statusFilter, liveCorridas]);
+
+  const pickerFilteredRoutes = useMemo(
+    () => filterCatalogRoutes(ROUTE_CATALOG, alertRouteFilter, 'all'),
+    [alertRouteFilter]
+  );
 
   const filteredAnnouncements = useMemo(() => {
-    if (alertFilter === 'visibles') return announcements.filter((a) => a.active);
-    if (alertFilter === 'resueltos') return announcements.filter((a) => !a.active);
-    return announcements;
-  }, [announcements, alertFilter]);
+    const q = normalizeText(alertSearch);
+    return announcements.filter((a) => {
+      if (alertFilter === 'visibles' && !a.active) return false;
+      if (alertFilter === 'resueltos' && a.active) return false;
+      if (!q) return true;
+      return (
+        normalizeText(a.title).includes(q) ||
+        normalizeText(a.message).includes(q) ||
+        normalizeText(a.colonia).includes(q) ||
+        a.affectedRoutes.some((c) => normalizeText(c).includes(q))
+      );
+    });
+  }, [announcements, alertFilter, alertSearch]);
 
-  const filteredSuggestions = useMemo(() => {
-    if (sugFilter === 'todas') return suggestions;
-    return suggestions.filter((s) => s.status === sugFilter);
-  }, [suggestions, sugFilter]);
+  const filteredSuggestions = useMemo(
+    () => filterAdminSuggestions(suggestions, sugFilter, sugCatFilter, sugSearch),
+    [suggestions, sugFilter, sugCatFilter, sugSearch]
+  );
 
   if (!user) {
     return (
-      <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4 text-center">
-        <div className="w-11 h-11 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center mx-auto">
-          <Lock className="w-5 h-5 text-slate-700" />
+      <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-6 space-y-4 text-center">
+        <div className="w-11 h-11 rounded-full bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 flex items-center justify-center mx-auto">
+          <Lock className="w-5 h-5 text-slate-700 dark:text-zinc-200" />
         </div>
         <div className="space-y-1">
-          <h2 className="text-base font-bold text-slate-900">
+          <h2 className="text-base font-bold text-slate-900 dark:text-white">
             Acceso Privado · Administración
           </h2>
-          <p className="text-xs text-slate-600 max-w-sm mx-auto">
+          <p className="text-xs text-slate-600 dark:text-zinc-300 max-w-sm mx-auto">
             Área restringida exclusivamente para el propietario del sitio. Inicia sesión con tu cuenta autorizada de Google para administrar rutas, avisos y sugerencias.
           </p>
         </div>
@@ -229,7 +301,7 @@ export function AdminPanel({
           <button
             type="button"
             onClick={() => void onSignInGoogle()}
-            className="px-4 py-2.5 rounded-lg bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 inline-flex items-center gap-2 cursor-pointer"
+            className="px-4 py-2.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-black text-sm font-semibold hover:bg-slate-800 dark:hover:bg-zinc-200 inline-flex items-center gap-2 cursor-pointer"
           >
             <LogIn className="w-4 h-4" />
             Iniciar sesión con Google
@@ -238,7 +310,7 @@ export function AdminPanel({
             <button
               type="button"
               onClick={onBackToPublic}
-              className="px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              className="px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-xs font-semibold text-slate-700 dark:text-white hover:bg-slate-50 dark:hover:bg-zinc-800 cursor-pointer"
             >
               Volver al sitio público
             </button>
@@ -250,17 +322,17 @@ export function AdminPanel({
 
   if (!isAdmin) {
     return (
-      <div className="bg-white border border-rose-200 rounded-xl p-6 space-y-3 text-center">
-        <ShieldAlert className="w-7 h-7 text-rose-600 mx-auto" />
-        <h2 className="text-base font-bold text-slate-900">Acceso denegado</h2>
-        <p className="text-xs text-slate-600 max-w-sm mx-auto">
+      <div className="bg-white dark:bg-zinc-950 border border-rose-200 dark:border-rose-800 rounded-xl p-6 space-y-3 text-center">
+        <ShieldAlert className="w-7 h-7 text-rose-600 dark:text-rose-400 mx-auto" />
+        <h2 className="text-base font-bold text-slate-900 dark:text-white">Acceso denegado</h2>
+        <p className="text-xs text-slate-600 dark:text-zinc-300 max-w-sm mx-auto">
           La cuenta actual (<b>{user.email}</b>) no tiene permisos de administración para este portal.
         </p>
         <div className="flex flex-wrap items-center justify-center gap-2">
           <button
             type="button"
             onClick={() => void onSignOut()}
-            className="px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-zinc-600 text-xs font-semibold text-slate-700 dark:text-white hover:bg-slate-50 dark:hover:bg-zinc-800 inline-flex items-center gap-1.5 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             Cerrar sesión
@@ -269,7 +341,7 @@ export function AdminPanel({
             <button
               type="button"
               onClick={onBackToPublic}
-              className="px-3.5 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 cursor-pointer"
+              className="px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-black text-xs font-semibold hover:bg-slate-800 dark:hover:bg-zinc-200 cursor-pointer"
             >
               Volver al sitio público
             </button>
@@ -301,6 +373,54 @@ export function AdminPanel({
     setAlertActive(a.active);
     setSection('avisos');
     setFeedback(null);
+  };
+
+  const handleDuplicateAnnouncement = (a: AnnouncementRecord) => {
+    setEditingAnnouncementId(null);
+    setAlertTitle(a.title);
+    setAlertMessage(a.message);
+    setAlertSeverity(a.severity);
+    setAlertWaitMin(a.waitMinutes);
+    setAlertColonia(a.colonia);
+    setAlertRoutes(a.affectedRoutes);
+    setAlertActive(true);
+    setSection('avisos');
+    setFeedback({
+      type: 'ok',
+      text: 'Aviso copiado en el editor. Ajusta los detalles y presiona "Publicar anuncio en vivo".',
+    });
+  };
+
+  const handleApplyAnnouncementTemplate = (tpl: AnnouncementTemplate) => {
+    setEditingAnnouncementId(null);
+    setAlertTitle(tpl.title);
+    setAlertMessage(tpl.message);
+    setAlertSeverity(tpl.severity);
+    setAlertWaitMin(tpl.waitMinutes);
+    setAlertColonia(tpl.colonia);
+    setAlertRoutes(tpl.routes);
+    setAlertActive(true);
+    setFeedback({
+      type: 'ok',
+      text: `Plantilla "${tpl.label}" cargada con ${tpl.routes.length} ruta(s).`,
+    });
+  };
+
+  const handleConvertSuggestionToAlert = (s: SuggestionRecord) => {
+    const draft = suggestionToAnnouncementDraft(s);
+    setEditingAnnouncementId(null);
+    setAlertTitle(draft.title);
+    setAlertMessage(draft.message);
+    setAlertSeverity(draft.severity);
+    setAlertColonia(draft.colonia);
+    setAlertWaitMin(draft.severity === 'demora' ? 15 : 0);
+    setAlertRoutes(['TR1']);
+    setAlertActive(true);
+    setSection('avisos');
+    setFeedback({
+      type: 'ok',
+      text: 'Sugerencia cargada como borrador de aviso. Selecciona las rutas afectadas y publícalo.',
+    });
   };
 
   const handleSaveCorrida = async (e: React.FormEvent) => {
@@ -344,7 +464,7 @@ export function AdminPanel({
     }
   };
 
-  const handleQuickNormalizeRoute = async (routeCode: string) => {
+  const handleQuickRouteStatus = async (routeCode: string, nextStatus: CorridaStatus) => {
     const meta = ROUTE_BY_CODE[routeCode];
     const live = liveCorridas[routeCode];
     if (!meta) return;
@@ -359,19 +479,22 @@ export function AdminPanel({
           frequencyMinutes: live?.frequencyMinutes ?? meta.defaultFrequencyMin,
           firstRun: live?.firstRun ?? meta.firstRun,
           lastRun: live?.lastRun ?? meta.lastRun,
-          status: 'normal',
-          note: 'Servicio normalizado por operación.',
+          status: nextStatus,
+          note:
+            nextStatus === 'normal'
+              ? 'Servicio normalizado por operación.'
+              : live?.note || `Incidencia (${STATUS_META[nextStatus].label}) reportada por operación.`,
         },
         user.uid
       );
       setFeedback({
         type: 'ok',
-        text: `Ruta ${meta.code} marcada nuevamente con operación normal.`,
+        text: `Ruta ${meta.code} actualizada a "${STATUS_META[nextStatus].label}".`,
       });
     } catch (err) {
       setFeedback({
         type: 'err',
-        text: err instanceof Error ? err.message : 'No se pudo normalizar la ruta.',
+        text: err instanceof Error ? err.message : 'No se pudo actualizar la ruta.',
       });
     } finally {
       setBusyBatch(false);
@@ -421,6 +544,31 @@ export function AdminPanel({
     }
   };
 
+  const handleApplyBulkPreset = async (mode: FrequencyPresetMode) => {
+    setBusyBatch(true);
+    setFeedback(null);
+    try {
+      const count = await applyBulkFrequencyPreset(mode, liveCorridas, user.uid);
+      const modeLabel =
+        mode === 'pico'
+          ? 'Hora Pico (TR 6m · AL 10m)'
+          : mode === 'valle'
+            ? 'Valle / Fin de Semana (TR 12m · AL 20m)'
+            : 'Horarios Base Oficiales';
+      setFeedback({
+        type: 'ok',
+        text: `Se aplicó "${modeLabel}" en vivo a ${count} ruta(s).`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Error al aplicar el ajuste masivo.',
+      });
+    } finally {
+      setBusyBatch(false);
+    }
+  };
+
   const handleNormalizeAllDelayed = async () => {
     setBusyBatch(true);
     setFeedback(null);
@@ -441,6 +589,40 @@ export function AdminPanel({
     } finally {
       setBusyBatch(false);
     }
+  };
+
+  const handleExportOperationalReport = () => {
+    const report = {
+      exportedAt: new Date().toISOString(),
+      stats,
+      siteViewStats,
+      routes: ROUTE_CATALOG.map((r) => {
+        const live = liveCorridas[r.code];
+        return {
+          code: r.code,
+          name: live?.routeName || r.name,
+          category: r.category,
+          frequencyMinutes: live?.frequencyMinutes ?? r.defaultFrequencyMin,
+          firstRun: live?.firstRun ?? r.firstRun,
+          lastRun: live?.lastRun ?? r.lastRun,
+          status: live?.status ?? 'normal',
+          note: live?.note ?? '',
+        };
+      }),
+      announcements,
+      suggestions,
+    };
+    const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `platabus-reporte-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    setFeedback({
+      type: 'ok',
+      text: 'Reporte operativo descargado en formato JSON.',
+    });
   };
 
   const handleSaveAnnouncement = async (e: React.FormEvent) => {
@@ -485,7 +667,7 @@ export function AdminPanel({
         resetAnnouncementForm();
         setFeedback({
           type: 'ok',
-          text: 'Aviso publicado en vivo. Ya es visible como aviso principal para los usuarios.',
+          text: 'Aviso publicado en vivo. Ya es visible arriba para todos los usuarios.',
         });
       }
     } catch (err) {
@@ -521,13 +703,11 @@ export function AdminPanel({
   };
 
   const toggleAlertRoute = (code: string) => {
-    setAlertRoutes((prev) =>
-      prev.includes(code)
-        ? prev.filter((c) => c !== code)
-        : prev.length < 10
-          ? [...prev, code]
-          : prev
-    );
+    setAlertRoutes((prev) => toggleRouteSelection(prev, code, MAX_AFFECTED_ROUTES));
+  };
+
+  const handleApplyRouteBatch = (preset: RouteBatchPreset) => {
+    setAlertRoutes(selectRoutesByPreset(preset, ROUTE_CATALOG, MAX_AFFECTED_ROUTES));
   };
 
   const handleUpdateSuggestion = async (s: SuggestionRecord, nextStatus: SuggestionStatus) => {
@@ -550,25 +730,82 @@ export function AdminPanel({
   return (
     <div className="space-y-3.5">
       {/* Admin Header */}
-      <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-2">
+      <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
             Operación PlataBús · Admin Verificado
           </div>
-          <div className="text-xs font-bold text-slate-900 truncate">{user.email}</div>
+          <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+            {user.email}
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={() => void onSignOut()}
-          className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center gap-1 cursor-pointer shrink-0"
-        >
-          <LogOut className="w-3.5 h-3.5" />
-          Salir
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={handleExportOperationalReport}
+            className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 hover:bg-slate-50 dark:hover:bg-zinc-800 text-xs font-medium text-slate-700 dark:text-white inline-flex items-center gap-1 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Exportar
+          </button>
+          <button
+            type="button"
+            onClick={() => void onSignOut()}
+            className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 hover:bg-slate-50 dark:hover:bg-zinc-800 text-xs font-medium text-slate-700 dark:text-white inline-flex items-center gap-1 cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            Salir
+          </button>
+        </div>
+      </div>
+
+      {/* Views Counter Card */}
+      <div
+        aria-label="Contador de vistas del portal"
+        className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-3 space-y-2"
+      >
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+            <Eye className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span>Contador de Vistas</span>
+          </div>
+          <span className="text-[11px] font-mono-num text-slate-500 dark:text-zinc-400">
+            {siteViewStats?.todayDate ?? 'En vivo'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          <div className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 px-2.5 py-2">
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">
+              Vistas totales
+            </div>
+            <div className="text-lg font-extrabold text-slate-900 dark:text-white font-mono-num leading-tight mt-0.5">
+              {(siteViewStats?.totalViews ?? 0).toLocaleString('es-MX')}
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 px-2.5 py-2">
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">
+              Vistas hoy
+            </div>
+            <div className="text-lg font-extrabold text-emerald-700 dark:text-emerald-400 font-mono-num leading-tight mt-0.5">
+              {(siteViewStats?.todayViews ?? 0).toLocaleString('es-MX')}
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 px-2.5 py-2">
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">
+              Vistas Admin
+            </div>
+            <div className="text-lg font-extrabold text-slate-900 dark:text-white font-mono-num leading-tight mt-0.5">
+              {(siteViewStats?.adminViews ?? 0).toLocaleString('es-MX')}
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Internal Admin Sub-Navigation */}
-      <div className="bg-white border border-slate-200 rounded-xl p-1.5 grid grid-cols-2 sm:grid-cols-4 gap-1">
+      <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-1.5 grid grid-cols-2 sm:grid-cols-4 gap-1">
         {(
           [
             ['resumen', `Resumen (${stats.totalRoutes})`],
@@ -583,8 +820,8 @@ export function AdminPanel({
             onClick={() => setSection(key)}
             className={`py-2 px-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
               section === key
-                ? 'bg-slate-900 text-white'
-                : 'text-slate-700 hover:bg-slate-100'
+                ? 'bg-slate-900 dark:bg-white text-white dark:text-black'
+                : 'text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-900'
             }`}
           >
             {label}
@@ -596,8 +833,8 @@ export function AdminPanel({
         <div
           className={`rounded-xl px-3.5 py-2.5 text-xs border flex items-center gap-2 ${
             feedback.type === 'ok'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-              : 'bg-rose-50 border-rose-200 text-rose-900'
+              ? 'bg-emerald-50 dark:bg-emerald-950/70 border-emerald-200 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200'
+              : 'bg-rose-50 dark:bg-rose-950/70 border-rose-200 dark:border-rose-700 text-rose-900 dark:text-rose-200'
           }`}
         >
           {feedback.type === 'ok' ? (
@@ -612,79 +849,154 @@ export function AdminPanel({
       {/* SECTION 1: RESUMEN Y RED */}
       {section === 'resumen' && (
         <div className="space-y-3">
+          {/* 4 KPI Cards */}
           <div className="grid grid-cols-2 gap-2">
-            <div className="bg-white border border-slate-200 rounded-xl p-3">
-              <div className="text-[11px] text-slate-500 font-medium">Rutas en Firestore</div>
-              <div className="text-lg font-bold text-slate-900 font-mono-num">
+            <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-3">
+              <div className="text-[11px] text-slate-500 dark:text-zinc-400 font-medium">
+                Rutas en Firestore
+              </div>
+              <div className="text-lg font-bold text-slate-900 dark:text-white font-mono-num">
                 {stats.syncedCount} / {stats.totalRoutes}
               </div>
-              <div className="text-[11px] text-slate-500">
+              <div className="text-[11px] text-slate-500 dark:text-zinc-400">
                 {stats.missingCount === 0
                   ? 'Red completa sincronizada'
-                  : `${stats.missingCount} con base local`}
+                  : `${stats.missingCount} con catálogo local`}
               </div>
             </div>
-            <div className="bg-white border border-slate-200 rounded-xl p-3">
-              <div className="text-[11px] text-slate-500 font-medium">Estado y Buzón</div>
-              <div className="text-lg font-bold text-slate-900 font-mono-num">
+
+            <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-3">
+              <div className="text-[11px] text-slate-500 dark:text-zinc-400 font-medium">
+                Incidencias y Frecuencia
+              </div>
+              <div className="text-lg font-bold text-slate-900 dark:text-white font-mono-num">
                 {stats.delayedCount} incidencia{stats.delayedCount === 1 ? '' : 's'}
               </div>
-              <div className="text-[11px] text-slate-500 font-mono-num">
-                {stats.activeAlertsCount} avisos · {stats.pendingSuggestionsCount} sugerencias
+              <div className="text-[11px] text-slate-500 dark:text-zinc-400 font-mono-num">
+                Paso promedio: ~{stats.avgFreq} min
+              </div>
+            </div>
+
+            <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-3">
+              <div className="text-[11px] text-slate-500 dark:text-zinc-400 font-medium">
+                Tablero de Avisos
+              </div>
+              <div className="text-lg font-bold text-slate-900 dark:text-white font-mono-num">
+                {stats.activeAlertsCount} activo{stats.activeAlertsCount === 1 ? '' : 's'}
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-zinc-400 font-mono-num">
+                {stats.totalAlertsCount} registrados en historial
+              </div>
+            </div>
+
+            <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-3">
+              <div className="text-[11px] text-slate-500 dark:text-zinc-400 font-medium">
+                Buzón Ciudadano
+              </div>
+              <div className="text-lg font-bold text-slate-900 dark:text-white font-mono-num">
+                {stats.pendingSuggestionsCount} pendiente{stats.pendingSuggestionsCount === 1 ? '' : 's'}
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-zinc-400 font-mono-num">
+                {stats.totalSuggestionsCount} sugerencia(s) recibidas
               </div>
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={busyBatch}
-              onClick={() => void handleSyncCatalog(stats.missingCount > 0)}
-              className="flex-1 min-w-[160px] px-3 py-2 rounded-lg bg-slate-900 text-white hover:bg-slate-800 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:bg-slate-400"
-            >
-              <Database className="w-3.5 h-3.5" />
-              {stats.missingCount > 0
-                ? `Sincronizar ${stats.missingCount} faltantes`
-                : `Resincronizar red completa (${stats.totalRoutes})`}
-            </button>
-            {stats.delayedCount > 0 && (
+          {/* Bulk Fleet Operation Mode */}
+          <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                <Zap className="w-3.5 h-3.5 text-amber-600" />
+                Modo Operativo Global (las 22 rutas en 1 clic)
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
               <button
                 type="button"
                 disabled={busyBatch}
+                onClick={() => void handleApplyBulkPreset('pico')}
+                className="px-3 py-2 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/60 text-amber-950 dark:text-amber-100 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-xs font-semibold text-left cursor-pointer disabled:opacity-50"
+              >
+                Hora Pico · TR 6m / AL 10m
+              </button>
+              <button
+                type="button"
+                disabled={busyBatch}
+                onClick={() => void handleApplyBulkPreset('valle')}
+                className="px-3 py-2 rounded-lg border border-slate-300 dark:border-zinc-600 bg-slate-50 dark:bg-zinc-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-zinc-800 text-xs font-semibold text-left cursor-pointer disabled:opacity-50"
+              >
+                Valle / Domingo · TR 12m / AL 20m
+              </button>
+              <button
+                type="button"
+                disabled={busyBatch}
+                onClick={() => void handleSyncCatalog(stats.missingCount > 0)}
+                className="px-3 py-2 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-black hover:bg-slate-800 dark:hover:bg-zinc-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Database className="w-3.5 h-3.5" />
+                {stats.missingCount > 0
+                  ? `Sincronizar ${stats.missingCount} faltantes`
+                  : `Sincronizar catálogo base (${stats.totalRoutes})`}
+              </button>
+              <button
+                type="button"
+                disabled={busyBatch || stats.delayedCount === 0}
                 onClick={() => void handleNormalizeAllDelayed()}
-                className="px-3 py-2 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="px-3 py-2 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 hover:bg-emerald-100 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                Normalizar ({stats.delayedCount})
+                Normalizar incidencias ({stats.delayedCount})
               </button>
-            )}
+            </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-2.5">
+          <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-3.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-slate-900">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Control de Rutas ({filteredOverviewRoutes.length})
               </h3>
             </div>
 
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+              <Search className="w-4 h-4 text-slate-400 dark:text-zinc-400 absolute left-3 top-2.5" />
               <input
                 type="text"
                 value={routeSearch}
                 onChange={(e) => setRouteSearch(e.target.value)}
                 placeholder="Filtrar por código, nombre o colonia..."
-                className="w-full pl-9 pr-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                className="w-full pl-9 pr-3 py-1.5 text-xs border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white"
               />
             </div>
 
             <div className="flex flex-wrap gap-1">
               {(
                 [
-                  ['todas', 'Todas'],
+                  ['all', 'Todas'],
+                  ['troncal', 'Troncales'],
+                  ['alimentadora', 'Alimentadoras'],
+                  ['auxiliares', 'Auxiliares'],
+                ] as const
+              ).map(([catKey, lbl]) => (
+                <button
+                  key={catKey}
+                  type="button"
+                  onClick={() => setCategoryFilter(catKey)}
+                  className={`px-2 py-1 rounded text-[11px] font-semibold cursor-pointer ${
+                    categoryFilter === catKey
+                      ? 'bg-slate-900 dark:bg-white text-white dark:text-black'
+                      : 'bg-slate-100 dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-800'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+              <span className="text-slate-300 dark:text-zinc-700 mx-0.5">|</span>
+              {(
+                [
+                  ['todas', 'Estado: Todos'],
                   ['incidencia', 'Con incidencia'],
                   ['normal', 'Normales'],
-                  ['sin_registro', 'Sin override vivo'],
+                  ['sin_registro', 'Solo catálogo'],
                 ] as const
               ).map(([k, lbl]) => (
                 <button
@@ -693,8 +1005,8 @@ export function AdminPanel({
                   onClick={() => setStatusFilter(k)}
                   className={`px-2 py-1 rounded text-[11px] font-medium cursor-pointer ${
                     statusFilter === k
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      ? 'bg-slate-900 dark:bg-white text-white dark:text-black'
+                      : 'bg-slate-100 dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-800'
                   }`}
                 >
                   {lbl}
@@ -713,7 +1025,7 @@ export function AdminPanel({
                 return (
                   <div
                     key={r.code}
-                    className="border border-slate-200 rounded-lg p-2.5 flex items-center justify-between gap-2 text-xs"
+                    className="border border-slate-200 dark:border-zinc-700 rounded-lg p-2.5 flex items-center justify-between gap-2 text-xs"
                   >
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -723,24 +1035,36 @@ export function AdminPanel({
                         >
                           {r.code}
                         </span>
-                        <span className="font-bold text-slate-900 truncate">{displayName}</span>
+                        <span className="font-bold text-slate-900 dark:text-white truncate">
+                          {displayName}
+                        </span>
                         <span
                           className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold ${STATUS_META[st].badgeCls}`}
                         >
                           {STATUS_META[st].label}
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-500 font-mono-num">
+                      <div className="text-[11px] text-slate-500 dark:text-zinc-400 font-mono-num">
                         Cada {freq} min · {first}–{last} ·{' '}
                         {live ? 'En Firestore' : 'Catálogo base'}
                       </div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
-                      {st !== 'normal' && (
+                      {st === 'normal' ? (
                         <button
                           type="button"
-                          onClick={() => void handleQuickNormalizeRoute(r.code)}
-                          className="px-2 py-1 rounded border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-[11px] font-semibold cursor-pointer"
+                          disabled={busyBatch}
+                          onClick={() => void handleQuickRouteStatus(r.code, 'demora')}
+                          className="px-2 py-1 rounded border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 hover:bg-amber-100 text-[11px] font-semibold cursor-pointer"
+                        >
+                          Demora
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busyBatch}
+                          onClick={() => void handleQuickRouteStatus(r.code, 'normal')}
+                          className="px-2 py-1 rounded border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 text-[11px] font-semibold cursor-pointer"
                         >
                           Normalizar
                         </button>
@@ -752,7 +1076,7 @@ export function AdminPanel({
                           setSection('corrida');
                           setFeedback(null);
                         }}
-                        className="px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        className="px-2 py-1 rounded border border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 hover:bg-slate-50 dark:hover:bg-zinc-800 text-slate-800 dark:text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Edit3 className="w-3 h-3" />
                         Editar
@@ -762,7 +1086,7 @@ export function AdminPanel({
                 );
               })}
               {filteredOverviewRoutes.length === 0 && (
-                <div className="text-xs text-slate-500 text-center py-4">
+                <div className="text-xs text-slate-500 dark:text-zinc-400 text-center py-4">
                   No hay rutas con ese filtro.
                 </div>
               )}
@@ -775,30 +1099,52 @@ export function AdminPanel({
       {section === 'corrida' && (
         <form
           onSubmit={(e) => void handleSaveCorrida(e)}
-          className="bg-white border border-slate-200 rounded-xl p-4 space-y-3"
+          className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-4 space-y-3"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h3 className="text-sm font-bold text-slate-900">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Editar Corrida, Nombre y Frecuencia
               </h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-zinc-400">
                 Los cambios se reflejan en tiempo real para todos los usuarios.
               </p>
             </div>
-            <span className="text-[11px] font-mono-num text-slate-500 shrink-0">
+            <span className="text-[11px] font-mono-num text-slate-500 dark:text-zinc-400 shrink-0">
               {liveCorridas[selectedRouteCode] ? 'En vivo' : 'Base'}
             </span>
           </div>
 
+          {/* Quick route jump buttons */}
+          <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto p-1.5 border border-slate-200 dark:border-zinc-700 rounded-lg bg-slate-50 dark:bg-zinc-900/70">
+            {ROUTE_CATALOG.map((r) => {
+              const active = selectedRouteCode === r.code;
+              return (
+                <button
+                  key={r.code}
+                  type="button"
+                  onClick={() => setSelectedRouteCode(r.code)}
+                  className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
+                    active
+                      ? 'text-white'
+                      : 'bg-white dark:bg-zinc-950 text-slate-700 dark:text-zinc-200 border border-slate-200 dark:border-zinc-700 hover:border-slate-400'
+                  }`}
+                  style={active ? { backgroundColor: r.color } : undefined}
+                >
+                  {r.code}
+                </button>
+              );
+            })}
+          </div>
+
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-200 mb-1">
               Ruta a configurar
             </label>
             <select
               value={selectedRouteCode}
               onChange={(e) => setSelectedRouteCode(e.target.value)}
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+              className="w-full px-3 py-2 text-sm border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white"
             >
               {ROUTE_CATALOG.map((r) => (
                 <option key={r.code} value={r.code}>
@@ -809,7 +1155,7 @@ export function AdminPanel({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-200 mb-1">
               Nombre visible de la ruta
             </label>
             <input
@@ -819,13 +1165,13 @@ export function AdminPanel({
               maxLength={120}
               value={routeNameInput}
               onChange={(e) => setRouteNameInput(e.target.value)}
-              className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white"
+              className="w-full px-3 py-1.5 text-sm border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white"
             />
           </div>
 
           <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-xs font-semibold text-slate-700">
+            <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
+              <label className="text-xs font-semibold text-slate-700 dark:text-zinc-200">
                 Frecuencia de paso (min)
               </label>
               <div className="flex items-center gap-1">
@@ -836,8 +1182,8 @@ export function AdminPanel({
                     onClick={() => setFreqMin(preset)}
                     className={`px-1.5 py-0.5 rounded text-[10px] font-mono-num font-semibold cursor-pointer ${
                       freqMin === preset
-                        ? 'bg-slate-900 text-white'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        ? 'bg-slate-900 dark:bg-white text-white dark:text-black'
+                        : 'bg-slate-100 dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-800'
                     }`}
                   >
                     {preset}m
@@ -852,24 +1198,24 @@ export function AdminPanel({
                 max={180}
                 value={freqMin}
                 onChange={(e) => setFreqMin(Number(e.target.value))}
-                className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg font-mono-num"
+                className="w-full px-3 py-1.5 text-sm border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white font-mono-num"
               />
               <input
                 type="time"
                 aria-label="Primera corrida"
                 value={firstRun}
                 onChange={(e) => setFirstRun(e.target.value)}
-                className="w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg font-mono-num"
+                className="w-full px-2.5 py-1.5 text-sm border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white font-mono-num"
               />
               <input
                 type="time"
                 aria-label="Última corrida"
                 value={lastRun}
                 onChange={(e) => setLastRun(e.target.value)}
-                className="w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg font-mono-num"
+                className="w-full px-2.5 py-1.5 text-sm border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white font-mono-num"
               />
             </div>
-            <div className="grid grid-cols-3 gap-2 text-[10px] text-slate-500 mt-0.5">
+            <div className="grid grid-cols-3 gap-2 text-[10px] text-slate-500 dark:text-zinc-400 mt-0.5">
               <span>Cada X minutos</span>
               <span>Primera corrida</span>
               <span>Última corrida</span>
@@ -877,7 +1223,7 @@ export function AdminPanel({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-200 mb-1">
               Estado operativo
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
@@ -890,7 +1236,7 @@ export function AdminPanel({
                     className={`py-1.5 px-2 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
                       status === st
                         ? STATUS_META[st].activeBtnCls
-                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                        : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 border-slate-300 dark:border-zinc-600 hover:bg-slate-50 dark:hover:bg-zinc-800'
                     }`}
                   >
                     {STATUS_META[st].label}
@@ -901,19 +1247,22 @@ export function AdminPanel({
           </div>
 
           <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-xs font-semibold text-slate-700">
+            <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
+              <label className="text-xs font-semibold text-slate-700 dark:text-zinc-200">
                 Nota operativa para usuarios
               </label>
-              <button
-                type="button"
-                onClick={() =>
-                  setNote('Desvío temporal por obra vial; consultar paraderos alternos.')
-                }
-                className="text-[10px] text-slate-600 underline hover:text-slate-900 cursor-pointer"
-              >
-                Plantilla desvío
-              </button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {CORRIDA_NOTE_PRESETS.map(([lbl, text]) => (
+                  <button
+                    key={lbl}
+                    type="button"
+                    onClick={() => setNote(text)}
+                    className="text-[10px] text-slate-600 dark:text-zinc-300 underline hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
             </div>
             <input
               type="text"
@@ -921,15 +1270,35 @@ export function AdminPanel({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Ej. Unidad adicional en hora pico, o desvío temporal por obra."
-              className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg"
+              className="w-full px-3 py-1.5 text-sm border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white"
             />
+          </div>
+
+          {/* Live Preview */}
+          <div className="rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-900 p-2.5 text-xs space-y-1">
+            <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-zinc-400">
+              Vista previa pública
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-slate-900 dark:text-white truncate">
+                {selectedRouteCode} · {routeNameInput || 'Sin nombre'}
+              </span>
+              <span
+                className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold ${STATUS_META[status].badgeCls}`}
+              >
+                {STATUS_META[status].label}
+              </span>
+            </div>
+            <div className="text-[11px] font-mono-num text-slate-600 dark:text-zinc-300">
+              Cada {freqMin} min · {firstRun} – {lastRun}
+            </div>
           </div>
 
           <div className="flex flex-wrap gap-2 pt-1">
             <button
               type="submit"
               disabled={savingCorrida}
-              className="flex-1 py-2 px-4 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:bg-slate-400"
+              className="flex-1 py-2 px-4 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-black text-xs font-semibold hover:bg-slate-800 dark:hover:bg-zinc-200 inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <Save className="w-4 h-4" />
               {savingCorrida ? 'Guardando...' : 'Guardar en vivo'}
@@ -949,7 +1318,7 @@ export function AdminPanel({
                   <button
                     type="button"
                     onClick={() => setConfirmResetCode(null)}
-                    className="px-2 py-2 rounded-lg border border-slate-300 text-xs text-slate-700 cursor-pointer"
+                    className="px-2 py-2 rounded-lg border border-slate-300 dark:border-zinc-600 text-xs text-slate-700 dark:text-white cursor-pointer"
                   >
                     No
                   </button>
@@ -958,7 +1327,7 @@ export function AdminPanel({
                 <button
                   type="button"
                   onClick={() => setConfirmResetCode(selectedRouteCode)}
-                  className="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  className="px-3 py-2 rounded-lg border border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 hover:bg-slate-50 dark:hover:bg-zinc-800 text-slate-700 dark:text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   Restablecer base
@@ -973,33 +1342,53 @@ export function AdminPanel({
         <div className="space-y-3">
           <form
             onSubmit={(e) => void handleSaveAnnouncement(e)}
-            className="bg-white border border-slate-200 rounded-xl p-4 space-y-3"
+            className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-4 space-y-3"
           >
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                   {editingAnnouncementId
                     ? 'Editar Aviso Existente'
                     : 'Publicar Anuncio en Vivo'}
                 </h3>
-                <p className="text-xs text-slate-500">
-                  Aparece de inmediato en la vista principal de la página.
+                <p className="text-xs text-slate-500 dark:text-zinc-400">
+                  Aparece de inmediato en tarjetas destacadas arriba de la página.
                 </p>
               </div>
               {editingAnnouncementId && (
                 <button
                   type="button"
                   onClick={resetAnnouncementForm}
-                  className="px-2.5 py-1 rounded border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
+                  className="px-2.5 py-1 rounded border border-slate-300 dark:border-zinc-600 text-xs font-medium text-slate-700 dark:text-white hover:bg-slate-50 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
                 >
                   Cancelar
                 </button>
               )}
             </div>
 
+            {/* Quick Notice Templates */}
+            <div className="space-y-1">
+              <div className="text-[11px] font-semibold text-slate-600 dark:text-zinc-300 flex items-center gap-1">
+                <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                Plantillas rápidas (rellenan título, mensaje y rutas):
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {ANNOUNCEMENT_TEMPLATES.map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => handleApplyAnnouncementTemplate(tpl)}
+                    className="px-2 py-1 rounded-md border border-slate-300 dark:border-zinc-600 bg-slate-50 dark:bg-zinc-900 hover:bg-slate-100 dark:hover:bg-zinc-800 text-[11px] font-semibold text-slate-800 dark:text-white cursor-pointer"
+                  >
+                    {tpl.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-200 mb-1">
                   Título del aviso
                 </label>
                 <input
@@ -1009,11 +1398,11 @@ export function AdminPanel({
                   value={alertTitle}
                   onChange={(e) => setAlertTitle(e.target.value)}
                   placeholder="Ej. Tráfico pesado en Tres Cruces"
-                  className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-1.5 text-sm border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-200 mb-1">
                   Colonia / Punto afectado
                 </label>
                 <input
@@ -1022,14 +1411,14 @@ export function AdminPanel({
                   value={alertColonia}
                   onChange={(e) => setAlertColonia(e.target.value)}
                   placeholder="Ej. Tres Cruces / Boulevard"
-                  className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-1.5 text-sm border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-200 mb-1">
                   Severidad
                 </label>
                 <select
@@ -1037,7 +1426,7 @@ export function AdminPanel({
                   onChange={(e) =>
                     setAlertSeverity(e.target.value as AnnouncementSeverity)
                   }
-                  className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white"
+                  className="w-full px-3 py-1.5 text-sm border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white"
                 >
                   <option value="info">Informativo</option>
                   <option value="demora">Demora</option>
@@ -1045,7 +1434,7 @@ export function AdminPanel({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-200 mb-1">
                   Paso estimado actual (min)
                 </label>
                 <input
@@ -1054,13 +1443,13 @@ export function AdminPanel({
                   max={180}
                   value={alertWaitMin}
                   onChange={(e) => setAlertWaitMin(Number(e.target.value))}
-                  className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg font-mono-num"
+                  className="w-full px-3 py-1.5 text-sm border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white font-mono-num"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-200 mb-1">
                 Descripción de lo que ocurre
               </label>
               <textarea
@@ -1070,60 +1459,89 @@ export function AdminPanel({
                 value={alertMessage}
                 onChange={(e) => setAlertMessage(e.target.value)}
                 placeholder="Describe el desvío, cierre vial o tiempo estimado..."
-                className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg"
+                className="w-full px-3 py-1.5 text-sm border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white"
               />
             </div>
 
-            <div>
-              <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
-                <label className="text-xs font-semibold text-slate-700">
-                  Rutas afectadas ({alertRoutes.length}/10)
+            {/* Expanded Multi-Route Picker (up to all 22 official routes / MAX 25) */}
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <label className="text-xs font-semibold text-slate-700 dark:text-zinc-200">
+                  Rutas afectadas ({alertRoutes.length}/{ROUTE_CATALOG.length} · máx {MAX_AFFECTED_ROUTES})
                 </label>
-                <div className="flex items-center gap-1.5 text-[11px]">
-                  <button
-                    type="button"
-                    onClick={() => setAlertRoutes(['TR1', 'TR2'])}
-                    className="text-slate-600 underline hover:text-slate-900 cursor-pointer"
-                  >
-                    Troncales
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAlertRoutes([])}
-                    className="text-slate-600 underline hover:text-slate-900 cursor-pointer"
-                  >
-                    Limpiar
-                  </button>
+                <div className="flex flex-wrap items-center gap-1 text-[11px]">
+                  {(
+                    [
+                      ['all', 'Todas (22)'],
+                      ['troncal', 'Troncales (2)'],
+                      ['alimentadora', 'Alimentadoras (20)'],
+                      ['auxiliares', 'Auxiliares (2)'],
+                      ['clear', 'Limpiar'],
+                    ] as const
+                  ).map(([preset, lbl]) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => handleApplyRouteBatch(preset)}
+                      className="px-2 py-0.5 rounded border border-slate-300 dark:border-zinc-600 bg-slate-50 dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-800 font-semibold cursor-pointer"
+                    >
+                      {lbl}
+                    </button>
+                  ))}
                 </div>
               </div>
-              <div className="flex flex-wrap gap-1 max-h-28 overflow-y-auto p-1.5 border border-slate-200 rounded-lg">
-                {ROUTE_CATALOG.map((r) => {
+
+              <input
+                type="text"
+                value={alertRouteFilter}
+                onChange={(e) => setAlertRouteFilter(e.target.value)}
+                placeholder="Buscar ruta por código o colonia (ej. AL11, Siglo XXI)..."
+                className="w-full px-2.5 py-1 text-xs border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white"
+              />
+
+              <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto p-2 border border-slate-200 dark:border-zinc-700 rounded-lg bg-slate-50/70 dark:bg-zinc-900/60">
+                {pickerFilteredRoutes.map((r) => {
                   const active = alertRoutes.includes(r.code);
                   return (
                     <button
                       key={r.code}
                       type="button"
                       onClick={() => toggleAlertRoute(r.code)}
-                      className={`px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer ${
+                      title={`${r.code} · ${r.name}`}
+                      className={`px-2 py-1 rounded-md text-[11px] font-bold cursor-pointer inline-flex items-center gap-1 border transition-colors ${
                         active
-                          ? 'bg-slate-900 text-white'
-                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                          ? 'text-white shadow-xs'
+                          : 'bg-white dark:bg-zinc-950 text-slate-700 dark:text-zinc-200 border-slate-300 dark:border-zinc-700 hover:border-slate-500'
                       }`}
+                      style={
+                        active
+                          ? { backgroundColor: r.color, borderColor: r.color }
+                          : undefined
+                      }
                     >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${active ? 'bg-white' : ''}`}
+                        style={!active ? { backgroundColor: r.color } : undefined}
+                      />
                       {r.code}
                     </button>
                   );
                 })}
+                {pickerFilteredRoutes.length === 0 && (
+                  <span className="text-[11px] text-slate-500 dark:text-zinc-400">
+                    Sin coincidencias.
+                  </span>
+                )}
               </div>
             </div>
 
             {editingAnnouncementId && (
-              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-zinc-200 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={alertActive}
                   onChange={(e) => setAlertActive(e.target.checked)}
-                  className="rounded border-slate-300"
+                  className="rounded border-slate-300 dark:border-zinc-600"
                 />
                 Mantener aviso visible para el público
               </label>
@@ -1143,13 +1561,13 @@ export function AdminPanel({
                 ? 'Guardando...'
                 : editingAnnouncementId
                   ? 'Guardar cambios del aviso'
-                  : 'Publicar anuncio en vivo'}
+                  : `Publicar anuncio en vivo (${alertRoutes.length} rutas)`}
             </button>
           </form>
 
-          <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2.5">
+          <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-4 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-slate-900">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Avisos Registrados ({filteredAnnouncements.length})
               </h3>
               {stats.activeAlertsCount > 0 && (
@@ -1157,11 +1575,22 @@ export function AdminPanel({
                   type="button"
                   disabled={busyBatch}
                   onClick={() => void handleResolveAllAlerts()}
-                  className="px-2.5 py-1 rounded border border-slate-300 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  className="px-2.5 py-1 rounded border border-slate-300 dark:border-zinc-600 text-[11px] font-semibold text-slate-700 dark:text-white hover:bg-slate-50 dark:hover:bg-zinc-800 cursor-pointer"
                 >
                   Resolver todos ({stats.activeAlertsCount})
                 </button>
               )}
+            </div>
+
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 dark:text-zinc-400 absolute left-3 top-2" />
+              <input
+                type="text"
+                value={alertSearch}
+                onChange={(e) => setAlertSearch(e.target.value)}
+                placeholder="Buscar en avisos por texto, colonia o ruta..."
+                className="w-full pl-9 pr-3 py-1.5 text-xs border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white"
+              />
             </div>
 
             <div className="flex gap-1">
@@ -1178,8 +1607,8 @@ export function AdminPanel({
                   onClick={() => setAlertFilter(k)}
                   className={`px-2 py-1 rounded text-[11px] font-medium cursor-pointer ${
                     alertFilter === k
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      ? 'bg-slate-900 dark:bg-white text-white dark:text-black'
+                      : 'bg-slate-100 dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-800'
                   }`}
                 >
                   {lbl}
@@ -1188,7 +1617,7 @@ export function AdminPanel({
             </div>
 
             {filteredAnnouncements.length === 0 ? (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-zinc-400">
                 No hay anuncios en esta categoría.
               </p>
             ) : (
@@ -1196,36 +1625,44 @@ export function AdminPanel({
                 {filteredAnnouncements.map((a) => (
                   <div
                     key={a.id}
-                    className="border border-slate-200 rounded-lg p-3 space-y-2 text-xs"
+                    className="border border-slate-200 dark:border-zinc-700 rounded-lg p-3 space-y-2 text-xs"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="space-y-0.5 min-w-0">
-                        <div className="font-bold text-slate-900 flex items-center gap-1.5 flex-wrap">
+                        <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
                           <span>{a.title}</span>
                           <span
                             className={`text-[10px] px-1.5 py-0.5 rounded border ${
                               a.active
-                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                : 'bg-slate-100 text-slate-600 border-slate-200'
+                                ? 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-200 border-emerald-200 dark:border-emerald-700'
+                                : 'bg-slate-100 dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-700'
                             }`}
                           >
                             {a.active ? 'Visible' : 'Resuelto'}
                           </span>
                         </div>
-                        <div className="text-slate-600">{a.message}</div>
-                        <div className="text-[11px] text-slate-500 font-mono-num">
-                          Paso: {a.waitMinutes} min · Rutas:{' '}
+                        <div className="text-slate-600 dark:text-zinc-300">{a.message}</div>
+                        <div className="text-[11px] text-slate-500 dark:text-zinc-400 font-mono-num">
+                          Paso: {a.waitMinutes} min · Rutas ({a.affectedRoutes.length}):{' '}
                           {a.affectedRoutes.join(', ') || 'Todas'}
                           {a.colonia ? ` · ${a.colonia}` : ''}
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1 border-t border-slate-100">
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1 border-t border-slate-100 dark:border-zinc-800">
+                      <button
+                        type="button"
+                        onClick={() => handleDuplicateAnnouncement(a)}
+                        className="px-2 py-1 rounded border border-slate-300 dark:border-zinc-600 hover:bg-slate-50 dark:hover:bg-zinc-800 text-[11px] font-medium text-slate-700 dark:text-white inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Copy className="w-3 h-3" />
+                        Duplicar
+                      </button>
                       <button
                         type="button"
                         onClick={() => handleEditAnnouncement(a)}
-                        className="px-2 py-1 rounded border border-slate-300 hover:bg-slate-50 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                        className="px-2 py-1 rounded border border-slate-300 dark:border-zinc-600 hover:bg-slate-50 dark:hover:bg-zinc-800 text-[11px] font-medium text-slate-700 dark:text-white inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Edit3 className="w-3 h-3" />
                         Editar
@@ -1233,7 +1670,7 @@ export function AdminPanel({
                       <button
                         type="button"
                         onClick={() => void toggleAnnouncementActive(a.id, !a.active)}
-                        className="px-2 py-1 rounded border border-slate-300 hover:bg-slate-50 text-[11px] font-medium cursor-pointer"
+                        className="px-2 py-1 rounded border border-slate-300 dark:border-zinc-600 hover:bg-slate-50 dark:hover:bg-zinc-800 text-[11px] font-medium text-slate-700 dark:text-white cursor-pointer"
                       >
                         {a.active ? 'Resolver' : 'Reactivar'}
                       </button>
@@ -1252,7 +1689,7 @@ export function AdminPanel({
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteAlertId(null)}
-                            className="px-2 py-1 rounded border border-slate-300 text-[11px] text-slate-700 cursor-pointer"
+                            className="px-2 py-1 rounded border border-slate-300 dark:border-zinc-600 text-[11px] text-slate-700 dark:text-white cursor-pointer"
                           >
                             Cancelar
                           </button>
@@ -1262,7 +1699,7 @@ export function AdminPanel({
                           type="button"
                           onClick={() => setConfirmDeleteAlertId(a.id)}
                           aria-label="Eliminar anuncio"
-                          className="p-1.5 rounded border border-rose-200 text-rose-700 hover:bg-rose-50 cursor-pointer"
+                          className="p-1.5 rounded border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/60 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1278,17 +1715,43 @@ export function AdminPanel({
 
       {/* SECTION 4: BUZÓN DE SUGERENCIAS */}
       {section === 'sugerencias' && (
-        <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+        <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                <MessageSquare className="w-4 h-4 text-slate-700" />
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                <MessageSquare className="w-4 h-4 text-slate-700 dark:text-zinc-300" />
                 Sugerencias para Cambiar la Página ({suggestions.length})
               </h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-zinc-400">
                 Propuestas enviadas por usuarios desde el buzón público.
               </p>
             </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 dark:text-zinc-400 absolute left-3 top-2" />
+              <input
+                type="text"
+                value={sugSearch}
+                onChange={(e) => setSugSearch(e.target.value)}
+                placeholder="Buscar sugerencia o colonia..."
+                className="w-full pl-9 pr-3 py-1.5 text-xs border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white"
+              />
+            </div>
+            <select
+              aria-label="Filtrar sugerencias por categoría"
+              value={sugCatFilter}
+              onChange={(e) => setSugCatFilter(e.target.value as SuggestionCategory | 'todas')}
+              className="w-full px-3 py-1.5 text-xs border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white"
+            >
+              <option value="todas">Categoría: Todas</option>
+              <option value="rutas">Rutas y paradas</option>
+              <option value="mapa">Mapa y símbolos</option>
+              <option value="datos">Colonias y horarios</option>
+              <option value="funcion">Nueva función</option>
+              <option value="otro">Otro</option>
+            </select>
           </div>
 
           <div className="flex flex-wrap gap-1">
@@ -1307,8 +1770,8 @@ export function AdminPanel({
                 onClick={() => setSugFilter(k)}
                 className={`px-2 py-1 rounded text-[11px] font-medium cursor-pointer ${
                   sugFilter === k
-                    ? 'bg-slate-900 text-white'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    ? 'bg-slate-900 dark:bg-white text-white dark:text-black'
+                    : 'bg-slate-100 dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-800'
                 }`}
               >
                 {lbl}
@@ -1317,8 +1780,8 @@ export function AdminPanel({
           </div>
 
           {filteredSuggestions.length === 0 ? (
-            <div className="text-xs text-slate-500 text-center py-6">
-              No hay sugerencias en esta categoría por ahora.
+            <div className="text-xs text-slate-500 dark:text-zinc-400 text-center py-6">
+              No hay sugerencias que coincidan con los filtros actuales.
             </div>
           ) : (
             <div className="space-y-2.5">
@@ -1328,12 +1791,12 @@ export function AdminPanel({
                 return (
                   <div
                     key={s.id}
-                    className="border border-slate-200 rounded-lg p-3 space-y-2 text-xs"
+                    className="border border-slate-200 dark:border-zinc-700 rounded-lg p-3 space-y-2 text-xs"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="font-bold text-slate-900">{s.title}</div>
-                        <div className="text-[11px] text-slate-500">
+                        <div className="font-bold text-slate-900 dark:text-white">{s.title}</div>
+                        <div className="text-[11px] text-slate-500 dark:text-zinc-400">
                           {SUGGESTION_CAT_LABEL[s.category] ?? s.category} ·{' '}
                           {s.authorName || 'Visitante anónimo'}
                         </div>
@@ -1345,11 +1808,11 @@ export function AdminPanel({
                       </span>
                     </div>
 
-                    <p className="text-slate-700 leading-relaxed whitespace-pre-line">
+                    <p className="text-slate-700 dark:text-zinc-200 leading-relaxed whitespace-pre-line">
                       {s.message}
                     </p>
 
-                    <div className="space-y-1.5 pt-1 border-t border-slate-100">
+                    <div className="space-y-1.5 pt-1 border-t border-slate-100 dark:border-zinc-800">
                       <input
                         type="text"
                         maxLength={280}
@@ -1361,7 +1824,7 @@ export function AdminPanel({
                           }))
                         }
                         placeholder="Nota interna de seguimiento (opcional)..."
-                        className="w-full px-2.5 py-1 text-xs border border-slate-300 rounded bg-slate-50"
+                        className="w-full px-2.5 py-1 text-xs border border-slate-300 dark:border-zinc-600 rounded bg-slate-50 dark:bg-black text-slate-900 dark:text-white"
                       />
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
                         <div className="flex flex-wrap gap-1">
@@ -1379,8 +1842,8 @@ export function AdminPanel({
                               onClick={() => void handleUpdateSuggestion(s, st)}
                               className={`px-2 py-0.5 rounded border text-[11px] font-medium cursor-pointer ${
                                 s.status === st
-                                  ? 'bg-slate-900 text-white border-slate-900'
-                                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                                  ? 'bg-slate-900 dark:bg-white text-white dark:text-black border-slate-900 dark:border-white'
+                                  : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 border-slate-300 dark:border-zinc-600 hover:bg-slate-50 dark:hover:bg-zinc-800'
                               }`}
                             >
                               {SUGGESTION_STATUS_META[st].label}
@@ -1388,36 +1851,46 @@ export function AdminPanel({
                           ))}
                         </div>
 
-                        {confirmDeleteSugId === s.id ? (
-                          <div className="inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                void deleteSuggestion(s.id);
-                                setConfirmDeleteSugId(null);
-                              }}
-                              className="px-2 py-0.5 rounded bg-rose-600 text-white text-[11px] font-semibold cursor-pointer"
-                            >
-                              Confirmar
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteSugId(null)}
-                              className="px-2 py-0.5 rounded border border-slate-300 text-[11px] text-slate-700 cursor-pointer"
-                            >
-                              No
-                            </button>
-                          </div>
-                        ) : (
+                        <div className="flex items-center gap-1">
                           <button
                             type="button"
-                            onClick={() => setConfirmDeleteSugId(s.id)}
-                            aria-label="Eliminar sugerencia"
-                            className="p-1 rounded border border-rose-200 text-rose-700 hover:bg-rose-50 cursor-pointer"
+                            onClick={() => handleConvertSuggestionToAlert(s)}
+                            className="px-2 py-0.5 rounded border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 hover:bg-amber-100 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <BellPlus className="w-3 h-3" />
+                            Crear aviso
                           </button>
-                        )}
+                          {confirmDeleteSugId === s.id ? (
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void deleteSuggestion(s.id);
+                                  setConfirmDeleteSugId(null);
+                                }}
+                                className="px-2 py-0.5 rounded bg-rose-600 text-white text-[11px] font-semibold cursor-pointer"
+                              >
+                                Confirmar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteSugId(null)}
+                                className="px-2 py-0.5 rounded border border-slate-300 dark:border-zinc-600 text-[11px] text-slate-700 dark:text-white cursor-pointer"
+                              >
+                                No
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteSugId(s.id)}
+                              aria-label="Eliminar sugerencia"
+                              className="p-1 rounded border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/60 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>

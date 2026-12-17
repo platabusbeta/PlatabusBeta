@@ -48,7 +48,8 @@ test('defines all 4 real fleet identification guides with valid local image path
   const ids = FLEET_UNIT_GUIDE.map((u) => u.id);
   assert.deepEqual(ids, ['troncal', 'alimentadora', 'centro', 'aeropuerto']);
   for (const unit of FLEET_UNIT_GUIDE) {
-    assert.ok(unit.imageUrl.startsWith('/assets/aistudio/image_'));
+    assert.ok(unit.imageUrl.startsWith('/assets/aistudio/image'));
+    assert.ok(unit.imageUrl.endsWith('.png'));
     assert.ok(unit.visualCues.length >= 2);
   }
 });

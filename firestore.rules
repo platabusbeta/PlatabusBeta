@@ -92,7 +92,7 @@ service cloud.firestore {
         && data.title is string && data.title.size() >= 3 && data.title.size() <= 120
         && data.message is string && data.message.size() >= 5 && data.message.size() <= 600
         && data.severity in ['info', 'demora', 'critico']
-        && data.affectedRoutes is list && data.affectedRoutes.size() <= 10
+        && data.affectedRoutes is list && data.affectedRoutes.size() <= 25
         && (data.affectedRoutes.size() == 0 || (data.affectedRoutes[0] is string && data.affectedRoutes[0].size() <= 20))
         && (data.waitMinutes is int || data.waitMinutes is float) && data.waitMinutes >= 0 && data.waitMinutes <= 180
         && data.colonia is string && data.colonia.size() <= 100
@@ -130,6 +130,30 @@ service cloud.firestore {
         && data.status in ['pendiente', 'en_revision', 'implementada', 'descartada']
         && data.adminNote is string && data.adminNote.size() <= 280
         && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidSiteStats(data) {
+      return data.keys().hasAll(['totalViews', 'adminViews', 'lastViewedAt'])
+        && data.keys().hasOnly(['totalViews', 'adminViews', 'lastViewedAt'])
+        && data.totalViews is int
+        && data.totalViews >= 0
+        && data.totalViews <= 1000000000
+        && data.adminViews is int
+        && data.adminViews >= 0
+        && data.adminViews <= 1000000000
+        && data.lastViewedAt == request.time;
+    }
+
+    function isValidDailyView(data) {
+      return data.keys().hasAll(['date', 'count', 'updatedAt'])
+        && data.keys().hasOnly(['date', 'count', 'updatedAt'])
+        && data.date is string
+        && data.date.size() == 10
+        && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.count is int
+        && data.count >= 1
+        && data.count <= 100000000
         && data.updatedAt == request.time;
     }
 
@@ -207,6 +231,49 @@ service cloud.firestore {
           'updatedAt'
         ]);
       allow delete: if isAdmin() && isValidId(suggestionId);
+    }
+
+    match /siteStats/{statId} {
+      allow get: if isAdmin() && isValidId(statId);
+      allow list: if isAdmin();
+      allow create: if isValidId(statId)
+        && statId == 'views'
+        && isValidSiteStats(incoming())
+        && incoming().totalViews >= 0
+        && incoming().totalViews <= 1
+        && (incoming().adminViews == 0 || (isAdmin() && incoming().adminViews <= 1));
+      allow update: if isValidId(statId)
+        && statId == 'views'
+        && isValidSiteStats(incoming())
+        && (
+          (incoming().diff(existing()).affectedKeys().hasOnly(['totalViews', 'lastViewedAt'])
+            && incoming().totalViews == existing().totalViews + 1
+            && incoming().adminViews == existing().adminViews)
+          || (isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['totalViews', 'adminViews', 'lastViewedAt'])
+            && incoming().totalViews >= existing().totalViews
+            && incoming().totalViews <= existing().totalViews + 1
+            && incoming().adminViews >= existing().adminViews
+            && incoming().adminViews <= existing().adminViews + 1)
+        );
+      allow delete: if isAdmin() && isValidId(statId);
+    }
+
+    match /dailyViews/{dateId} {
+      allow get: if isAdmin() && isValidId(dateId);
+      allow list: if isAdmin();
+      allow create: if isValidId(dateId)
+        && dateId.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && isValidDailyView(incoming())
+        && incoming().date == dateId
+        && incoming().count == 1;
+      allow update: if isValidId(dateId)
+        && dateId.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && isValidDailyView(incoming())
+        && incoming().date == existing().date
+        && incoming().diff(existing()).affectedKeys().hasOnly(['count', 'updatedAt'])
+        && incoming().count == existing().count + 1;
+      allow delete: if isAdmin() && isValidId(dateId);
     }
   }
 }

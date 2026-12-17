@@ -331,7 +331,7 @@ export function TransitMap({
     const cfg = BASEMAPS[basemap];
     tileLayerRef.current = L.tileLayer(cfg.url, {
       attribution: cfg.attribution,
-      maxZoom: 19,
+      maxZoom: 18,
     }).addTo(map);
     tileLayerRef.current.bringToBack();
   }, [basemap]);
@@ -852,6 +852,8 @@ export function TransitMap({
   return (
     <div
       className={`relative bg-slate-100 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl overflow-hidden flex flex-col ${
+        basemap === 'satellite' ? 'map-basemap-satellite' : 'map-basemap-streets'
+      } ${
         isExpanded
           ? 'fixed inset-3 z-50 shadow-2xl'
           : 'h-[480px] lg:h-[calc(100vh-148px)] min-h-[440px]'
@@ -958,13 +960,8 @@ export function TransitMap({
         </div>
       )}
 
-      {/* Leaflet Canvas */}
-      <div
-        ref={containerRef}
-        className={`w-full flex-1 z-10 ${
-          basemap === 'satellite' ? 'map-basemap-satellite' : 'map-basemap-streets'
-        }`}
-      />
+      {/* Leaflet Canvas (keep className static so React never strips Leaflet classes) */}
+      <div ref={containerRef} className="w-full flex-1 z-10" />
 
       {/* Bottom Legend Bar */}
       <div className="bg-white/95 dark:bg-zinc-950 border-t border-slate-200 dark:border-zinc-700 px-3 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-xs z-20">
