@@ -55,4 +55,15 @@ test('selectKeyNumberedStopsForRoute caps isolated route markers cleanly with 1.
   assert.equal(markers[0].stop.code, 'TERM-HG');
   assert.equal(markers[markers.length - 1].number, 8);
   assert.equal(markers[markers.length - 1].stop.code, 'TERM-GPE');
+
+  const termHgIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'TERM-HG');
+  const pinIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'SU-PIN');
+  const aeroIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'SU-AERO');
+  const suTrip = planTrip(termHgIdx, aeroIdx, 'balanced');
+  assert.ok(suTrip);
+  const suNumbered = selectKeyNumberedStopsForTrip(suTrip, PLATABUS_NETWORK.stops);
+  assert.ok(
+    suNumbered.some((m) => m.stopIdx === pinIdx),
+    'SU-PIN Parque Industrial should be highlighted as a numbered stop on SU01 trips'
+  );
 });

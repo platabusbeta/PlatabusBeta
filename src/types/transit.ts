@@ -1,4 +1,4 @@
-export type RouteCategory = 'alimentadora' | 'troncal';
+export type RouteCategory = 'alimentadora' | 'troncal' | 'aeropuerto';
 
 export type CorridaStatus = 'normal' | 'demora' | 'desvio' | 'suspendida';
 
@@ -111,7 +111,7 @@ export interface SuggestionRecord {
 export interface ColoniaEntry {
   id: string;
   name: string;
-  municipality: 'Zacatecas' | 'Guadalupe';
+  municipality: 'Zacatecas' | 'Guadalupe' | 'Morelos' | 'Calera';
   center: [number, number];
   routes: string[];
   notes: string;

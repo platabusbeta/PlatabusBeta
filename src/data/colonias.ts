@@ -6,9 +6,9 @@ export const COLONIAS_DIRECTORY: ColoniaEntry[] = [
     name: 'Terminal Zacatecas',
     municipality: 'Zacatecas',
     center: [22.77748, -102.61898],
-    routes: ['TR1', 'AL03', 'AL20'],
+    routes: ['TR1', 'AL03', 'AL20', 'SU01'],
     notes:
-      'Terminal Poniente de Zacatecas junto al Hospital General "Luz González Cosío" y Ciudad Gobierno. Conecta directamente con Troncal TR1 y alimentadoras AL03 y AL20.',
+      'Terminal Poniente de Zacatecas junto al Hospital General "Luz González Cosío" y Ciudad Gobierno. Conecta con Troncal TR1, alimentadoras AL03/AL20 y la ruta ejecutiva SU01 al Parque Industrial y Aeropuerto.',
     aliases: [
       'Terminal Zacatecas',
       'Hospital General',
@@ -414,5 +414,34 @@ export const COLONIAS_DIRECTORY: ColoniaEntry[] = [
     center: [22.759, -102.6573],
     routes: ['TR2', 'AL01'],
     notes: 'Extremo poniente atendido por el circuito Troncal verde TR2 y enlace cercano de AL01.',
+  },
+  {
+    id: 'morelos-mex45',
+    name: 'Morelos (Carretera Federal 45)',
+    municipality: 'Morelos',
+    center: [22.861259, -102.624799],
+    routes: ['SU01'],
+    notes: 'Parada de paso sobre la Carretera Zacatecas–Fresnillo de la ruta SU01 rumbo al Parque Industrial y Aeropuerto.',
+    aliases: ['Morelos', 'Entronque Morelos', 'Carretera 45'],
+  },
+  {
+    id: 'parque-industrial-calera',
+    name: 'Parque Industrial de Calera / Sumar I',
+    municipality: 'Calera',
+    center: [22.921922, -102.673942],
+    routes: ['SU01'],
+    notes:
+      'Parada oficial sobre Av. Producción dentro del Parque Industrial Sumar I (Calera), conectando con Terminal Zacatecas y el Aeropuerto mediante la ruta negra SU01.',
+    aliases: ['Parque Industrial', 'Sumar I', 'Av Produccion', 'Calera Industrial', 'Zona Industrial'],
+  },
+  {
+    id: 'aeropuerto-zacatecas',
+    name: 'Aeropuerto Intl. General Leobardo C. Ruiz (ZCL)',
+    municipality: 'Calera',
+    center: [22.893698, -102.68424],
+    routes: ['SU01'],
+    notes:
+      'Terminal aérea internacional de Zacatecas. Servicio ejecutivo SU01 (camión negro grande) con conexión directa por Carretera 45 y parada intermedia en Parque Industrial hacia Terminal Zacatecas.',
+    aliases: ['Aeropuerto', 'Aeropuerto Internacional', 'ZCL', 'Calera Aeropuerto', 'Leobardo C Ruiz'],
   },
 ];

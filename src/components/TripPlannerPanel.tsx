@@ -84,6 +84,8 @@ interface TripPlannerPanelProps {
 const QUICK_LANDMARKS: Array<{ label: string; stopCode: string }> = [
   { label: 'Terminal Zacatecas', stopCode: 'TERM-HG' },
   { label: 'Terminal Guadalupe Siglo XXI', stopCode: 'TERM-GPE' },
+  { label: 'Parque Industrial', stopCode: 'SU-PIN' },
+  { label: 'Aeropuerto (ZCL)', stopCode: 'SU-AERO' },
   { label: 'Plaza Bicentenario', stopCode: 'EX-24' },
   { label: 'La Feria / UAZ', stopCode: 'EX-27' },
   { label: 'Ciudad Admva.', stopCode: 'PP-0956' },
@@ -1010,7 +1012,7 @@ export function TripPlannerPanel({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span
-                        className="px-2 py-0.5 rounded text-white text-xs font-bold whitespace-nowrap shrink-0"
+                        className="px-2 py-0.5 rounded text-white border border-black/15 dark:border-zinc-400/70 text-xs font-bold whitespace-nowrap shrink-0"
                         style={{ backgroundColor: seg.color }}
                       >
                         {seg.routeCode}

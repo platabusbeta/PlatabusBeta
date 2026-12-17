@@ -58,17 +58,18 @@ export const ANNOUNCEMENT_TEMPLATES: AnnouncementTemplate[] = [
   },
   {
     id: 'red_completa_info',
-    label: 'Aviso General (22 rutas)',
+    label: 'Aviso General (23 rutas)',
     title: 'Operación especial en toda la red PlataBús',
     message:
-      'Servicio gratuito activo en las 22 rutas Troncales, Alimentadoras y Auxiliares. Revisa los horarios de última corrida antes de abordar.',
+      'Servicio gratuito activo en las 23 rutas Troncales, Alimentadoras, Auxiliares y Aeropuerto. Revisa los horarios de última corrida antes de abordar.',
     severity: 'info',
     waitMinutes: 0,
-    colonia: 'Zacatecas y Guadalupe',
+    colonia: 'Zacatecas, Guadalupe y Aeropuerto',
     routes: [
       'TR1', 'TR2',
       'AL01', 'AL02', 'AL03', 'AL04', 'AL05', 'AL06', 'AL07', 'AL08', 'AL09', 'AL10',
       'AL11', 'AL12', 'AL13', 'AL14', 'AL15', 'AL16', 'AL17', 'AL18', 'AL19', 'AL20',
+      'SU01',
     ],
   },
 ];
@@ -76,7 +77,7 @@ export const ANNOUNCEMENT_TEMPLATES: AnnouncementTemplate[] = [
 export interface BulkPresetEntry {
   routeCode: string;
   routeName: string;
-  category: 'troncal' | 'alimentadora';
+  category: 'troncal' | 'alimentadora' | 'aeropuerto';
   frequencyMinutes: number;
   firstRun: string;
   lastRun: string;
@@ -100,7 +101,8 @@ export function buildBulkPresetEntries(
         routeCode: route.code,
         routeName: baseName,
         category: route.category,
-        frequencyMinutes: route.category === 'troncal' ? 6 : 10,
+        frequencyMinutes:
+          route.category === 'troncal' ? 6 : route.category === 'aeropuerto' ? 30 : 10,
         firstRun,
         lastRun,
         status: 'normal',
@@ -113,7 +115,8 @@ export function buildBulkPresetEntries(
         routeCode: route.code,
         routeName: baseName,
         category: route.category,
-        frequencyMinutes: route.category === 'troncal' ? 12 : 20,
+        frequencyMinutes:
+          route.category === 'troncal' ? 12 : route.category === 'aeropuerto' ? 45 : 20,
         firstRun,
         lastRun,
         status: 'normal',

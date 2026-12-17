@@ -15,7 +15,7 @@
 4. Shadow-field injection on `/corridas/TR1`, `/suggestions/s1`, or `/siteStats/views` (adding `isAdmin: true`).
 5. Public visitor attempting to create a `/suggestions/s1` document with pre-set `status: 'implementada'` or non-empty `adminNote`, or attempting to set `totalViews: 9999` or modify `adminViews` on `/siteStats/views`.
 6. Resource exhaustion ID (`routeId` or `suggestionId` > 128 chars or containing invalid symbols).
-7. Type poisoning on `frequencyMinutes` (sending `"10"` string or `-5` or `999`) or `category: "centro"`.
+7. Type poisoning on `frequencyMinutes` (sending `"10"` string or `-5` or `999`) or `category: "centro"` (valid categories are strictly `'alimentadora'`, `'troncal'`, `'aeropuerto'`).
 8. Unbounded array poisoning on `affectedRoutes` (30 items > max 25).
 9. Identity spoofing on `createdByUid` (setting another UID instead of `request.auth.uid`).
 10. Client-forged `createdAt` / `lastViewedAt` timestamp not equal to `request.time`.

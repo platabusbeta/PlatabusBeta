@@ -104,10 +104,11 @@ export default function App() {
   const voiceModeRef = useRef(voiceMode);
   voiceModeRef.current = voiceMode;
 
-  // Map filters (2 official route categories: Alimentadoras/Auxiliares Rosa & Troncales Verde)
+  // Map filters (3 route categories: Alimentadoras/Auxiliares Rosa, Troncales Verde & Aeropuerto Negro)
   const [visibleCategories, setVisibleCategories] = useState<Record<RouteCategory, boolean>>({
     alimentadora: true,
     troncal: true,
+    aeropuerto: true,
   });
   const [showExistingStops, setShowExistingStops] = useState(true);
   const [showProposedStops, setShowProposedStops] = useState(true);
@@ -854,7 +855,7 @@ export default function App() {
               <span className="text-xs font-medium text-slate-700 dark:text-zinc-200 basis-full sm:basis-auto">
                 {activeAnnouncements.length > 0
                   ? `${activeAnnouncements.length} aviso${activeAnnouncements.length === 1 ? '' : 's'} vigente${activeAnnouncements.length === 1 ? '' : 's'} en circulación`
-                  : 'Las 22 rutas y 2 terminales operan con normalidad y servicio gratuito ($0)'}
+                  : 'Las 23 rutas y 2 terminales operan con normalidad y servicio gratuito ($0)'}
               </span>
             </div>
 
@@ -979,7 +980,7 @@ export default function App() {
                                   key={code}
                                   type="button"
                                   onClick={() => handleSelectRouteFromOtherTab(code)}
-                                  className="px-2 py-0.5 rounded text-[11px] font-extrabold text-white cursor-pointer shadow-xs hover:opacity-90"
+                                  className="px-2 py-0.5 rounded text-[11px] font-extrabold text-white border border-black/15 dark:border-zinc-400/70 cursor-pointer shadow-xs hover:opacity-90"
                                   style={{ backgroundColor: meta?.color ?? '#0F172A' }}
                                 >
                                   {code}
@@ -1246,6 +1247,19 @@ export default function App() {
               >
                 Troncales ({categoryCounts.troncal})
               </button>
+
+              <button
+                type="button"
+                onClick={() => toggleCategory('aeropuerto')}
+                aria-pressed={visibleCategories.aeropuerto}
+                className={`px-2.5 py-1 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer border transition-colors whitespace-nowrap shrink-0 ${
+                  visibleCategories.aeropuerto
+                    ? 'bg-[#111827] text-white border-[#111827] dark:border-zinc-300'
+                    : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-slate-300 dark:border-zinc-600'
+                }`}
+              >
+                Aeropuerto ({categoryCounts.aeropuerto})
+              </button>
             </div>
 
             <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700 dark:text-zinc-200">
@@ -1308,8 +1322,9 @@ export default function App() {
                   [
                     ['alimentadora', 'Alimentadoras (20)'],
                     ['troncal', 'Troncales (2)'],
+                    ['aeropuerto', 'Aeropuerto (1)'],
                     ['auxiliares', 'Auxiliares (2)'],
-                    ['all', 'Todas (22)'],
+                    ['all', `Todas (${ROUTE_CATALOG.length})`],
                   ] as const
                 ).map(([groupKey, label]) => (
                   <button
@@ -1399,7 +1414,7 @@ export default function App() {
                 <div className="min-w-0 space-y-1 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span
-                      className="px-1.5 py-0.5 rounded text-white text-[11px] font-extrabold shrink-0"
+                      className="px-1.5 py-0.5 rounded text-white border border-black/15 dark:border-zinc-400/70 text-[11px] font-extrabold shrink-0"
                       style={{ backgroundColor: previewRouteMeta.color }}
                     >
                       {previewRouteMeta.code}

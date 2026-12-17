@@ -148,8 +148,13 @@ export function selectKeyNumberedStopsForTrip(
     } else {
       const rSeg = seg as TripRideSegment;
       pushMarker(rSeg.fromStopIdx, 'transfer', rSeg.color, rSeg.routeCode);
-      // For long ride segments with many stops, add one clear midpoint guide marker
-      if (rSeg.intermediateStopIndices.length >= 8) {
+      // For SU01 highlight Parque Industrial as a key intermediate stop, or add midpoint on long urban rides
+      const suPinIdx = rSeg.intermediateStopIndices.find(
+        (idx) => stops[idx]?.code === 'SU-PIN'
+      );
+      if (suPinIdx !== undefined) {
+        pushMarker(suPinIdx, 'waypoint', rSeg.color, rSeg.routeCode);
+      } else if (rSeg.intermediateStopIndices.length >= 8) {
         const midStopIdx =
           rSeg.intermediateStopIndices[Math.floor(rSeg.intermediateStopIndices.length / 2)];
         pushMarker(midStopIdx, 'waypoint', rSeg.color, rSeg.routeCode);

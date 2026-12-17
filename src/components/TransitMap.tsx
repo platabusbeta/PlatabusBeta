@@ -35,10 +35,10 @@ const NETWORK_BOUNDS: L.LatLngBoundsExpression = [
   [22.794, -102.470],
 ];
 
-// Hard pan/zoom boundary around Zacatecas–Guadalupe so the map never drifts to other states
+// Pan/zoom boundary covering Zacatecas–Guadalupe, Morelos, Parque Industrial Calera and Aeropuerto (ZCL)
 const SERVICE_AREA_MAX_BOUNDS: L.LatLngBoundsExpression = [
-  [22.675, -102.685],
-  [22.815, -102.440],
+  [22.670, -102.740],
+  [22.960, -102.440],
 ];
 
 interface TransitMapProps {
@@ -103,9 +103,11 @@ function buildStopPopupElement(
 
   const typeText = stop.isTerminal
     ? 'Terminal Oficial PlataBús'
-    : stop.official
-      ? 'Parada oficial'
-      : 'Parada alimentadora (rosa)';
+    : stop.code.startsWith('SU-')
+      ? 'Parada Ruta Aeropuerto (negro)'
+      : stop.official
+        ? 'Parada oficial'
+        : 'Parada alimentadora (rosa)';
 
   popupNode.innerHTML = `
     <div>
@@ -267,7 +269,7 @@ export function TransitMap({
     const map = L.map(containerRef.current, {
       center: [22.758, -102.56],
       zoom: 12,
-      minZoom: 11,
+      minZoom: 10,
       maxZoom: 18,
       maxBounds: SERVICE_AREA_MAX_BOUNDS,
       maxBoundsViscosity: 1.0,
@@ -279,7 +281,7 @@ export function TransitMap({
     map.fitBounds(NETWORK_BOUNDS, { padding: [22, 22], maxZoom: 12 });
     const clampServiceMinZoom = () => {
       const fitted = map.getBoundsZoom(NETWORK_BOUNDS, false);
-      const nextMinZoom = Math.max(11, Math.min(12, fitted));
+      const nextMinZoom = Math.max(10, Math.min(12, fitted));
       map.setMinZoom(nextMinZoom);
       if (map.getZoom() < nextMinZoom) {
         map.setZoom(nextMinZoom, { animate: false });
@@ -495,10 +497,18 @@ export function TransitMap({
 
         focusTraceBounds.push(trace.line);
       } else {
+        if (trace.category === 'aeropuerto') {
+          L.polyline(trace.line, {
+            color: '#FFFFFF',
+            weight: 6.5,
+            opacity: 0.85,
+            interactive: false,
+          }).addTo(layer);
+        }
         const line = L.polyline(trace.line, {
           color: baseColor,
-          weight: trace.category === 'troncal' ? 4.5 : 3,
-          opacity: 0.82,
+          weight: trace.category === 'troncal' ? 4.5 : trace.category === 'aeropuerto' ? 4 : 3,
+          opacity: trace.category === 'aeropuerto' ? 0.94 : 0.82,
         }).addTo(layer);
 
         line.bindTooltip(
@@ -588,16 +598,19 @@ export function TransitMap({
       const isOrigin = originStopIdx === stopIdx;
       const isDest = destStopIdx === stopIdx;
 
+      const isSuStop = stop.code.startsWith('SU-');
       const fillColor = isOrigin
         ? '#16A34A'
         : isDest
           ? '#DC2626'
-          : stop.official
-            ? '#0F172A'
-            : '#DB2777';
+          : isSuStop
+            ? '#111827'
+            : stop.official
+              ? '#0F172A'
+              : '#DB2777';
 
       const marker = L.circleMarker(stop.ll, {
-        radius: isOrigin || isDest ? 8 : stop.official ? 5.5 : 4,
+        radius: isOrigin || isDest ? 8 : isSuStop ? 6.5 : stop.official ? 5.5 : 4,
         color: '#FFFFFF',
         weight: stop.official || isOrigin || isDest ? 2 : 1.4,
         fillColor,
@@ -779,17 +792,18 @@ export function TransitMap({
           }).addTo(layer);
         });
 
-        // Subtle dots for intermediate ride stops
+        // Subtle dots for intermediate ride stops (highlight Parque Industrial SU-PIN)
         rSeg.intermediateStopIndices.forEach((sIdx) => {
           const st = PLATABUS_NETWORK.stops[sIdx];
+          const isParkStop = st.code === 'SU-PIN';
           L.circleMarker(st.ll, {
-            radius: 3.8,
+            radius: isParkStop ? 6 : 3.8,
             color: '#FFFFFF',
-            weight: 1.5,
+            weight: isParkStop ? 2 : 1.5,
             fillColor: rSeg.color,
             fillOpacity: 1,
           })
-            .bindTooltip(st.name)
+            .bindTooltip(isParkStop ? `Parada clave: ${st.name}` : st.name)
             .addTo(layer);
         });
       }
@@ -974,6 +988,10 @@ export function TransitMap({
           <span className="inline-flex items-center gap-1.5 font-medium text-slate-800 dark:text-white whitespace-nowrap">
             <span className="w-4 h-1.5 rounded-full bg-[#16A34A] inline-block" />
             Troncal (Verde)
+          </span>
+          <span className="inline-flex items-center gap-1.5 font-medium text-slate-800 dark:text-white whitespace-nowrap">
+            <span className="w-4 h-1.5 rounded-full bg-[#111827] border border-white ring-1 ring-slate-400 inline-block" />
+            Aeropuerto / P. Industrial (Negro)
           </span>
           <span className="inline-flex items-center gap-1.5 font-medium text-slate-800 dark:text-white whitespace-nowrap">
             <span className="w-4 h-4 rounded bg-slate-900 dark:bg-white text-white dark:text-black text-[10px] font-extrabold inline-flex items-center justify-center">

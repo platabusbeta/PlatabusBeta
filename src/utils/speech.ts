@@ -54,7 +54,12 @@ export function buildTripSpeechText(
     } else {
       const fromName = stops[seg.fromStopIdx]?.name ?? 'parada de inicio';
       const toName = stops[seg.toStopIdx]?.name ?? 'parada de descenso';
-      const colorWord = seg.category === 'troncal' ? 'verde troncal' : 'rosa alimentadora';
+      const colorWord =
+        seg.category === 'troncal'
+          ? 'verde troncal'
+          : seg.category === 'aeropuerto'
+            ? 'negro de aeropuerto'
+            : 'rosa alimentadora';
       const routeName = liveCorridas[seg.routeCode]?.routeName || seg.routeName;
       parts.push(
         `Paso ${stepNum}: Sube al camión color ${colorWord}, ruta ${speakableCode(seg.routeCode)}, ${routeName}, en la parada ${fromName}. Baja en ${toName}, en aproximadamente ${seg.estimatedRideMin} minutos.`
@@ -76,7 +81,12 @@ export function buildColoniaSpeechText(
   const routeParts = colonia.routes.map((code) => {
     const meta = routeByCode[code];
     const freq = liveCorridas[code]?.frequencyMinutes ?? meta?.defaultFrequencyMin ?? 15;
-    const colorWord = meta?.category === 'troncal' ? 'verde troncal' : 'rosa';
+    const colorWord =
+      meta?.category === 'troncal'
+        ? 'verde troncal'
+        : meta?.category === 'aeropuerto'
+          ? 'negro de aeropuerto'
+          : 'rosa';
     return `${speakableCode(code)} color ${colorWord}, cada ${freq} minutos`;
   });
 
@@ -92,7 +102,12 @@ export function buildRouteSpeechText(
   route: RouteMeta,
   live?: CorridaRecord
 ): string {
-  const colorWord = route.category === 'troncal' ? 'verde troncal' : 'rosa';
+  const colorWord =
+    route.category === 'troncal'
+      ? 'verde troncal'
+      : route.category === 'aeropuerto'
+        ? 'negro de aeropuerto'
+        : 'rosa';
   const freq = live?.frequencyMinutes ?? route.defaultFrequencyMin;
   const firstRun = live?.firstRun ?? route.firstRun;
   const lastRun = live?.lastRun ?? route.lastRun;
@@ -104,7 +119,7 @@ export function buildAnnouncementsSpeechText(
   announcements: AnnouncementRecord[]
 ): string {
   if (announcements.length === 0) {
-    return 'Avisos del servicio: Todas las 22 rutas y las 2 terminales operan con normalidad y servicio gratuito.';
+    return 'Avisos del servicio: Todas las 23 rutas y las 2 terminales operan con normalidad y servicio gratuito.';
   }
   const items = announcements.slice(0, 5).map((a, idx) => {
     const routesTxt =

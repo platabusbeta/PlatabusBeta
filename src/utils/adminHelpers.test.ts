@@ -10,28 +10,32 @@ import {
   suggestionToAnnouncementDraft,
 } from './adminHelpers.ts';
 
-test('buildBulkPresetEntries applies pico, valle, and normal_base cleanly to all 22 routes', () => {
+test('buildBulkPresetEntries applies pico, valle, and normal_base cleanly to all 23 routes', () => {
   const pico = buildBulkPresetEntries('pico', ROUTE_CATALOG, {});
-  assert.equal(pico.length, 22);
+  assert.equal(pico.length, 23);
   const tr1Pico = pico.find((e) => e.routeCode === 'TR1');
   const al11Pico = pico.find((e) => e.routeCode === 'AL11');
+  const su01Pico = pico.find((e) => e.routeCode === 'SU01');
   assert.equal(tr1Pico?.frequencyMinutes, 6);
   assert.equal(al11Pico?.frequencyMinutes, 10);
+  assert.equal(su01Pico?.frequencyMinutes, 30);
 
   const valle = buildBulkPresetEntries('valle', ROUTE_CATALOG, {});
   assert.equal(valle.find((e) => e.routeCode === 'TR2')?.frequencyMinutes, 12);
   assert.equal(valle.find((e) => e.routeCode === 'AL05')?.frequencyMinutes, 20);
+  assert.equal(valle.find((e) => e.routeCode === 'SU01')?.frequencyMinutes, 45);
 
   const base = buildBulkPresetEntries('normal_base', ROUTE_CATALOG, {});
   const tr1Base = ROUTE_CATALOG.find((r) => r.code === 'TR1')!;
   assert.equal(base.find((e) => e.routeCode === 'TR1')?.frequencyMinutes, tr1Base.defaultFrequencyMin);
 });
 
-test('ANNOUNCEMENT_TEMPLATES includes multi-route and all-22-route notice templates', () => {
+test('ANNOUNCEMENT_TEMPLATES includes multi-route and all-23-route notice templates', () => {
   assert.ok(ANNOUNCEMENT_TEMPLATES.length >= 4);
   const allNet = ANNOUNCEMENT_TEMPLATES.find((t) => t.id === 'red_completa_info');
   assert.ok(allNet);
-  assert.equal(allNet.routes.length, 22);
+  assert.equal(allNet.routes.length, 23);
+  assert.ok(allNet.routes.includes('SU01'));
 });
 
 test('filterAdminSuggestions and suggestionToAnnouncementDraft work deterministically', () => {

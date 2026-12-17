@@ -1,3 +1,8 @@
+import {
+  SU01_IDA_LINE,
+  SU01_STOPS_CONFIG,
+  SU01_VUELTA_LINE,
+} from './airportRoute';
 import { COLONIAS_DIRECTORY } from './colonias';
 import rawNetworkJson from './networkRaw.json';
 import {
@@ -12,6 +17,7 @@ import {
 export const CATEGORY_COLORS: Record<RouteCategory, string> = {
   alimentadora: '#DB2777', // Rosa
   troncal: '#16A34A', // Verde
+  aeropuerto: '#111827', // Negro
 };
 
 export const CATEGORY_LABELS: Record<
@@ -28,6 +34,11 @@ export const CATEGORY_LABELS: Record<
     subtitle: 'Circulan por el corredor principal del Boulevard Zacatecas–Guadalupe.',
     badgeText: 'Verde · Boulevard',
   },
+  aeropuerto: {
+    title: 'Aeropuerto (SU01)',
+    subtitle: 'Trayecto ejecutivo entre Terminal Zacatecas, Parque Industrial y Aeropuerto.',
+    badgeText: 'Negro · Aeropuerto',
+  },
 };
 
 export const TRANSIT_TERMINALS: TerminalMeta[] = [
@@ -38,8 +49,8 @@ export const TRANSIT_TERMINALS: TerminalMeta[] = [
     address: 'Junto al Hospital General "Luz González Cosío", Circuito Ciudad Gobierno, Zacatecas, Zac.',
     ll: [22.77748, -102.61898],
     description:
-      'Terminal Poniente de Zacatecas (junto al Hospital General "Luz González Cosío"), enlace de Troncal TR1 y alimentadoras AL03 y AL20 hacia Ciudad Administrativa.',
-    routes: ['TR1', 'AL03', 'AL20'],
+      'Terminal Poniente de Zacatecas (junto al Hospital General "Luz González Cosío"), enlace de Troncal TR1, alimentadoras AL03 y AL20 y servicio ejecutivo SU01 al Parque Industrial y Aeropuerto.',
+    routes: ['TR1', 'AL03', 'AL20', 'SU01'],
   },
   {
     code: 'TERM-GPE',
@@ -525,6 +536,172 @@ function buildNetwork(): NetworkData {
     if (n !== null) createdTerminalNodes.push(n);
   });
 
+  // Add SU01 (Terminal Zacatecas <-> Parque Industrial Calera/Sumar I <-> Aeropuerto Intl. Zacatecas)
+  const su01V1Idx = traces.length;
+  traces.push({
+    code: 'SU01',
+    name: 'SU01 · Terminal Zacatecas – Parque Industrial – Aeropuerto',
+    variant: 1,
+    line: SU01_IDA_LINE.map((p) => [p[0], p[1]] as [number, number]),
+    group: 'Aeropuerto',
+    category: 'aeropuerto',
+  });
+
+  const su01V2Idx = traces.length;
+  traces.push({
+    code: 'SU01',
+    name: 'SU01 · Terminal Zacatecas – Parque Industrial – Aeropuerto',
+    variant: 2,
+    line: SU01_VUELTA_LINE.map((p) => [p[0], p[1]] as [number, number]),
+    group: 'Aeropuerto',
+    category: 'aeropuerto',
+  });
+
+  const addSuStop = (
+    code: string,
+    name: string,
+    ll: [number, number],
+    traceList: number[],
+    coloniaHint?: string
+  ): number => {
+    const idx = stops.length;
+    stops.push({
+      code,
+      name,
+      ll: [ll[0], ll[1]],
+      official: true,
+      traces: traceList,
+      accessible: true,
+      coloniaHint,
+    });
+    return idx;
+  };
+
+  const addSuNode = (
+    stopIdx: number,
+    traceIdx: number,
+    segIdx: number,
+    tRatio = 0
+  ): number => {
+    const ni = nodes.length;
+    nodes.push([stopIdx, traceIdx, segIdx, tRatio]);
+    const arr = nodesByStop.get(stopIdx) ?? [];
+    arr.push(ni);
+    nodesByStop.set(stopIdx, arr);
+    return ni;
+  };
+
+  const idaCfg = SU01_STOPS_CONFIG.idaIndices;
+  const vueltaCfg = SU01_STOPS_CONFIG.vueltaIndices;
+
+  const suPimNIdx = addSuStop(
+    'SU-PIM-N',
+    'Entronque La Pimienta / Mex-45 (Ida)',
+    SU01_IDA_LINE[idaCfg.pimienta],
+    [su01V1Idx],
+    'La Pimienta · Carretera Zacatecas–Fresnillo'
+  );
+  const suMorNIdx = addSuStop(
+    'SU-MOR-N',
+    'Morelos / Carretera Zacatecas–Fresnillo (Ida)',
+    SU01_IDA_LINE[idaCfg.morelos],
+    [su01V1Idx],
+    'Morelos · Carretera Federal 45'
+  );
+  const suPinIdx = addSuStop(
+    'SU-PIN',
+    'Parque Industrial de Calera / Sumar I (Av. Producción)',
+    SU01_IDA_LINE[idaCfg.parqueIndustrial],
+    [su01V1Idx, su01V2Idx],
+    'Parque Industrial Sumar I · Calera · Av. Producción'
+  );
+  const suRamNIdx = addSuStop(
+    'SU-RAM-N',
+    'Entronque Ramal al Aeropuerto (Ida)',
+    SU01_IDA_LINE[idaCfg.ramalAeropuerto],
+    [su01V1Idx],
+    'Ramal a Aeropuerto · Calera'
+  );
+  const suAeroIdx = addSuStop(
+    'SU-AERO',
+    'Aeropuerto Intl. General Leobardo C. Ruiz (Zacatecas)',
+    SU01_IDA_LINE[SU01_IDA_LINE.length - 1],
+    [su01V1Idx, su01V2Idx],
+    'Aeropuerto Internacional de Zacatecas · ZCL · Calera'
+  );
+  const suRamSIdx = addSuStop(
+    'SU-RAM-S',
+    'Entronque Ramal al Aeropuerto (Vuelta)',
+    SU01_VUELTA_LINE[vueltaCfg.ramalAeropuerto],
+    [su01V2Idx],
+    'Ramal a Aeropuerto · Calera'
+  );
+  const suMorSIdx = addSuStop(
+    'SU-MOR-S',
+    'Morelos / Libramiento Fresnillo–Zacatecas (Vuelta)',
+    SU01_VUELTA_LINE[vueltaCfg.morelos],
+    [su01V2Idx],
+    'Morelos · Libramiento Mex-45'
+  );
+  const suPimSIdx = addSuStop(
+    'SU-PIM-S',
+    'Entronque La Pimienta / Mex-45 (Vuelta)',
+    SU01_VUELTA_LINE[vueltaCfg.pimienta],
+    [su01V2Idx],
+    'La Pimienta · Carretera Fresnillo–Zacatecas'
+  );
+
+  // Ida ride nodes & edges: TERM-HG -> La Pimienta -> Morelos -> Parque Industrial -> Ramal -> Aeropuerto
+  const idaNodeSequence = [
+    addSuNode(suPimNIdx, su01V1Idx, idaCfg.pimienta, 0),
+    addSuNode(suMorNIdx, su01V1Idx, idaCfg.morelos, 0),
+    addSuNode(suPinIdx, su01V1Idx, idaCfg.parqueIndustrial, 0),
+    addSuNode(suRamNIdx, su01V1Idx, idaCfg.ramalAeropuerto, 0),
+    addSuNode(suAeroIdx, su01V1Idx, SU01_IDA_LINE.length - 2, 1),
+  ];
+  for (let i = 0; i < idaNodeSequence.length - 1; i++) {
+    const a = idaNodeSequence[i];
+    const b = idaNodeSequence[i + 1];
+    const endSeg =
+      nodes[b][3] === 1 ? nodes[b][2] + 1 : nodes[b][2];
+    const dist = polylineDistMeters(traces[su01V1Idx].line, nodes[a][2], endSeg);
+    edges.push([a, b, dist, 0]);
+  }
+
+  // Vuelta ride nodes & edges: Aeropuerto -> Ramal -> Parque Industrial -> Morelos -> La Pimienta -> TERM-HG
+  const vueltaNodeSequence = [
+    addSuNode(suAeroIdx, su01V2Idx, 0, 0),
+    addSuNode(suRamSIdx, su01V2Idx, vueltaCfg.ramalAeropuerto, 0),
+    addSuNode(suPinIdx, su01V2Idx, vueltaCfg.parqueIndustrial, 0),
+    addSuNode(suMorSIdx, su01V2Idx, vueltaCfg.morelos, 0),
+    addSuNode(suPimSIdx, su01V2Idx, vueltaCfg.pimienta, 0),
+  ];
+  for (let i = 0; i < vueltaNodeSequence.length - 1; i++) {
+    const a = vueltaNodeSequence[i];
+    const b = vueltaNodeSequence[i + 1];
+    const dist = polylineDistMeters(traces[su01V2Idx].line, nodes[a][2], nodes[b][2]);
+    edges.push([a, b, dist, 0]);
+  }
+
+  // Allow transferring at shared SU01 stops (Aeropuerto & Parque Industrial) between Ida and Vuelta
+  const suPinIdaNode = idaNodeSequence[2];
+  const suPinVueltaNode = vueltaNodeSequence[2];
+  edges.push([suPinIdaNode, suPinVueltaNode, 15, 1]);
+  edges.push([suPinVueltaNode, suPinIdaNode, 15, 1]);
+
+  const suAeroIdaNode = idaNodeSequence[4];
+  const suAeroVueltaNode = vueltaNodeSequence[0];
+  edges.push([suAeroIdaNode, suAeroVueltaNode, 10, 1]);
+  edges.push([suAeroVueltaNode, suAeroIdaNode, 10, 1]);
+
+  // Wire Terminal Zacatecas (TERM-HG) onto SU01 Ida start and SU01 Vuelta end
+  [
+    wireTerminalNodeOnTrace(termHgStopIdx, su01V1Idx, 'start'),
+    wireTerminalNodeOnTrace(termHgStopIdx, su01V2Idx, 'end'),
+  ].forEach((n) => {
+    if (n !== null) createdTerminalNodes.push(n);
+  });
+
   // Wire nearby walking transfer connections (<= 260m) between terminal nodes and adjacent route stops
   for (const tNodeIdx of createdTerminalNodes) {
     const sIdx = nodes[tNodeIdx][0];
@@ -776,6 +953,20 @@ const ROUTE_DETAILS: Record<
       'Conexión laboral directa al interior de Ciudad Administrativa desde Terminal Hospital General, Paseos del Valle y Palacio de Justicia.',
     colonias: ['Hospital General "Luz González Cosío"', 'Ciudad Administrativa', 'Paseos del Valle', 'Palacio de Justicia'],
   },
+  SU01: {
+    defaultFrequencyMin: 40,
+    firstRun: '05:30',
+    lastRun: '22:00',
+    corridorSummary:
+      'Trayecto carretero por Carretera Federal 45 (Zacatecas–Fresnillo) desde Terminal Zacatecas con parada oficial en Parque Industrial de Calera / Sumar I (Av. Producción) y llegada al Aeropuerto Internacional General Leobardo C. Ruiz.',
+    colonias: [
+      'Terminal Zacatecas',
+      'La Pimienta (Mex-45)',
+      'Morelos (Mex-45)',
+      'Parque Industrial de Calera / Sumar I',
+      'Aeropuerto Internacional de Zacatecas (ZCL)',
+    ],
+  },
 };
 
 export const ROUTE_CATALOG: RouteMeta[] = (() => {
@@ -805,13 +996,15 @@ export const ROUTE_CATALOG: RouteMeta[] = (() => {
       lastRun: detail.lastRun,
       corridorSummary: detail.corridorSummary,
       colonias: detail.colonias,
-      avgSpeedKmh: t.category === 'troncal' ? 28 : 21,
+      avgSpeedKmh:
+        t.category === 'aeropuerto' ? 48 : t.category === 'troncal' ? 28 : 21,
     });
   });
 
   const order: Record<RouteCategory, number> = {
     troncal: 0,
     alimentadora: 1,
+    aeropuerto: 2,
   };
   return Array.from(map.values()).sort((a, b) => {
     const diff = order[a.category] - order[b.category];

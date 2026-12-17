@@ -21,7 +21,7 @@
         "category": {
           "type": "string",
           "description": "Clasificación de la ruta en el sistema PlataBús.",
-          "enum": ["alimentadora", "troncal"]
+          "enum": ["alimentadora", "troncal", "aeropuerto"]
         },
         "frequencyMinutes": {
           "type": "number",

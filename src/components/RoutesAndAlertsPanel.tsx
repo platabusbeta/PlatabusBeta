@@ -224,7 +224,7 @@ export function RoutesAndAlertsPanel({
                 Sin incidencias reportadas en este momento
               </div>
               <p className="text-xs text-slate-500 dark:text-zinc-300">
-                Las 22 rutas Troncales, Alimentadoras y Auxiliares operan con sus frecuencias habituales y servicio gratuito.
+                Las {ROUTE_CATALOG.length} rutas Troncales, Alimentadoras, Auxiliares y Aeropuerto operan con sus frecuencias habituales y servicio gratuito.
               </p>
             </div>
           ) : (
@@ -295,7 +295,7 @@ export function RoutesAndAlertsPanel({
                               key={code}
                               type="button"
                               onClick={() => onSelectRoute(code)}
-                              className="px-2 py-0.5 rounded text-[11px] font-extrabold text-white cursor-pointer hover:opacity-90"
+                              className="px-2 py-0.5 rounded text-[11px] font-extrabold text-white border border-black/15 dark:border-zinc-400/70 cursor-pointer hover:opacity-90"
                               style={{ backgroundColor: meta?.color ?? '#0F172A' }}
                             >
                               {code}
@@ -318,7 +318,7 @@ export function RoutesAndAlertsPanel({
                 Catálogo y Anuncio de Rutas
               </h2>
               <p className="text-xs text-slate-500 dark:text-zinc-300">
-                Consulta las 22 rutas oficiales del sistema, su orden de paradas, horario de corridas y audio descriptivo.
+                Consulta las {ROUTE_CATALOG.length} rutas del sistema, su orden de paradas, horario de corridas y audio descriptivo.
               </p>
             </div>
 
@@ -328,7 +328,7 @@ export function RoutesAndAlertsPanel({
                 type="text"
                 value={routeQuery}
                 onChange={(e) => setRouteQuery(e.target.value)}
-                placeholder="Buscar ruta por código, nombre o colonia (ej. TR1, AL07, AL14)..."
+                placeholder="Buscar ruta por código, nombre o colonia (ej. TR1, AL07, SU01, Aeropuerto)..."
                 className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 dark:border-zinc-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-white bg-white dark:bg-black text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500"
               />
             </div>
@@ -345,7 +345,7 @@ export function RoutesAndAlertsPanel({
               >
                 Todas ({ROUTE_CATALOG.length})
               </button>
-              {(['troncal', 'alimentadora'] as RouteCategory[]).map((cat) => (
+              {(['troncal', 'alimentadora', 'aeropuerto'] as RouteCategory[]).map((cat) => (
                 <button
                   key={cat}
                   type="button"
@@ -357,9 +357,14 @@ export function RoutesAndAlertsPanel({
                   }`}
                 >
                   <span
-                    className="w-2.5 h-2.5 rounded-full inline-block"
+                    className="w-2.5 h-2.5 rounded-full inline-block border border-black/20 dark:border-zinc-400/70"
                     style={{
-                      backgroundColor: cat === 'alimentadora' ? '#DB2777' : '#16A34A',
+                      backgroundColor:
+                        cat === 'alimentadora'
+                          ? '#DB2777'
+                          : cat === 'troncal'
+                            ? '#16A34A'
+                            : '#111827',
                     }}
                   />
                   {CATEGORY_LABELS[cat].title}
@@ -475,7 +480,7 @@ export function RoutesAndAlertsPanel({
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-start gap-2.5 min-w-0">
                       <span
-                        className="px-2 py-1 rounded-md text-white text-xs font-bold shrink-0"
+                        className="px-2 py-1 rounded-md text-white border border-black/15 dark:border-zinc-400/70 text-xs font-bold shrink-0"
                         style={{ backgroundColor: r.color }}
                       >
                         {r.code}

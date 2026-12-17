@@ -907,7 +907,7 @@ export function AdminPanel({
             <div className="flex items-center justify-between gap-2">
               <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                 <Zap className="w-3.5 h-3.5 text-amber-600" />
-                Modo Operativo Global (las 22 rutas en 1 clic)
+                Modo Operativo Global (las {stats.totalRoutes} rutas en 1 clic)
               </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
@@ -975,6 +975,7 @@ export function AdminPanel({
                   ['troncal', 'Troncales'],
                   ['alimentadora', 'Alimentadoras'],
                   ['auxiliares', 'Auxiliares'],
+                  ['aeropuerto', 'Aeropuerto'],
                 ] as const
               ).map(([catKey, lbl]) => (
                 <button
@@ -1030,7 +1031,7 @@ export function AdminPanel({
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span
-                          className="px-1.5 py-0.5 rounded text-white text-[11px] font-bold shrink-0"
+                          className="px-1.5 py-0.5 rounded text-white border border-black/15 dark:border-zinc-400/70 text-[11px] font-bold shrink-0"
                           style={{ backgroundColor: r.color }}
                         >
                           {r.code}
@@ -1124,10 +1125,10 @@ export function AdminPanel({
                   key={r.code}
                   type="button"
                   onClick={() => setSelectedRouteCode(r.code)}
-                  className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
+                  className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer border ${
                     active
-                      ? 'text-white'
-                      : 'bg-white dark:bg-zinc-950 text-slate-700 dark:text-zinc-200 border border-slate-200 dark:border-zinc-700 hover:border-slate-400'
+                      ? 'text-white border-black/20 dark:border-zinc-300'
+                      : 'bg-white dark:bg-zinc-950 text-slate-700 dark:text-zinc-200 border-slate-200 dark:border-zinc-700 hover:border-slate-400'
                   }`}
                   style={active ? { backgroundColor: r.color } : undefined}
                 >
@@ -1472,10 +1473,11 @@ export function AdminPanel({
                 <div className="flex flex-wrap items-center gap-1 text-[11px]">
                   {(
                     [
-                      ['all', 'Todas (22)'],
+                      ['all', `Todas (${ROUTE_CATALOG.length})`],
                       ['troncal', 'Troncales (2)'],
                       ['alimentadora', 'Alimentadoras (20)'],
                       ['auxiliares', 'Auxiliares (2)'],
+                      ['aeropuerto', 'Aeropuerto (1)'],
                       ['clear', 'Limpiar'],
                     ] as const
                   ).map(([preset, lbl]) => (

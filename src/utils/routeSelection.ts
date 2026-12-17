@@ -2,8 +2,8 @@ import { RouteMeta } from '../types/transit';
 
 export const MAX_AFFECTED_ROUTES = 25;
 
-export type RouteFilterGroup = 'all' | 'troncal' | 'alimentadora' | 'auxiliares';
-export type RouteBatchPreset = 'all' | 'troncal' | 'alimentadora' | 'auxiliares' | 'clear';
+export type RouteFilterGroup = 'all' | 'troncal' | 'alimentadora' | 'auxiliares' | 'aeropuerto';
+export type RouteBatchPreset = 'all' | 'troncal' | 'alimentadora' | 'auxiliares' | 'aeropuerto' | 'clear';
 
 export interface FleetUnitGuide {
   id: 'troncal' | 'alimentadora' | 'centro' | 'aeropuerto';
@@ -69,18 +69,18 @@ export const FLEET_UNIT_GUIDE: FleetUnitGuide[] = [
   {
     id: 'aeropuerto',
     title: 'Camión Negro Grande · Aeropuerto',
-    badge: 'Aeropuerto (SU)',
-    colorHex: '#B45309',
+    badge: 'SU01 · Trazado Negro',
+    colorHex: '#111827',
     imageUrl: '/assets/aistudio/image__3__71bb6646.png',
     imageAlt: 'Autobús largo PlataBús negro con franja dorada e ícono de avión y código SU01',
     visualCues: [
       'Autobús largo tipo ejecutivo, completamente negro con franja dorada.',
-      'Lleva un ícono blanco de avión y la clave SU (ej. SU01) atrás.',
+      'Lleva un ícono blanco de avión y la clave SU01 atrás.',
       'Compartimentos inferiores para maletas y equipaje de viaje.',
     ],
     serviceScope:
-      'Servicio especial de traslado directo hacia el Aeropuerto Internacional de Zacatecas (Calera).',
-    routeCodesHint: 'Verifica siempre el ícono de avión antes de abordar si vas al Aeropuerto.',
+      'Sale de Terminal Zacatecas por Carretera Federal 45, realiza parada oficial en Parque Industrial de Calera (Sumar I) y continúa al Aeropuerto Internacional (ZCL). Trazado color negro en el mapa.',
+    routeCodesHint: 'Ruta negra en el mapa: SU01 (Terminal Zacatecas ↔ Parque Industrial ↔ Aeropuerto).',
   },
 ];
 
@@ -102,6 +102,7 @@ export function filterCatalogRoutes(
     if (group === 'troncal' && r.category !== 'troncal') return false;
     if (group === 'alimentadora' && r.category !== 'alimentadora') return false;
     if (group === 'auxiliares' && r.htmlGroup !== 'Auxiliares') return false;
+    if (group === 'aeropuerto' && r.category !== 'aeropuerto') return false;
     if (!q) return true;
     return (
       normalizeRouteFilterText(r.code).includes(q) ||
@@ -140,5 +141,6 @@ export function getShortRouteLabel(route: RouteMeta): string {
   return route.name
     .replace(/^AL\d+\s*[-·]\s*/i, '')
     .replace(/^TR\d+\s*[-·]\s*/i, '')
+    .replace(/^SU\d+\s*[-·]\s*/i, '')
     .trim();
 }

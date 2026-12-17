@@ -16,18 +16,21 @@ import {
   searchStops,
 } from './routing.ts';
 
-test('preserves only the 22 official HTML routes (40 traces) and removes Centro & Aeropuerto', () => {
-  assert.ok(PLATABUS_NETWORK.stops.length >= 1043); // 1041 HTML stops + 2 Terminals
-  assert.equal(PLATABUS_NETWORK.traces.length, 40);
+test('preserves all 22 official HTML routes + adds SU01 Aeropuerto (42 traces) while keeping Centro excluded', () => {
+  assert.ok(PLATABUS_NETWORK.stops.length >= 1051); // 1041 HTML stops + 2 Terminals + 8 SU01 stops
+  assert.equal(PLATABUS_NETWORK.traces.length, 42);
 
   assert.ok(ROUTE_BY_CODE['TR1']);
   assert.ok(ROUTE_BY_CODE['TR2']);
+  assert.ok(ROUTE_BY_CODE['SU01']);
+  assert.equal(ROUTE_BY_CODE['SU01'].category, 'aeropuerto');
+  assert.equal(ROUTE_BY_CODE['SU01'].color, '#111827');
   for (let i = 1; i <= 20; i++) {
     const code = `AL${String(i).padStart(2, '0')}`;
     assert.ok(ROUTE_BY_CODE[code], `Missing HTML route ${code}`);
   }
 
-  // Centro & Aeropuerto completely removed
+  // Centro & legacy AP-* routes remain excluded
   assert.equal(ROUTE_BY_CODE['CT-1'], undefined);
   assert.equal(ROUTE_BY_CODE['CT-2'], undefined);
   assert.equal(ROUTE_BY_CODE['AP-1'], undefined);
@@ -40,6 +43,7 @@ test('preserves only the 22 official HTML routes (40 traces) and removes Centro 
   const counts = getRouteCategoryCounts();
   assert.equal(counts.troncal, 2);
   assert.equal(counts.alimentadora, 20);
+  assert.equal(counts.aeropuerto, 1);
 });
 
 test('verifies exact 1:1 parity of all 36 Alimentadora/Auxiliar traces and Troncal corridor up to Martínez Domínguez with the HTML', () => {
@@ -55,7 +59,7 @@ test('verifies exact 1:1 parity of all 36 Alimentadora/Auxiliar traces and Tronc
     traces: Array<{ code: string; variant: number; line: [number, number][] }>;
   };
 
-  assert.equal(PLATABUS_NETWORK.traces.length, htmlNetwork.traces.length);
+  assert.equal(PLATABUS_NETWORK.traces.length, htmlNetwork.traces.length + 2);
   htmlNetwork.traces.forEach((ht, idx) => {
     const appTrace = PLATABUS_NETWORK.traces[idx];
     assert.equal(appTrace.code, ht.code);
@@ -167,11 +171,76 @@ test('orders Terminal Zacatecas and Terminal Guadalupe accurately along TR1, TR2
 test('enforces exact color coding and HTML Auxiliares group metadata', () => {
   const alimentadoras = ROUTE_CATALOG.filter((r) => r.category === 'alimentadora');
   const troncales = ROUTE_CATALOG.filter((r) => r.category === 'troncal');
+  const aeropuerto = ROUTE_CATALOG.filter((r) => r.category === 'aeropuerto');
 
   assert.ok(alimentadoras.every((r) => r.color === '#DB2777'));
   assert.ok(troncales.every((r) => r.color === '#16A34A'));
+  assert.ok(aeropuerto.every((r) => r.color === '#111827'));
   assert.equal(ROUTE_BY_CODE['AL01'].htmlGroup, 'Auxiliares');
   assert.equal(ROUTE_BY_CODE['AL02'].htmlGroup, 'Auxiliares');
+});
+
+test('routes SU01 from Terminal Zacatecas via Parque Industrial de Calera to Aeropuerto and back', () => {
+  const idaStops = getStopsForRoute('SU01', 1).map((x) => x.stop.code);
+  assert.deepEqual(idaStops, [
+    'TERM-HG',
+    'SU-PIM-N',
+    'SU-MOR-N',
+    'SU-PIN',
+    'SU-RAM-N',
+    'SU-AERO',
+  ]);
+
+  const vueltaStops = getStopsForRoute('SU01', 2).map((x) => x.stop.code);
+  assert.deepEqual(vueltaStops, [
+    'SU-AERO',
+    'SU-RAM-S',
+    'SU-PIN',
+    'SU-MOR-S',
+    'SU-PIM-S',
+    'TERM-HG',
+  ]);
+
+  const calcTraceKm = (line: [number, number][]) => {
+    let meters = 0;
+    for (let i = 1; i < line.length; i++) {
+      meters += haversineMeters(line[i - 1], line[i]);
+    }
+    return meters / 1000;
+  };
+  const suIda = PLATABUS_NETWORK.traces.find((t) => t.code === 'SU01' && t.variant === 1)!;
+  const suVuelta = PLATABUS_NETWORK.traces.find((t) => t.code === 'SU01' && t.variant === 2)!;
+  assert.ok(calcTraceKm(suIda.line) > 25);
+  assert.ok(calcTraceKm(suVuelta.line) > 25);
+
+  const termHgIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'TERM-HG');
+  const pinIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'SU-PIN');
+  const aeroIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'SU-AERO');
+  const bufaIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'EX-01');
+
+  const toPin = planTrip(termHgIdx, pinIdx, 'balanced');
+  assert.ok(toPin);
+  assert.equal(toPin.transfers, 0);
+  assert.ok(toPin.segments.some((s) => s.type === 'ride' && s.routeCode === 'SU01'));
+
+  const toAero = planTrip(termHgIdx, aeroIdx, 'balanced');
+  assert.ok(toAero);
+  assert.equal(toAero.transfers, 0);
+  const rideToAero = toAero.segments.find((s) => s.type === 'ride' && s.routeCode === 'SU01');
+  assert.ok(rideToAero && rideToAero.type === 'ride');
+  assert.ok(
+    rideToAero.intermediateStopIndices.includes(pinIdx),
+    'Direct SU01 trip must pass through Parque Industrial'
+  );
+
+  const backToTerm = planTrip(aeroIdx, termHgIdx, 'balanced');
+  assert.ok(backToTerm);
+  assert.equal(backToTerm.transfers, 0);
+  assert.ok(backToTerm.segments.some((s) => s.type === 'ride' && s.routeCode === 'SU01'));
+
+  const centroToAero = planTrip(bufaIdx, aeroIdx, 'balanced');
+  assert.ok(centroToAero);
+  assert.ok(centroToAero.segments.some((s) => s.type === 'ride' && s.routeCode === 'SU01'));
 });
 
 test('defines both official Terminals and connects them directly in routing graph', () => {
@@ -249,7 +318,9 @@ test('resolves colonias in both searchColonias and searchStops (case/accent inse
   }
 
   assert.ok(searchStops('Terminal Zacatecas', 5).some((s) => s.stop.code === 'TERM-HG'));
-  assert.equal(searchColonias('Aeropuerto').length, 0);
+  assert.ok(searchColonias('Aeropuerto').length >= 1);
+  assert.ok(searchColonias('Parque Industrial').length >= 1);
+  assert.ok(searchStops('Parque Industrial', 5).some((s) => s.stop.code === 'SU-PIN'));
 });
 
 test('generates readable shareable trip summary', () => {

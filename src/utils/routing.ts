@@ -206,11 +206,14 @@ function runDijkstra(
       const isWalk = e[3] === 1;
       if (isWalk && !rode) continue;
       const v = e[1] * 2 + (isWalk ? 0 : 1);
+      const edgeCategory = traces[nodes[e[0]][1]].category;
       const speedFactor =
         preference === 'fastest' && !isWalk
-          ? traces[nodes[e[0]][1]].category === 'troncal'
+          ? edgeCategory === 'troncal'
             ? 0.85
-            : 1
+            : edgeCategory === 'aeropuerto'
+              ? 0.82
+              : 1
           : 1;
       const edgeCost = isWalk
         ? transferPenalty + walkWeight * e[2]
@@ -522,6 +525,7 @@ export function getRouteCategoryCounts(): Record<RouteCategory, number> {
   const counts: Record<RouteCategory, number> = {
     alimentadora: 0,
     troncal: 0,
+    aeropuerto: 0,
   };
   const seenCodes = new Set<string>();
   for (const t of traces) {

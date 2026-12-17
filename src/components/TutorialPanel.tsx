@@ -42,14 +42,14 @@ const TUTORIAL_SPEECH =
   'Primero: el camión verde turquesa con portabicicletas al frente es la ruta Troncal, circula por el Boulevard y Calzada Siglo veintiuno entre Terminal Zacatecas y Terminal Guadalupe. ' +
   'Segundo: el camión rosa eléctrico es la ruta Alimentadora o Auxiliar, entra a las colonias y tiene paradas marcadas en color rosa. ' +
   'Tercero: el camión negro chiquito con clave C H es exclusivo del Centro Histórico para calles angostas. ' +
-  'Cuarto: el camión negro grande con franja dorada e ícono de avión es el servicio especial al Aeropuerto. ' +
+  'Cuarto: el camión negro grande con franja dorada e ícono de avión es la ruta S U cero uno al Parque Industrial y Aeropuerto, marcada con trazado color negro en el mapa. ' +
   'Para usar la app sin leer, activa el botón Modo Voz arriba y presiona Escuchar en cualquier tarjeta.';
 
 const FAQ_ITEMS: { id: string; q: string; a: string }[] = [
   {
     id: 'faq-costo',
     q: '¿Cuánto cuesta el pasaje y el transbordo entre rutas?',
-    a: 'Actualmente el servicio PlataBús opera de manera gratuita ($0.00 MXN) en las 22 rutas Troncales, Alimentadoras y Auxiliares. Puedes bajar de una alimentadora rosa y subir a la troncal verde sin pagar doble.',
+    a: 'Actualmente el servicio PlataBús opera de manera gratuita ($0.00 MXN) en las 23 rutas Troncales, Alimentadoras, Auxiliares y Aeropuerto (SU01). Puedes bajar de una alimentadora rosa y subir a la troncal verde o enlace SU01 sin pagar doble.',
   },
   {
     id: 'faq-alimentadora',
@@ -162,24 +162,31 @@ function FleetPhotoCard({
           </p>
         </div>
 
-        {(unit.id === 'troncal' || unit.id === 'alimentadora') && onExploreCategory && (
-          <button
-            type="button"
-            onClick={() =>
-              onExploreCategory(
-                unit.id === 'troncal' ? 'troncal' : 'alimentadora',
-                unit.id === 'troncal' ? 'TR1' : 'AL11'
-              )
-            }
-            className="w-full mt-1 py-1.5 px-3 rounded-lg text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-95 transition-opacity"
-            style={{ backgroundColor: unit.colorHex }}
-          >
-            <Eye className="w-3.5 h-3.5" />
-            {unit.id === 'troncal'
-              ? 'Ver Troncales (TR1 · TR2) en mapa'
-              : 'Ver Alimentadoras (AL01–AL20) en mapa'}
-          </button>
-        )}
+        {(unit.id === 'troncal' || unit.id === 'alimentadora' || unit.id === 'aeropuerto') &&
+          onExploreCategory && (
+            <button
+              type="button"
+              onClick={() =>
+                onExploreCategory(
+                  unit.id === 'troncal'
+                    ? 'troncal'
+                    : unit.id === 'aeropuerto'
+                      ? 'aeropuerto'
+                      : 'alimentadora',
+                  unit.id === 'troncal' ? 'TR1' : unit.id === 'aeropuerto' ? 'SU01' : 'AL11'
+                )
+              }
+              className="w-full mt-1 py-1.5 px-3 rounded-lg text-white border border-black/15 dark:border-zinc-500 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-95 transition-opacity"
+              style={{ backgroundColor: unit.colorHex }}
+            >
+              <Eye className="w-3.5 h-3.5" />
+              {unit.id === 'troncal'
+                ? 'Ver Troncales (TR1 · TR2) en mapa'
+                : unit.id === 'aeropuerto'
+                  ? 'Ver Ruta Aeropuerto (SU01) en mapa'
+                  : 'Ver Alimentadoras (AL01–AL20) en mapa'}
+            </button>
+          )}
       </div>
     </article>
   );
@@ -325,6 +332,18 @@ export function TutorialPanel({
               </div>
 
               <div className="border border-slate-200 dark:border-zinc-700 rounded-lg p-2.5 flex items-start gap-2.5">
+                <span className="w-7 h-7 rounded-full bg-[#111827] border border-slate-300 dark:border-zinc-400 text-white font-extrabold flex items-center justify-center shrink-0 text-[10px]">
+                  SU
+                </span>
+                <div>
+                  <div className="font-bold text-slate-900 dark:text-white">Línea negra animada</div>
+                  <div className="text-slate-600 dark:text-zinc-300">
+                    Ruta SU01: Terminal Zacatecas ↔ Parque Industrial ↔ Aeropuerto.
+                  </div>
+                </div>
+              </div>
+
+              <div className="border border-slate-200 dark:border-zinc-700 rounded-lg p-2.5 flex items-start gap-2.5">
                 <span className="w-7 h-7 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-black font-extrabold flex items-center justify-center shrink-0 text-xs">
                   T
                 </span>
@@ -336,7 +355,7 @@ export function TutorialPanel({
                 </div>
               </div>
 
-              <div className="border border-slate-200 dark:border-zinc-700 rounded-lg p-2.5 flex items-start gap-2.5">
+              <div className="border border-slate-200 dark:border-zinc-700 rounded-lg p-2.5 flex items-start gap-2.5 sm:col-span-2">
                 <span className="w-7 h-7 rounded-full bg-amber-600 text-white font-extrabold flex items-center justify-center shrink-0">
                   <Navigation className="w-3.5 h-3.5" />
                 </span>
@@ -483,7 +502,7 @@ export function TutorialPanel({
                 Acceso gratuito en toda la red ($0.00 MXN)
               </div>
               <div className="text-emerald-900 dark:text-emerald-300">
-                Actualmente el servicio PlataBús es <b>completamente gratuito</b> en sus 22 rutas Troncales, Alimentadoras y Auxiliares, incluyendo transbordos entre líneas.
+                Actualmente el servicio PlataBús es <b>completamente gratuito</b> en sus 23 rutas Troncales, Alimentadoras, Auxiliares y Aeropuerto (SU01), incluyendo transbordos entre líneas.
               </div>
             </div>
             <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg p-2.5 flex items-start gap-2">

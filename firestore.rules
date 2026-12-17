@@ -54,7 +54,7 @@ service cloud.firestore {
         ])
         && data.routeCode is string && data.routeCode.size() >= 2 && data.routeCode.size() <= 20 && data.routeCode.matches('^[a-zA-Z0-9_\\-]+$')
         && data.routeName is string && data.routeName.size() >= 2 && data.routeName.size() <= 120
-        && data.category in ['alimentadora', 'troncal']
+        && data.category in ['alimentadora', 'troncal', 'aeropuerto']
         && (data.frequencyMinutes is int || data.frequencyMinutes is float) && data.frequencyMinutes >= 1 && data.frequencyMinutes <= 180
         && data.firstRun is string && data.firstRun.size() == 5 && data.firstRun.matches('^([01]\\d|2[0-3]):[0-5]\\d$')
         && data.lastRun is string && data.lastRun.size() == 5 && data.lastRun.matches('^([01]\\d|2[0-3]):[0-5]\\d$')

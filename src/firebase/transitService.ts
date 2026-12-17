@@ -116,7 +116,11 @@ export function subscribeToCorridas(
         }
         const rawCat = String(raw.category ?? 'alimentadora');
         const category: RouteCategory =
-          rawCat === 'troncal' ? 'troncal' : 'alimentadora';
+          rawCat === 'aeropuerto'
+            ? 'aeropuerto'
+            : rawCat === 'troncal'
+              ? 'troncal'
+              : 'alimentadora';
         next[d.id] = {
           routeCode: code,
           routeName: String(raw.routeName ?? ''),

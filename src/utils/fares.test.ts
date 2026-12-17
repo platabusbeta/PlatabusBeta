@@ -30,6 +30,7 @@ test('estimates peak crowd, category labels, and next bus wait', () => {
 
   assert.equal(categoryLabel('alimentadora'), 'Alimentadora');
   assert.equal(categoryLabel('troncal'), 'Troncal');
+  assert.equal(categoryLabel('aeropuerto'), 'Aeropuerto');
 
   const sampleTime = new Date('2026-12-15T08:03:00');
   assert.equal(getNextBusWaitEstimate(10, sampleTime), 7);

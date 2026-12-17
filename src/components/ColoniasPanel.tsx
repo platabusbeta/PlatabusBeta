@@ -141,7 +141,7 @@ export function ColoniasPanel({
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-1.5">
-            {['Todas', 'Zacatecas', 'Guadalupe'].map((m) => (
+            {['Todas', 'Zacatecas', 'Guadalupe', 'Morelos', 'Calera'].map((m) => (
               <button
                 key={m}
                 type="button"
@@ -259,7 +259,7 @@ export function ColoniasPanel({
                         type="button"
                         onClick={() => onSelectRoute(code)}
                         title={`${displayName} (${categoryLabel(meta.category)}) - Toca para ver en el mapa`}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold text-white cursor-pointer transition-opacity hover:opacity-90"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold text-white border border-black/15 dark:border-zinc-400/70 cursor-pointer transition-opacity hover:opacity-90"
                         style={{ backgroundColor: meta.color }}
                       >
                         <span>{code}</span>
