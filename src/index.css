@@ -68,3 +68,60 @@ html.dark .leaflet-popup-close-button {
   font-weight: 700;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
 }
+
+@keyframes platabus-route-flow {
+  from {
+    stroke-dashoffset: 48;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes platabus-alert-blink {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.42;
+    transform: scale(0.98);
+  }
+}
+
+@keyframes platabus-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.platabus-route-flow {
+  animation: platabus-route-flow 1.35s linear infinite;
+}
+
+.platabus-walk-flow {
+  animation: platabus-route-flow 1.9s linear infinite;
+}
+
+.platabus-alert-blink {
+  animation: platabus-alert-blink 1.25s ease-in-out infinite;
+}
+
+.platabus-toast-in {
+  animation: platabus-toast-in 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .platabus-route-flow,
+  .platabus-walk-flow,
+  .platabus-alert-blink {
+    animation: none;
+  }
+}
+

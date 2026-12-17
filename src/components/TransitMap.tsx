@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CATEGORY_COLORS,
   PLATABUS_NETWORK,
+  ROUTE_BY_CODE,
 } from '../data/platabusNetwork';
 import {
   MapFocusTarget,
@@ -19,7 +20,12 @@ import {
   TripRideSegment,
   TripWalkSegment,
 } from '../types/transit';
-import { buildGoogleMapsStopUrl, formatDistance } from '../utils/routing';
+import {
+  sampleDirectionalArrows,
+  selectKeyNumberedStopsForRoute,
+  selectKeyNumberedStopsForTrip,
+} from '../utils/mapOverlay';
+import { buildGoogleMapsStopUrl, formatDistance, getStopsForRoute } from '../utils/routing';
 
 type BasemapId = 'osm' | 'esri_street' | 'satellite';
 type PickTarget = 'origin' | 'dest' | 'location' | null;
@@ -158,6 +164,50 @@ function buildStopPopupElement(
   return popupNode;
 }
 
+function createArrowDivIcon(bearingDeg: number, accentColor: string): L.DivIcon {
+  return L.divIcon({
+    className: 'platabus-direction-arrow',
+    html: `
+      <div style="width:20px;height:20px;display:flex;align-items:center;justify-content:center;transform:rotate(${bearingDeg}deg);pointer-events:none;">
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style="filter:drop-shadow(0 1px 2px rgba(0,0,0,0.45));">
+          <path d="M8 1.5L13.5 13.5L8 10.6L2.5 13.5Z" fill="#FFFFFF" stroke="${accentColor}" stroke-width="1.6" stroke-linejoin="round" />
+        </svg>
+      </div>
+    `,
+    iconSize: [20, 20],
+    iconAnchor: [10, 10],
+  });
+}
+
+function createNumberedStopIcon(
+  num: number,
+  color: string,
+  role: 'origin' | 'transfer' | 'waypoint' | 'dest'
+): L.DivIcon {
+  const size = role === 'origin' || role === 'dest' ? 26 : role === 'transfer' ? 24 : 20;
+  const fontSize = role === 'origin' || role === 'dest' ? 12 : 11;
+  const badgeTag =
+    role === 'origin' ? 'SALIDA' : role === 'dest' ? 'LLEGADA' : '';
+
+  return L.divIcon({
+    className: 'platabus-numbered-stop',
+    html: `
+      <div style="position:relative;width:${size}px;height:${size}px;cursor:pointer;">
+        <div style="width:${size}px;height:${size}px;border-radius:9999px;background:${color};color:#FFFFFF;border:2.5px solid #FFFFFF;box-shadow:0 2px 6px rgba(15,23,42,0.5);display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',system-ui,sans-serif;font-weight:800;font-size:${fontSize}px;line-height:1;">
+          ${num}
+        </div>
+        ${
+          badgeTag
+            ? `<div style="position:absolute;top:-16px;left:50%;transform:translateX(-50%);padding:1px 5px;border-radius:4px;background:${color};color:#FFFFFF;border:1px solid #FFFFFF;font-size:9px;font-weight:800;letter-spacing:0.03em;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,0.35);">${badgeTag}</div>`
+            : ''
+        }
+      </div>
+    `,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+  });
+}
+
 export function TransitMap({
   visibleCategories,
   showExistingStops,
@@ -181,6 +231,7 @@ export function TransitMap({
 }: TransitMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const svgRendererRef = useRef<L.SVG | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const routesLayerRef = useRef<L.LayerGroup | null>(null);
   const stopsLayerRef = useRef<L.LayerGroup | null>(null);
@@ -242,6 +293,7 @@ export function TransitMap({
     }).addTo(map);
 
     tileLayerRef.current = initialTile;
+    svgRendererRef.current = L.svg({ padding: 0.5 }).addTo(map);
     routesLayerRef.current = L.layerGroup().addTo(map);
     stopsLayerRef.current = L.layerGroup().addTo(map);
     tripLayerRef.current = L.layerGroup().addTo(map);
@@ -355,13 +407,16 @@ export function TransitMap({
     map.setView([userLocation.lat, userLocation.lng], 14, { animate: true });
   }, [userLocation]);
 
-  // Render network routes
+  const favoriteSet = useMemo(() => new Set(favoriteStopCodes), [favoriteStopCodes]);
+
+  // Render network routes (background on fast canvas, focused route on animated SVG layer)
   useEffect(() => {
     const map = mapRef.current;
     const layer = routesLayerRef.current;
     if (!map || !layer) return;
     layer.clearLayers();
 
+    const svgRenderer = svgRendererRef.current ?? undefined;
     const focusTraceBounds: L.LatLngBoundsExpression[] = [];
 
     PLATABUS_NETWORK.traces.forEach((trace) => {
@@ -374,7 +429,7 @@ export function TransitMap({
           L.polyline(trace.line, {
             color: CATEGORY_COLORS[trace.category],
             weight: 2,
-            opacity: 0.16,
+            opacity: 0.14,
           }).addTo(layer);
         }
         return;
@@ -385,7 +440,7 @@ export function TransitMap({
           L.polyline(trace.line, {
             color: CATEGORY_COLORS[trace.category],
             weight: 2,
-            opacity: 0.14,
+            opacity: 0.12,
           }).addTo(layer);
         }
         return;
@@ -395,27 +450,88 @@ export function TransitMap({
       if (isFocused && !matchesVariant) return;
 
       const baseColor = CATEGORY_COLORS[trace.category];
-      const baseWeight = isFocused
-        ? 6
-        : trace.category === 'troncal'
-          ? 4.5
-          : 3;
-
-      const line = L.polyline(trace.line, {
-        color: baseColor,
-        weight: baseWeight,
-        opacity: isFocused ? 0.98 : 0.82,
-      }).addTo(layer);
-
-      line.bindTooltip(
-        `${trace.code} · ${trace.name} (Trazado ${trace.variant})`,
-        { sticky: true }
-      );
 
       if (isFocused) {
+        // Outer white halo
+        L.polyline(trace.line, {
+          renderer: svgRenderer,
+          color: '#FFFFFF',
+          weight: 10,
+          opacity: 0.92,
+        }).addTo(layer);
+
+        // Main vivid route line
+        const line = L.polyline(trace.line, {
+          renderer: svgRenderer,
+          color: baseColor,
+          weight: 6.5,
+          opacity: 0.98,
+        }).addTo(layer);
+
+        // Animated flow overlay
+        L.polyline(trace.line, {
+          renderer: svgRenderer,
+          color: '#FFFFFF',
+          weight: 2.8,
+          dashArray: '10 14',
+          opacity: 0.88,
+          className: 'platabus-route-flow',
+          interactive: false,
+        }).addTo(layer);
+
+        line.bindTooltip(
+          `${trace.code} · ${trace.name} (Trazado ${trace.variant})`,
+          { sticky: true }
+        );
+
+        const arrows = sampleDirectionalArrows(trace.line, 480, 10);
+        arrows.forEach((arr) => {
+          L.marker([arr.lat, arr.lng], {
+            icon: createArrowDivIcon(arr.bearingDeg, baseColor),
+            interactive: false,
+            zIndexOffset: 700,
+          }).addTo(layer);
+        });
+
         focusTraceBounds.push(trace.line);
+      } else {
+        const line = L.polyline(trace.line, {
+          color: baseColor,
+          weight: trace.category === 'troncal' ? 4.5 : 3,
+          opacity: 0.82,
+        }).addTo(layer);
+
+        line.bindTooltip(
+          `${trace.code} · ${trace.name} (Trazado ${trace.variant})`,
+          { sticky: true }
+        );
       }
     });
+
+    if (selectedRouteCode && !activePlan) {
+      const routeMeta = ROUTE_BY_CODE[selectedRouteCode];
+      const variantArg = selectedVariant === 'all' ? 1 : selectedVariant;
+      const routeStops = getStopsForRoute(selectedRouteCode, variantArg);
+      const numberedStops = selectKeyNumberedStopsForRoute(
+        routeStops,
+        routeMeta?.color ?? '#0F172A',
+        8
+      );
+      numberedStops.forEach((m) => {
+        if (m.stop.isTerminal && (m.role === 'origin' || m.role === 'dest')) {
+          return;
+        }
+        const marker = L.marker(m.stop.ll, {
+          icon: createNumberedStopIcon(m.number, m.color, m.role),
+          zIndexOffset: 840,
+        });
+        marker.bindTooltip(`${m.number}. ${m.stop.name} (${m.stop.code})`);
+        marker.bindPopup(
+          buildStopPopupElement(m.stopIdx, favoriteSet.has(m.stop.code), callbacksRef.current)
+        );
+        marker.addTo(layer);
+      });
+    }
 
     if (selectedRouteCode && focusTraceBounds.length > 0 && !activePlan) {
       const allPts = focusTraceBounds.flat();
@@ -424,10 +540,7 @@ export function TransitMap({
         animate: true,
       });
     }
-  }, [visibleCategories, selectedRouteCode, selectedVariant, activePlan]);
-
-  // Render stops (official + pink Alimentadora stop dots)
-  const favoriteSet = useMemo(() => new Set(favoriteStopCodes), [favoriteStopCodes]);
+  }, [visibleCategories, selectedRouteCode, selectedVariant, activePlan, favoriteSet]);
 
   useEffect(() => {
     const layer = stopsLayerRef.current;
@@ -579,7 +692,7 @@ export function TransitMap({
     });
   }, [originStopIdx, destStopIdx, favoriteSet]);
 
-  // Render active planned trip (with street-following walk paths)
+  // Render active planned trip dynamically with animated flow, directional arrows, and numbered stops
   useEffect(() => {
     const map = mapRef.current;
     const layer = tripLayerRef.current;
@@ -588,6 +701,7 @@ export function TransitMap({
 
     if (!activePlan) return;
 
+    const svgRenderer = svgRendererRef.current ?? undefined;
     const boundsPts: [number, number][] = [];
 
     activePlan.segments.forEach((seg) => {
@@ -599,41 +713,77 @@ export function TransitMap({
         boundsPts.push(...walkPath);
 
         L.polyline(walkPath, {
+          renderer: svgRenderer,
           color: '#FFFFFF',
-          weight: 7,
-          opacity: 0.9,
+          weight: 8,
+          opacity: 0.92,
         }).addTo(layer);
 
         L.polyline(walkPath, {
+          renderer: svgRenderer,
           color: '#D97706',
-          dashArray: '8 6',
+          dashArray: '10 7',
           weight: 4.5,
           opacity: 1,
+          className: 'platabus-walk-flow',
         })
           .bindTooltip(`${wSeg.label} (${formatDistance(wSeg.distanceMeters)})`)
           .addTo(layer);
+
+        sampleDirectionalArrows(walkPath, 160, 5).forEach((arr) => {
+          L.marker([arr.lat, arr.lng], {
+            icon: createArrowDivIcon(arr.bearingDeg, '#B45309'),
+            interactive: false,
+            zIndexOffset: 740,
+          }).addTo(layer);
+        });
       } else {
         const rSeg = seg as TripRideSegment;
         boundsPts.push(...rSeg.line);
 
+        // 1. Crisp outer halo for contrast across all map tiles
         L.polyline(rSeg.line, {
+          renderer: svgRenderer,
           color: '#FFFFFF',
-          weight: 9,
-          opacity: 0.92,
+          weight: 10.5,
+          opacity: 0.94,
         }).addTo(layer);
 
+        // 2. Solid category color track (Verde Troncal / Rosa Alimentadora)
         L.polyline(rSeg.line, {
+          renderer: svgRenderer,
           color: rSeg.color,
-          weight: 6,
-          opacity: 1,
+          weight: 7,
+          opacity: 0.98,
         })
           .bindTooltip(`${rSeg.routeCode} · ${rSeg.routeName}`)
           .addTo(layer);
 
+        // 3. Animated moving flow dashes indicating direction of travel
+        L.polyline(rSeg.line, {
+          renderer: svgRenderer,
+          color: '#FFFFFF',
+          weight: 3,
+          dashArray: '10 14',
+          opacity: 0.9,
+          className: 'platabus-route-flow',
+          interactive: false,
+        }).addTo(layer);
+
+        // 4. Directional chevrons rotated along exact travel heading
+        sampleDirectionalArrows(rSeg.line, 340, 12).forEach((arr) => {
+          L.marker([arr.lat, arr.lng], {
+            icon: createArrowDivIcon(arr.bearingDeg, rSeg.color),
+            interactive: false,
+            zIndexOffset: 750,
+          }).addTo(layer);
+        });
+
+        // Subtle dots for intermediate ride stops
         rSeg.intermediateStopIndices.forEach((sIdx) => {
           const st = PLATABUS_NETWORK.stops[sIdx];
           L.circleMarker(st.ll, {
-            radius: 4,
+            radius: 3.8,
             color: '#FFFFFF',
             weight: 1.5,
             fillColor: rSeg.color,
@@ -645,33 +795,46 @@ export function TransitMap({
       }
     });
 
-    const origStop = PLATABUS_NETWORK.stops[activePlan.originStopIdx];
-    const destStop = PLATABUS_NETWORK.stops[activePlan.destStopIdx];
-
-    L.circleMarker(origStop.ll, {
-      radius: 9,
-      color: '#FFFFFF',
-      weight: 2.5,
-      fillColor: '#16A34A',
-      fillOpacity: 1,
-    })
-      .bindTooltip(`Origen: ${origStop.name}`)
-      .addTo(layer);
-
-    L.circleMarker(destStop.ll, {
-      radius: 9,
-      color: '#FFFFFF',
-      weight: 2.5,
-      fillColor: '#DC2626',
-      fillOpacity: 1,
-    })
-      .bindTooltip(`Destino: ${destStop.name}`)
-      .addTo(layer);
+    // Render sequential numbered key stops (1 = Origen, 2..N-1 = Transbordos/Guía, N = Destino)
+    const numberedStops = selectKeyNumberedStopsForTrip(activePlan, PLATABUS_NETWORK.stops);
+    numberedStops.forEach((m) => {
+      const roleLabel =
+        m.role === 'origin'
+          ? 'Inicio'
+          : m.role === 'dest'
+            ? 'Destino'
+            : m.routeCode
+              ? `Parada ${m.routeCode}`
+              : 'Transbordo';
+      const marker = L.marker(m.stop.ll, {
+        icon: createNumberedStopIcon(m.number, m.color, m.role),
+        zIndexOffset: m.role === 'origin' || m.role === 'dest' ? 960 : 940,
+      });
+      if (m.stop.isTerminal && m.role === 'transfer') {
+        marker.setIcon(
+          L.divIcon({
+            className: 'platabus-numbered-stop',
+            html: `
+              <div style="width:24px;height:24px;border-radius:9999px;background:${m.color};color:#FFFFFF;border:2.5px solid #FFFFFF;box-shadow:0 2px 6px rgba(15,23,42,0.5);display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',system-ui,sans-serif;font-weight:800;font-size:11px;line-height:1;">
+                ${m.number}
+              </div>
+            `,
+            iconSize: [24, 24],
+            iconAnchor: [-8, 28],
+          })
+        );
+      }
+      marker.bindTooltip(`${m.number}. ${roleLabel}: ${m.stop.name} (${m.stop.code})`);
+      marker.bindPopup(
+        buildStopPopupElement(m.stopIdx, favoriteSet.has(m.stop.code), callbacksRef.current)
+      );
+      marker.addTo(layer);
+    });
 
     if (boundsPts.length > 0) {
-      map.fitBounds(L.latLngBounds(boundsPts), { padding: [36, 36], animate: true });
+      map.fitBounds(L.latLngBounds(boundsPts), { padding: [42, 42], animate: true });
     }
-  }, [activePlan]);
+  }, [activePlan, favoriteSet]);
 
   const handleResetView = () => {
     mapRef.current?.fitBounds(NETWORK_BOUNDS, {
@@ -821,6 +984,14 @@ export function TransitMap({
             </span>
             Terminales oficiales
           </span>
+          {(activePlan || selectedRouteCode) && (
+            <span className="inline-flex items-center gap-1.5 font-medium text-slate-800 dark:text-white whitespace-nowrap">
+              <span className="w-4 h-4 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold font-mono-num inline-flex items-center justify-center">
+                1
+              </span>
+              Orden de paradas y sentido
+            </span>
+          )}
         </div>
         <span className="text-[11px] text-slate-500 dark:text-zinc-400 whitespace-nowrap">
           Toca cualquier parada, terminal o trazo para ver detalles

@@ -77,6 +77,8 @@ interface TripPlannerPanelProps {
   onSpeakText: (text: string, id: string) => void;
   onStopSpeaking: () => void;
   speakingId: string | null;
+  highlightSeq?: number;
+  onViewMap?: () => void;
 }
 
 const QUICK_LANDMARKS: Array<{ label: string; stopCode: string }> = [
@@ -114,6 +116,8 @@ export function TripPlannerPanel({
   onSpeakText,
   onStopSpeaking,
   speakingId,
+  highlightSeq = 0,
+  onViewMap,
 }: TripPlannerPanelProps) {
   const [originQuery, setOriginQuery] = useState('');
   const [destQuery, setDestQuery] = useState('');
@@ -246,6 +250,15 @@ export function TripPlannerPanel({
       (msg) => setMicMessage(msg)
     );
   };
+
+  const [flashHighlight, setFlashHighlight] = useState(false);
+
+  useEffect(() => {
+    if (!highlightSeq) return;
+    setFlashHighlight(true);
+    const t = window.setTimeout(() => setFlashHighlight(false), 2400);
+    return () => window.clearTimeout(t);
+  }, [highlightSeq]);
 
   const isReadingTrip = speakingId === 'trip-plan';
 
@@ -735,9 +748,16 @@ export function TripPlannerPanel({
 
       {/* Trip Plan Result */}
       {activePlan && fareInfo && (
-        <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-4 space-y-3.5">
+        <div
+          id="trip-result-card"
+          className={`scroll-mt-40 lg:scroll-mt-20 bg-white dark:bg-zinc-950 rounded-xl p-4 space-y-3.5 transition-all duration-300 ${
+            flashHighlight
+              ? 'border-2 border-emerald-500 dark:border-emerald-400 ring-4 ring-emerald-500/20 shadow-lg'
+              : 'border border-slate-200 dark:border-zinc-700'
+          }`}
+        >
           <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
+            <div className="min-w-0">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 {activePlan.transfers === 0
                   ? 'Viaje directo sin transbordos'
@@ -747,8 +767,21 @@ export function TripPlannerPanel({
                 {PLATABUS_NETWORK.stops[activePlan.originStopIdx].name} →{' '}
                 {PLATABUS_NETWORK.stops[activePlan.destStopIdx].name}
               </p>
+              <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 mt-0.5">
+                Trazado animado en el mapa con flechas de sentido y paradas numeradas (1, 2, 3…)
+              </p>
             </div>
-            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
+              {onViewMap && (
+                <button
+                  type="button"
+                  onClick={onViewMap}
+                  className="lg:hidden px-2.5 py-1 rounded-md border border-emerald-500 dark:border-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <MapPin className="w-3.5 h-3.5" />
+                  Ver mapa
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() =>

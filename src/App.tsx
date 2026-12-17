@@ -2,6 +2,7 @@ import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/aut
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowDown,
   Bell,
   BookOpen,
   Bus,
@@ -11,10 +12,12 @@ import {
   ExternalLink,
   MapPin,
   MessageSquarePlus,
+  Navigation,
   Route as RouteIcon,
   ShieldCheck,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ColoniasPanel } from './components/ColoniasPanel';
@@ -23,7 +26,7 @@ import { SuggestionBoxPanel } from './components/SuggestionBoxPanel';
 import { TransitMap } from './components/TransitMap';
 import { TripPlannerPanel } from './components/TripPlannerPanel';
 import { TutorialPanel } from './components/TutorialPanel';
-import { PLATABUS_NETWORK, ROUTE_BY_CODE } from './data/platabusNetwork';
+import { PLATABUS_NETWORK, ROUTE_BY_CODE, ROUTE_CATALOG } from './data/platabusNetwork';
 import { ADMIN_EMAIL, auth, googleProvider } from './firebase/config';
 import {
   subscribeToAnnouncements,
@@ -46,9 +49,11 @@ import {
   isAdminEntryUrl,
   isVerifiedAdminUser,
 } from './utils/adminAccess';
-import { getRouteCategoryCounts, planTrip } from './utils/routing';
+import { getRouteCategoryCounts, getStopsForRoute, planTrip } from './utils/routing';
+import { filterCatalogRoutes, getShortRouteLabel, RouteFilterGroup } from './utils/routeSelection';
 import {
   buildAnnouncementsSpeechText,
+  buildRouteSpeechText,
   buildTripSpeechText,
   speakText,
   stopSpeaking,
@@ -107,6 +112,7 @@ export default function App() {
   // Selected route & trip state
   const [selectedRouteCode, setSelectedRouteCode] = useState<string | null>(null);
   const [selectedVariant, setSelectedVariant] = useState<number | 'all'>('all');
+  const [explorerGroup, setExplorerGroup] = useState<RouteFilterGroup>('alimentadora');
   const [originStopIdx, setOriginStopIdx] = useState<number | null>(null);
   const [destStopIdx, setDestStopIdx] = useState<number | null>(null);
   const [preference, setPreference] = useState<RoutingPreference>('balanced');
@@ -114,6 +120,14 @@ export default function App() {
   const [resolvingWalkStreets, setResolvingWalkStreets] = useState(false);
   const [plannerNotice, setPlannerNotice] = useState<string | null>(null);
   const walkRequestSeqRef = useRef(0);
+  const tripNotifySeqRef = useRef(0);
+  const [routeNotification, setRouteNotification] = useState<{
+    seq: number;
+    originName: string;
+    destName: string;
+    totalMin: number;
+    transfers: number;
+  } | null>(null);
 
   // Location & map picking
   const [pickTarget, setPickTarget] = useState<'origin' | 'dest' | 'location' | null>(null);
@@ -328,6 +342,15 @@ export default function App() {
 
     const origStop = PLATABUS_NETWORK.stops[o];
     const destStop = PLATABUS_NETWORK.stops[d];
+    const notifySeq = ++tripNotifySeqRef.current;
+    setRouteNotification({
+      seq: notifySeq,
+      originName: origStop.name,
+      destName: destStop.name,
+      totalMin: result.totalEstimatedMin,
+      transfers: result.transfers,
+    });
+
     const entry: SavedTrip = {
       id: `${origStop.code}_${destStop.code}_${Date.now()}`,
       originCode: origStop.code,
@@ -392,6 +415,11 @@ export default function App() {
         };
 
         setActivePlan(enrichedPlan);
+        setRouteNotification((prev) =>
+          prev && prev.seq === notifySeq
+            ? { ...prev, totalMin: enrichedPlan.totalEstimatedMin }
+            : prev
+        );
         if (voiceModeRef.current) {
           handleSpeak(
             buildTripSpeechText(enrichedPlan, PLATABUS_NETWORK.stops, liveCorridas),
@@ -502,7 +530,77 @@ export default function App() {
     setVisibleCategories((prev) => ({ ...prev, [cat]: !prev[cat] }));
   };
 
+  const handleQuickPreviewRoute = useCallback(
+    (code: string) => {
+      setActivePlan(null);
+      setFocusTarget(null);
+      setSelectedVariant('all');
+      if (selectedRouteCode === code) {
+        setSelectedRouteCode(null);
+        return;
+      }
+      setSelectedRouteCode(code);
+      if (voiceModeRef.current) {
+        const meta = ROUTE_BY_CODE[code];
+        if (meta) {
+          handleSpeak(buildRouteSpeechText(meta, liveCorridas[code]), `map-route-${code}`);
+        }
+      }
+    },
+    [selectedRouteCode, liveCorridas, handleSpeak]
+  );
+
+  const explorerRoutes = useMemo(
+    () => filterCatalogRoutes(ROUTE_CATALOG, '', explorerGroup),
+    [explorerGroup]
+  );
+
+  const previewRouteMeta = selectedRouteCode ? ROUTE_BY_CODE[selectedRouteCode] : null;
+  const previewRouteTracesCount = useMemo(() => {
+    if (!selectedRouteCode) return 0;
+    return PLATABUS_NETWORK.traces.filter((t) => t.code === selectedRouteCode).length;
+  }, [selectedRouteCode]);
+  const previewRouteStopsCount = useMemo(() => {
+    if (!selectedRouteCode) return 0;
+    return getStopsForRoute(
+      selectedRouteCode,
+      selectedVariant === 'all' ? undefined : selectedVariant
+    ).length;
+  }, [selectedRouteCode, selectedVariant]);
+
   const isReadingSpotlightAlerts = speakingId === 'spotlight-alerts';
+  const hasCriticalAlert = activeAnnouncements.some((a) => a.severity === 'critico');
+
+  const scrollToTripResult = useCallback(() => {
+    const el = document.getElementById('trip-result-card');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, []);
+
+  const scrollToTransitMap = useCallback(() => {
+    const el = document.getElementById('transit-map-section');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, []);
+
+  // Automatically scroll down to the calculated route card once per new search & auto-dismiss toast
+  useEffect(() => {
+    if (!routeNotification) return;
+    const scrollTimer = window.setTimeout(() => {
+      scrollToTripResult();
+    }, 90);
+    const hideTimer = window.setTimeout(() => {
+      setRouteNotification((prev) =>
+        prev?.seq === routeNotification.seq ? null : prev
+      );
+    }, 7000);
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(hideTimer);
+    };
+  }, [routeNotification?.seq, scrollToTripResult]);
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-black text-slate-900 dark:text-white flex flex-col">
@@ -646,29 +744,93 @@ export default function App() {
         </div>
       </header>
 
-      {/* Primary Live Service Announcements Spotlight (Always Primary Above Workspace) */}
+      {/* Floating Route-Ready Notification Toast */}
+      {routeNotification && activeTab === 'planner' && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-3 left-1/2 -translate-x-1/2 lg:left-5 lg:translate-x-0 lg:bottom-5 z-50 w-[min(94vw,470px)]"
+        >
+          <div className="platabus-toast-in bg-slate-900 dark:bg-white text-white dark:text-black border-2 border-emerald-400 dark:border-emerald-600 rounded-xl px-3.5 py-2.5 shadow-2xl flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-emerald-500 text-white flex items-center justify-center shrink-0">
+                <Navigation className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-extrabold leading-tight flex items-center gap-1.5">
+                  <span>¡Ruta encontrada!</span>
+                  <span className="font-mono-num text-emerald-300 dark:text-emerald-700">
+                    · {routeNotification.totalMin} min
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-200 dark:text-zinc-700 truncate">
+                  {routeNotification.originName} → {routeNotification.destName}
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={scrollToTripResult}
+                className="px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+              >
+                <ArrowDown className="w-3 h-3" />
+                Ver ruta
+              </button>
+              <button
+                type="button"
+                onClick={scrollToTransitMap}
+                className="px-2 py-1.5 rounded-lg border border-slate-600 dark:border-zinc-400 hover:bg-slate-800 dark:hover:bg-zinc-200 text-[11px] font-semibold whitespace-nowrap cursor-pointer hidden sm:inline-flex"
+              >
+                Mapa
+              </button>
+              <button
+                type="button"
+                onClick={() => setRouteNotification(null)}
+                aria-label="Cerrar notificación de ruta"
+                className="p-1 rounded-md text-slate-300 dark:text-zinc-600 hover:text-white dark:hover:text-black cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Primary Live Service Announcements Spotlight (Vivid Priority Cards Above Workspace) */}
       <section
         aria-label="Avisos principales del servicio"
         className="max-w-[1480px] w-full mx-auto px-3 sm:px-5 pt-3 sm:pt-4 space-y-2"
       >
         <div
-          className={`rounded-xl border p-3 sm:p-4 ${
+          className={`rounded-xl border-2 p-3.5 sm:p-4 shadow-sm ${
             activeAnnouncements.length > 0
-              ? 'bg-amber-50/90 dark:bg-amber-950/40 border-amber-200 dark:border-amber-700'
+              ? hasCriticalAlert
+                ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-500 dark:border-rose-400'
+                : 'bg-amber-100/95 dark:bg-amber-950/60 border-amber-500 dark:border-amber-400'
               : 'bg-white dark:bg-zinc-950 border-slate-200 dark:border-zinc-700'
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
               {activeAnnouncements.length > 0 ? (
-                <Bell className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
+                <span
+                  className={`platabus-alert-blink px-2 py-0.5 rounded-md text-[11px] font-extrabold tracking-wide uppercase inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                    hasCriticalAlert
+                      ? 'bg-rose-600 text-white'
+                      : 'bg-amber-600 text-white'
+                  }`}
+                >
+                  <Bell className="w-3.5 h-3.5 shrink-0" />
+                  {hasCriticalAlert ? 'Alerta en vivo' : 'Aviso activo'}
+                </span>
               ) : (
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
               )}
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+              <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
                 Avisos en Vivo del Servicio
               </h2>
-              <span className="text-xs text-slate-600 dark:text-zinc-300 basis-full sm:basis-auto">
+              <span className="text-xs font-medium text-slate-700 dark:text-zinc-200 basis-full sm:basis-auto">
                 {activeAnnouncements.length > 0
                   ? `${activeAnnouncements.length} aviso${activeAnnouncements.length === 1 ? '' : 's'} vigente${activeAnnouncements.length === 1 ? '' : 's'} en circulación`
                   : 'Las 22 rutas y 2 terminales operan con normalidad y servicio gratuito ($0)'}
@@ -691,7 +853,7 @@ export default function App() {
                     ? 'Detener lectura de avisos del servicio'
                     : 'Escuchar avisos del servicio'
                 }
-                className="px-2.5 py-1 rounded-md border border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 hover:bg-slate-50 dark:hover:bg-zinc-800 text-xs font-semibold text-slate-800 dark:text-white cursor-pointer whitespace-nowrap inline-flex items-center gap-1"
+                className="px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-zinc-500 bg-white dark:bg-zinc-900 hover:bg-slate-50 dark:hover:bg-zinc-800 text-xs font-semibold text-slate-900 dark:text-white cursor-pointer whitespace-nowrap inline-flex items-center gap-1"
               >
                 {isReadingSpotlightAlerts ? (
                   <VolumeX className="w-3.5 h-3.5" />
@@ -703,14 +865,14 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleOpenAlertsTab}
-                className="px-2.5 py-1 rounded-md border border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 hover:bg-slate-50 dark:hover:bg-zinc-800 text-xs font-semibold text-slate-800 dark:text-white cursor-pointer whitespace-nowrap"
+                className="px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-zinc-500 bg-white dark:bg-zinc-900 hover:bg-slate-50 dark:hover:bg-zinc-800 text-xs font-semibold text-slate-900 dark:text-white cursor-pointer whitespace-nowrap"
               >
                 {activeAnnouncements.length > 0 ? 'Ver todos los avisos' : 'Historial de avisos'}
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab('suggestions')}
-                className="px-2.5 py-1 rounded-md border border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 hover:bg-slate-50 dark:hover:bg-zinc-800 text-xs font-semibold text-slate-800 dark:text-white cursor-pointer whitespace-nowrap inline-flex items-center gap-1"
+                className="px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-zinc-500 bg-white dark:bg-zinc-900 hover:bg-slate-50 dark:hover:bg-zinc-800 text-xs font-semibold text-slate-900 dark:text-white cursor-pointer whitespace-nowrap inline-flex items-center gap-1"
               >
                 <MessageSquarePlus className="w-3.5 h-3.5" />
                 Sugerir cambio
@@ -719,53 +881,78 @@ export default function App() {
           </div>
 
           {activeAnnouncements.length > 0 && (
-            <div className="mt-2.5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
-              {activeAnnouncements.slice(0, 3).map((a) => (
-                <div
-                  key={a.id}
-                  className="bg-white dark:bg-zinc-950 border border-amber-200/90 dark:border-amber-700 rounded-lg p-2.5 space-y-1.5 text-xs"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-start gap-1.5 min-w-0">
-                      {a.severity === 'critico' ? (
-                        <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
-                      ) : (
-                        <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                      )}
-                      <div className="font-bold text-slate-900 dark:text-white leading-snug">
-                        {a.title}
+            <div className="mt-3 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {activeAnnouncements.slice(0, 3).map((a) => {
+                const isCrit = a.severity === 'critico';
+                const isDelay = a.severity === 'demora';
+                const cardCls = isCrit
+                  ? 'bg-rose-100/90 dark:bg-rose-950/90 border-2 border-rose-500 dark:border-rose-400 shadow-sm'
+                  : isDelay
+                    ? 'bg-amber-50 dark:bg-amber-950/85 border-2 border-amber-500 dark:border-amber-400 shadow-sm'
+                    : 'bg-sky-50 dark:bg-sky-950/85 border-2 border-sky-500 dark:border-sky-400 shadow-sm';
+                const badgeCls = isCrit
+                  ? 'platabus-alert-blink bg-rose-600 text-white'
+                  : isDelay
+                    ? 'bg-amber-600 text-white'
+                    : 'bg-sky-600 text-white';
+                const badgeText = isCrit ? 'CRÍTICO' : isDelay ? 'DEMORA' : 'INFO';
+
+                return (
+                  <div
+                    key={a.id}
+                    className={`${cardCls} rounded-xl p-3 space-y-2 text-xs`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-1.5 min-w-0">
+                        {isCrit ? (
+                          <AlertCircle className="w-4 h-4 text-rose-700 dark:text-rose-300 shrink-0 mt-0.5" />
+                        ) : (
+                          <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-300 shrink-0 mt-0.5" />
+                        )}
+                        <div className="min-w-0">
+                          <span
+                            className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-extrabold tracking-wide mb-1 ${badgeCls}`}
+                          >
+                            {badgeText}
+                          </span>
+                          <div className="text-[13px] font-extrabold text-slate-900 dark:text-white leading-snug">
+                            {a.title}
+                          </div>
+                        </div>
                       </div>
+                      {a.waitMinutes > 0 && (
+                        <span className="px-2 py-0.5 rounded bg-slate-900 dark:bg-white text-white dark:text-black font-mono-num text-[11px] font-extrabold shrink-0 whitespace-nowrap">
+                          ~{a.waitMinutes} min
+                        </span>
+                      )}
                     </div>
-                    {a.waitMinutes > 0 && (
-                      <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-200 font-mono-num text-[10px] font-bold shrink-0 whitespace-nowrap">
-                        ~{a.waitMinutes} min
-                      </span>
-                    )}
+                    <p className="text-slate-800 dark:text-zinc-100 font-medium leading-snug line-clamp-2">
+                      {a.message}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                      {a.colonia && (
+                        <span className="text-[11px] font-semibold text-slate-700 dark:text-zinc-200 mr-0.5">
+                          {a.colonia} ·
+                        </span>
+                      )}
+                      {a.affectedRoutes.map((code) => {
+                        const meta = ROUTE_BY_CODE[code];
+                        return (
+                          <button
+                            key={code}
+                            type="button"
+                            onClick={() => handleSelectRouteFromOtherTab(code)}
+                            className="px-2 py-0.5 rounded text-[11px] font-extrabold text-white cursor-pointer shadow-xs hover:opacity-90"
+                            style={{ backgroundColor: meta?.color ?? '#0F172A' }}
+                          >
+                            {code}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <p className="text-slate-700 dark:text-zinc-200 leading-snug line-clamp-2">{a.message}</p>
-                  <div className="flex flex-wrap items-center gap-1">
-                    {a.colonia && (
-                      <span className="text-[11px] text-slate-500 dark:text-zinc-400 mr-1">
-                        {a.colonia} ·
-                      </span>
-                    )}
-                    {a.affectedRoutes.map((code) => {
-                      const meta = ROUTE_BY_CODE[code];
-                      return (
-                        <button
-                          key={code}
-                          type="button"
-                          onClick={() => handleSelectRouteFromOtherTab(code)}
-                          className="px-1.5 py-0.5 rounded text-[10px] font-bold text-white cursor-pointer"
-                          style={{ backgroundColor: meta?.color ?? '#0F172A' }}
-                        >
-                          {code}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -866,6 +1053,8 @@ export default function App() {
               onSpeakText={handleSpeak}
               onStopSpeaking={handleStopSpeaking}
               speakingId={speakingId}
+              highlightSeq={routeNotification?.seq ?? 0}
+              onViewMap={scrollToTransitMap}
             />
           )}
 
@@ -923,6 +1112,15 @@ export default function App() {
             <TutorialPanel
               onGoToPlanner={() => setActiveTab('planner')}
               onGoToColonias={() => setActiveTab('colonias')}
+              onExploreCategory={(group, routeCode) => {
+                setExplorerGroup(group);
+                setActivePlan(null);
+                setFocusTarget(null);
+                setSelectedVariant('all');
+                setSelectedRouteCode(routeCode ?? null);
+                setActiveTab('planner');
+                window.setTimeout(() => scrollToTransitMap(), 80);
+              }}
               onSpeakText={handleSpeak}
               onStopSpeaking={handleStopSpeaking}
               speakingId={speakingId}
@@ -954,7 +1152,7 @@ export default function App() {
         {/* Right Map & Layer Control Column */}
         <section
           id="transit-map-section"
-          className="space-y-3 order-1 lg:order-2 lg:sticky lg:top-[72px]"
+          className="scroll-mt-40 lg:scroll-mt-20 space-y-3 order-1 lg:order-2 lg:sticky lg:top-[72px]"
         >
           {/* 2-System Layer Filter Bar */}
           <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
@@ -1029,6 +1227,195 @@ export default function App() {
                 </button>
               )}
             </div>
+          </div>
+
+          {/* Clickable Feeder & Trunk Route Selector Strip */}
+          <div
+            aria-label="Selector rápido de rutas alimentadoras y troncales"
+            className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-3 space-y-2.5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                <Bus className="w-3.5 h-3.5 text-[#DB2777]" />
+                <span>Ver recorrido exacto de cada ruta en el mapa:</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1">
+                {(
+                  [
+                    ['alimentadora', 'Alimentadoras (20)'],
+                    ['troncal', 'Troncales (2)'],
+                    ['auxiliares', 'Auxiliares (2)'],
+                    ['all', 'Todas (22)'],
+                  ] as const
+                ).map(([groupKey, label]) => (
+                  <button
+                    key={groupKey}
+                    type="button"
+                    onClick={() => setExplorerGroup(groupKey)}
+                    className={`px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                      explorerGroup === groupKey
+                        ? 'bg-slate-900 dark:bg-white text-white dark:text-black'
+                        : 'bg-slate-100 dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-800'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {explorerRoutes.map((route) => {
+                const isSelected = selectedRouteCode === route.code;
+                const liveStatus = liveCorridas[route.code]?.status ?? 'normal';
+                const shortLabel = getShortRouteLabel(route);
+                return (
+                  <button
+                    key={route.code}
+                    type="button"
+                    onClick={() => handleQuickPreviewRoute(route.code)}
+                    aria-pressed={isSelected}
+                    title={`${route.code} · ${route.name}`}
+                    className={`px-2.5 py-1 rounded-lg border text-xs font-bold cursor-pointer transition-all inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                      isSelected
+                        ? 'text-white shadow-sm ring-2 ring-offset-1 ring-slate-900 dark:ring-white dark:ring-offset-black'
+                        : 'bg-white dark:bg-zinc-900 text-slate-800 dark:text-zinc-100 border-slate-300 dark:border-zinc-700 hover:border-slate-500 dark:hover:border-zinc-400'
+                    }`}
+                    style={
+                      isSelected
+                        ? { backgroundColor: route.color, borderColor: route.color }
+                        : undefined
+                    }
+                  >
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${isSelected ? 'bg-white' : ''}`}
+                      style={!isSelected ? { backgroundColor: route.color } : undefined}
+                    />
+                    <span>{route.code}</span>
+                    {route.htmlGroup === 'Auxiliares' && (
+                      <span
+                        className={`text-[10px] font-semibold ${
+                          isSelected ? 'text-white/90' : 'text-slate-500 dark:text-zinc-400'
+                        }`}
+                      >
+                        Aux
+                      </span>
+                    )}
+                    {liveStatus !== 'normal' && (
+                      <span
+                        className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0"
+                        title={`Estado: ${liveStatus}`}
+                      />
+                    )}
+                    {isSelected && (
+                      <span className="hidden sm:inline font-medium text-[11px] opacity-95 max-w-[140px] truncate">
+                        · {shortLabel}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+
+              {selectedRouteCode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedRouteCode(null);
+                    setSelectedVariant('all');
+                  }}
+                  className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-zinc-600 bg-slate-100 dark:bg-zinc-800 text-slate-800 dark:text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 hover:bg-slate-200 dark:hover:bg-zinc-700"
+                >
+                  Ver todas
+                </button>
+              )}
+            </div>
+
+            {previewRouteMeta && (
+              <div className="rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-900/90 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className="px-1.5 py-0.5 rounded text-white text-[11px] font-extrabold shrink-0"
+                      style={{ backgroundColor: previewRouteMeta.color }}
+                    >
+                      {previewRouteMeta.code}
+                    </span>
+                    <span className="font-bold text-slate-900 dark:text-white">
+                      {liveCorridas[previewRouteMeta.code]?.routeName || previewRouteMeta.name}
+                    </span>
+                    <span className="text-[11px] font-mono-num text-slate-600 dark:text-zinc-300">
+                      · {previewRouteStopsCount} paradas · Cada{' '}
+                      {liveCorridas[previewRouteMeta.code]?.frequencyMinutes ??
+                        previewRouteMeta.defaultFrequencyMin}{' '}
+                      min
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-zinc-300 line-clamp-2">
+                    {previewRouteMeta.corridorSummary}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  {previewRouteTracesCount > 1 && (
+                    <div className="inline-flex rounded-md border border-slate-300 dark:border-zinc-600 overflow-hidden">
+                      {(['all', 1, 2] as const).map((v) => (
+                        <button
+                          key={String(v)}
+                          type="button"
+                          onClick={() => setSelectedVariant(v)}
+                          className={`px-2 py-1 text-[11px] font-semibold cursor-pointer ${
+                            selectedVariant === v
+                              ? 'bg-slate-900 dark:bg-white text-white dark:text-black'
+                              : 'bg-white dark:bg-zinc-950 text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800'
+                          }`}
+                        >
+                          {v === 'all' ? 'Ambos' : v === 1 ? 'Ida' : 'Vuelta'}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const sid = `map-route-${previewRouteMeta.code}`;
+                      if (speakingId === sid) {
+                        handleStopSpeaking();
+                      } else {
+                        handleSpeak(
+                          buildRouteSpeechText(
+                            previewRouteMeta,
+                            liveCorridas[previewRouteMeta.code]
+                          ),
+                          sid
+                        );
+                      }
+                    }}
+                    className="px-2 py-1 rounded-md border border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-950 text-slate-900 dark:text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    {speakingId === `map-route-${previewRouteMeta.code}` ? (
+                      <VolumeX className="w-3.5 h-3.5" />
+                    ) : (
+                      <Volume2 className="w-3.5 h-3.5" />
+                    )}
+                    {speakingId === `map-route-${previewRouteMeta.code}`
+                      ? 'Detener'
+                      : 'Escuchar'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRoutesPanelSection('rutas');
+                      setActiveTab('routes');
+                    }}
+                    className="px-2 py-1 rounded-md bg-slate-900 dark:bg-white text-white dark:text-black text-[11px] font-semibold cursor-pointer"
+                  >
+                    Ver paradas
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           <TransitMap

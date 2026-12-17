@@ -230,47 +230,64 @@ export function RoutesAndAlertsPanel({
           ) : (
             <div className="space-y-2.5">
               {filteredAnnouncements.map((a) => {
-                const icon =
-                  a.severity === 'critico' ? (
-                    <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
-                  ) : a.severity === 'demora' ? (
-                    <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                  ) : (
-                    <Info className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
-                  );
+                const isCrit = a.severity === 'critico';
+                const isDelay = a.severity === 'demora';
+                const icon = isCrit ? (
+                  <AlertCircle className="w-4 h-4 text-rose-700 dark:text-rose-300 shrink-0 mt-0.5" />
+                ) : isDelay ? (
+                  <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-300 shrink-0 mt-0.5" />
+                ) : (
+                  <Info className="w-4 h-4 text-sky-700 dark:text-sky-300 shrink-0 mt-0.5" />
+                );
+                const cardCls = isCrit
+                  ? 'bg-rose-50 dark:bg-rose-950/75 border-2 border-rose-500 dark:border-rose-400'
+                  : isDelay
+                    ? 'bg-amber-50 dark:bg-amber-950/70 border-2 border-amber-500 dark:border-amber-400'
+                    : 'bg-sky-50 dark:bg-sky-950/70 border-2 border-sky-500 dark:border-sky-400';
+                const sevTagCls = isCrit
+                  ? 'platabus-alert-blink bg-rose-600 text-white'
+                  : isDelay
+                    ? 'bg-amber-600 text-white'
+                    : 'bg-sky-600 text-white';
+                const sevLabel = isCrit ? 'CRÍTICO' : isDelay ? 'DEMORA' : 'INFO';
                 return (
                   <div
                     key={a.id}
-                    className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-3.5 space-y-2"
+                    className={`${cardCls} rounded-xl p-3.5 space-y-2`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-start gap-2">
                         {icon}
                         <div>
-                          <div className="text-sm font-bold text-slate-900 dark:text-white">
+                          <span
+                            className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-extrabold tracking-wide mb-1 ${sevTagCls}`}
+                          >
+                            {sevLabel}
+                          </span>
+                          <div className="text-sm font-extrabold text-slate-900 dark:text-white">
                             {a.title}
                           </div>
                           {a.colonia && (
-                            <div className="text-[11px] text-slate-500 dark:text-zinc-400">
+                            <div className="text-[11px] font-medium text-slate-700 dark:text-zinc-200">
                               Zona / Colonia: {a.colonia}
                             </div>
                           )}
                         </div>
                       </div>
                       {a.waitMinutes > 0 && (
-                        <span className="px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-700 text-[11px] font-bold font-mono-num whitespace-nowrap shrink-0">
+                        <span className="px-2 py-0.5 rounded bg-slate-900 dark:bg-white text-white dark:text-black text-[11px] font-extrabold font-mono-num whitespace-nowrap shrink-0">
                           Pasan cada ~{a.waitMinutes} min
                         </span>
                       )}
                     </div>
 
-                    <p className="text-xs text-slate-700 dark:text-zinc-200 leading-relaxed">
+                    <p className="text-xs font-medium text-slate-800 dark:text-zinc-100 leading-relaxed">
                       {a.message}
                     </p>
 
                     {a.affectedRoutes.length > 0 && (
                       <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                        <span className="text-[11px] text-slate-500 dark:text-zinc-400">Rutas:</span>
+                        <span className="text-[11px] font-semibold text-slate-700 dark:text-zinc-200">Rutas:</span>
                         {a.affectedRoutes.map((code) => {
                           const meta = ROUTE_BY_CODE[code];
                           return (
@@ -278,7 +295,7 @@ export function RoutesAndAlertsPanel({
                               key={code}
                               type="button"
                               onClick={() => onSelectRoute(code)}
-                              className="px-2 py-0.5 rounded text-[11px] font-bold text-white cursor-pointer"
+                              className="px-2 py-0.5 rounded text-[11px] font-extrabold text-white cursor-pointer hover:opacity-90"
                               style={{ backgroundColor: meta?.color ?? '#0F172A' }}
                             >
                               {code}
