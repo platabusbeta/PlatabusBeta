@@ -92,7 +92,7 @@ service cloud.firestore {
         && data.title is string && data.title.size() >= 3 && data.title.size() <= 120
         && data.message is string && data.message.size() >= 5 && data.message.size() <= 600
         && data.severity in ['info', 'demora', 'critico']
-        && data.affectedRoutes is list && data.affectedRoutes.size() <= 25
+        && data.affectedRoutes is list && data.affectedRoutes.size() <= 30
         && (data.affectedRoutes.size() == 0 || (data.affectedRoutes[0] is string && data.affectedRoutes[0].size() <= 20))
         && (data.waitMinutes is int || data.waitMinutes is float) && data.waitMinutes >= 0 && data.waitMinutes <= 180
         && data.colonia is string && data.colonia.size() <= 100

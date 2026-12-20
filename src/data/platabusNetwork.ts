@@ -234,9 +234,9 @@ function applySigloXxiTroncalFix(
     ...traces[tr1V2Idx].line.slice(tr1V2JoinIdx),
   ];
 
-  // TR2 v1: replace start 0..84 with SB Calzada Siglo XXI and end 1229..1358 with NB Calzada Siglo XXI
-  const tr2V1StartJoinIdx = 85; // [22.75098, -102.48166]
-  const tr2V1EndKeepLen = 1229; // up to [1228] = [22.75071, -102.47761]
+  // TR2 v1: replace start 0..48 with SB Calzada Siglo XXI and end 1196..1264 with NB Calzada Siglo XXI
+  const tr2V1StartJoinIdx = 49; // [22.75098, -102.48166]
+  const tr2V1EndKeepLen = 1196; // up to [1195] = [22.75071, -102.47718]
   const tr2V1Shift = SIGLO_XXI_SB_LINE.length - tr2V1StartJoinIdx;
   const tr2V1NbBase = SIGLO_XXI_SB_LINE.length + (tr2V1EndKeepLen - tr2V1StartJoinIdx);
   traces[tr2V1Idx].line = [
@@ -380,8 +380,8 @@ function applySigloXxiTroncalFix(
   }
   linkBidirectional([remapped(tr1V2Ex42Node)], [remapped(tr2V1Ex42Node)], 1);
 
-  // Connect AL11 eastern terminus (PP-0518 / PP-0587 on Av. Villa de Guadalupe) to Martínez Domínguez (EX-42 / EX-15)
-  for (const al11StopCode of ['PP-0518', 'PP-0587']) {
+  // Connect AL11 eastern terminus (P-667 / PP-0518 / PP-0587 on Av. Villa de Guadalupe) to Martínez Domínguez (EX-42 / EX-15)
+  for (const al11StopCode of ['P-667', 'PP-0518', 'PP-0587']) {
     const sIdx = stopIdxByCode.get(al11StopCode);
     if (sIdx === undefined) continue;
     const alNodes = activeNodesForStop(sIdx);
@@ -952,6 +952,46 @@ const ROUTE_DETAILS: Record<
     corridorSummary:
       'Conexión laboral directa al interior de Ciudad Administrativa desde Terminal Hospital General, Paseos del Valle y Palacio de Justicia.',
     colonias: ['Hospital General "Luz González Cosío"', 'Ciudad Administrativa', 'Paseos del Valle', 'Palacio de Justicia'],
+  },
+  AL21: {
+    defaultFrequencyMin: 15,
+    firstRun: '06:00',
+    lastRun: '21:15',
+    corridorSummary:
+      'Enlace urbano en Guadalupe entre Alberca Olímpica, zona Nissan, Tierra y Libertad y el Boulevard Troncal.',
+    colonias: ['Alberca Olímpica', 'Tierra y Libertad', 'Jardines de Sauceda', 'Sauceda de la Borda'],
+  },
+  AL22: {
+    defaultFrequencyMin: 16,
+    firstRun: '06:00',
+    lastRun: '21:15',
+    corridorSummary:
+      'Recorrido suroriente en Guadalupe por El Volantín, Villas de Guadalupe, San Gabriel y el Centro de Guadalupe.',
+    colonias: ['El Volantín', 'Villas de Guadalupe / San Ramón', 'San Gabriel y Las Quintas', 'Centro de Guadalupe'],
+  },
+  AL23: {
+    defaultFrequencyMin: 15,
+    firstRun: '06:00',
+    lastRun: '21:15',
+    corridorSummary:
+      'Conexión entre colonias CTM, Nueva Celaya, Las Mercedes y Villas del Padre hacia el corredor central de Zacatecas.',
+    colonias: ['CTM / Nueva Celaya', 'Las Mercedes', 'Villas del Padre', 'Las Huertas'],
+  },
+  AL24: {
+    defaultFrequencyMin: 18,
+    firstRun: '06:00',
+    lastRun: '21:00',
+    corridorSummary:
+      'Circuito local Huerta Vieja con conexión hacia Las Huertas y el sector poniente de Zacatecas.',
+    colonias: ['Huerta Vieja', 'Las Huertas', 'Colonia Ejidal'],
+  },
+  AL25: {
+    defaultFrequencyMin: 16,
+    firstRun: '06:00',
+    lastRun: '21:30',
+    corridorSummary:
+      'Conecta Osiris, Martínez Domínguez, Bonito Pueblo y Villas de Guadalupe con el Centro de Guadalupe.',
+    colonias: ['Osiris', 'Martínez Domínguez', 'Bonito Pueblo', 'Centro de Guadalupe', 'Villas de Guadalupe'],
   },
   SU01: {
     defaultFrequencyMin: 40,

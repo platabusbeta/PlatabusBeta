@@ -40,7 +40,8 @@ export function bearingDegrees(a: [number, number], b: [number, number]): number
 export function sampleDirectionalArrows(
   points: [number, number][],
   minSpacingMeters = 320,
-  maxArrows = 16
+  maxArrows = 16,
+  edgeMarginMeters = 0
 ): DirectionalArrowPoint[] {
   if (points.length < 2) return [];
 
@@ -59,8 +60,15 @@ export function sampleDirectionalArrows(
     minSpacingMeters,
     totalMeters / Math.max(1, maxArrows)
   );
+  const clampedEdgeMargin =
+    edgeMarginMeters > 0 && totalMeters > edgeMarginMeters * 2.5
+      ? edgeMarginMeters
+      : 0;
   const firstThreshold =
-    totalMeters < effectiveSpacing * 1.4 ? totalMeters * 0.5 : effectiveSpacing * 0.45;
+    totalMeters < effectiveSpacing * 1.4
+      ? totalMeters * 0.5
+      : Math.max(clampedEdgeMargin, effectiveSpacing * 0.45);
+  const lastAllowedAt = totalMeters - clampedEdgeMargin;
 
   const arrows: DirectionalArrowPoint[] = [];
   let accumulated = 0;
@@ -72,7 +80,11 @@ export function sampleDirectionalArrows(
     const segDist = segLengths[i];
     if (segDist < 1) continue;
 
-    while (accumulated + segDist >= nextArrowAt && arrows.length < maxArrows) {
+    while (
+      accumulated + segDist >= nextArrowAt &&
+      nextArrowAt <= lastAllowedAt &&
+      arrows.length < maxArrows
+    ) {
       const t = (nextArrowAt - accumulated) / segDist;
       const lat = a[0] + (b[0] - a[0]) * t;
       const lng = a[1] + (b[1] - a[1]) * t;

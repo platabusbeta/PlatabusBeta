@@ -506,7 +506,11 @@ export function getStopsForRoute(routeCode: string, variant?: number): Array<{ s
       const orderDiff = (traceOrder.get(a[1]) ?? 0) - (traceOrder.get(b[1]) ?? 0);
       if (orderDiff !== 0) return orderDiff;
       if (a[2] !== b[2]) return a[2] - b[2];
-      return a[3] - b[3];
+      if (a[3] !== b[3]) return a[3] - b[3];
+      const aTerm = stops[a[0]]?.isTerminal ? 1 : 0;
+      const bTerm = stops[b[0]]?.isTerminal ? 1 : 0;
+      if (aTerm !== bTerm) return a[3] === 1 ? aTerm - bTerm : bTerm - aTerm;
+      return 0;
     });
 
   const seen = new Set<number>();

@@ -49,12 +49,12 @@ const FAQ_ITEMS: { id: string; q: string; a: string }[] = [
   {
     id: 'faq-costo',
     q: '¿Cuánto cuesta el pasaje y el transbordo entre rutas?',
-    a: 'Actualmente el servicio PlataBús opera de manera gratuita ($0.00 MXN) en las 23 rutas Troncales, Alimentadoras, Auxiliares y Aeropuerto (SU01). Puedes bajar de una alimentadora rosa y subir a la troncal verde o enlace SU01 sin pagar doble.',
+    a: 'Actualmente el servicio PlataBús opera de manera gratuita ($0.00 MXN) en las 28 rutas Troncales, Alimentadoras, Auxiliares y Aeropuerto (SU01). Puedes bajar de una alimentadora rosa y subir a la troncal verde o enlace SU01 sin pagar doble.',
   },
   {
     id: 'faq-alimentadora',
     q: '¿Cómo sé exactamente por qué calles y colonias pasa mi alimentadora?',
-    a: 'En la barra superior del mapa toca "Alimentadoras (20)" y presiona el botón de la ruta que quieras revisar (por ejemplo AL05, AL11 o AL16). El mapa enfocará únicamente ese recorrido con flechas de sentido y paradas numeradas.',
+    a: 'En la barra superior del mapa toca "Alimentadoras (25)" y presiona el botón de la ruta que quieras revisar (por ejemplo AL05, AL11 o AL16). El mapa enfocará únicamente ese recorrido con flechas de sentido y paradas numeradas.',
   },
   {
     id: 'faq-bici',
@@ -87,9 +87,9 @@ function FleetPhotoCard({
   const speechPayload = `${unit.title}. ${unit.visualCues.join(' ')} ${unit.serviceScope} ${unit.routeCodesHint}`;
 
   return (
-    <article className="border border-slate-200 dark:border-zinc-700 rounded-xl overflow-hidden bg-white dark:bg-zinc-950 flex flex-col">
+    <article className="border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl overflow-hidden bg-white dark:bg-[#0D1B26] flex flex-col">
       {/* Photo Showcase Frame */}
-      <div className="relative aspect-[16/10] bg-slate-900 overflow-hidden">
+      <div className="relative aspect-[16/10] bg-[#00736B] overflow-hidden">
         {!imgFailed ? (
           <img
             src={unit.imageUrl}
@@ -113,7 +113,7 @@ function FleetPhotoCard({
         />
         <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2">
           <span
-            className="px-2 py-0.5 rounded-md text-white text-[11px] font-extrabold font-mono-num shadow-sm border border-white/25"
+            className="px-2 py-0.5 rounded-xl text-white text-[11px] font-extrabold font-mono-num shadow-sm border border-white/25"
             style={{ backgroundColor: unit.colorHex }}
           >
             {unit.badge}
@@ -125,7 +125,7 @@ function FleetPhotoCard({
                 isPlaying ? onStopSpeaking?.() : onSpeakText(speechPayload, speechId)
               }
               aria-label={isPlaying ? `Detener audio de ${unit.title}` : `Escuchar cómo reconocer ${unit.title}`}
-              className="px-2 py-1 rounded-md bg-black/75 hover:bg-black text-white border border-white/30 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+              className="px-2 py-1 rounded-xl bg-black/75 hover:bg-black text-white border border-white/30 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
             >
               {isPlaying ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
               {isPlaying ? 'Detener' : 'Escuchar'}
@@ -142,10 +142,10 @@ function FleetPhotoCard({
       <div className="p-3.5 space-y-2.5 text-xs flex-1 flex flex-col justify-between">
         <div className="space-y-2">
           <div>
-            <div className="text-[11px] font-bold text-slate-500 dark:text-zinc-400 mb-1">
+            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">
               Cómo reconocerlo en la parada:
             </div>
-            <ul className="space-y-1 text-slate-800 dark:text-zinc-100">
+            <ul className="space-y-1 text-[#0B1F2E] dark:text-zinc-100">
               {unit.visualCues.map((cue, idx) => (
                 <li key={idx} className="flex items-start gap-1.5 leading-snug">
                   <span
@@ -157,7 +157,7 @@ function FleetPhotoCard({
               ))}
             </ul>
           </div>
-          <p className="text-[11px] text-slate-600 dark:text-zinc-300 leading-relaxed pt-1 border-t border-slate-100 dark:border-zinc-800">
+          <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed pt-1 border-t border-[#EDF2F2] dark:border-[#1E3240]">
             {unit.serviceScope}
           </p>
         </div>
@@ -176,7 +176,7 @@ function FleetPhotoCard({
                   unit.id === 'troncal' ? 'TR1' : unit.id === 'aeropuerto' ? 'SU01' : 'AL11'
                 )
               }
-              className="w-full mt-1 py-1.5 px-3 rounded-lg text-white border border-black/15 dark:border-zinc-500 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-95 transition-opacity"
+              className="w-full mt-1 py-1.5 px-3 rounded-xl text-white border border-black/15 dark:border-zinc-500 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-95 transition-opacity"
               style={{ backgroundColor: unit.colorHex }}
             >
               <Eye className="w-3.5 h-3.5" />
@@ -184,7 +184,7 @@ function FleetPhotoCard({
                 ? 'Ver Troncales (TR1 · TR2) en mapa'
                 : unit.id === 'aeropuerto'
                   ? 'Ver Ruta Aeropuerto (SU01) en mapa'
-                  : 'Ver Alimentadoras (AL01–AL20) en mapa'}
+                  : 'Ver Alimentadoras (AL01–AL25) en mapa'}
             </button>
           )}
       </div>
@@ -211,13 +211,13 @@ export function TutorialPanel({
   return (
     <div className="space-y-4">
       {/* Visual Tutorial Header */}
-      <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-4 space-y-3">
+      <div className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-4 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="space-y-0.5 min-w-0">
-            <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+            <h2 className="text-base font-extrabold text-[#0B1F2E] dark:text-white">
               Guía Visual PlataBús: Camiones, Rutas y Uso
             </h2>
-            <p className="text-xs text-slate-600 dark:text-zinc-300 leading-relaxed">
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
               Aprende a distinguir los <b>4 tipos de unidades reales</b> por su color y clave, sigue el trazado animado y ubica las 2 terminales oficiales.
             </p>
           </div>
@@ -228,10 +228,10 @@ export function TutorialPanel({
                 isPlaying ? onStopSpeaking?.() : onSpeakText(TUTORIAL_SPEECH, 'tutorial-guide')
               }
               aria-label={isPlaying ? 'Detener audio del tutorial' : 'Escuchar guía por voz'}
-              className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 ${
+              className={`px-2.5 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 ${
                 isPlaying
-                  ? 'bg-slate-900 dark:bg-white text-white dark:text-black border-slate-900 dark:border-white'
-                  : 'bg-slate-100 dark:bg-zinc-900 text-slate-900 dark:text-white border-slate-300 dark:border-zinc-600 hover:bg-slate-200 dark:hover:bg-zinc-800'
+                  ? 'bg-[#00736B] text-white border-[#00736B] dark:border-teal-400'
+                  : 'bg-[#EDF2F2] dark:bg-[#10202D] text-[#0B1F2E] dark:text-white border-[#DCE6E6] dark:border-[#243B4B] hover:bg-[#DCE6E6] dark:hover:bg-[#172C3D]'
               }`}
             >
               {isPlaying ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
@@ -241,7 +241,7 @@ export function TutorialPanel({
         </div>
 
         {/* Section filter bar */}
-        <div className="flex flex-wrap gap-1.5 pt-1 border-t border-slate-100 dark:border-zinc-800">
+        <div className="flex flex-wrap gap-1.5 pt-1 border-t border-[#EDF2F2] dark:border-[#1E3240]">
           {(
             [
               ['todo', 'Todo el tutorial'],
@@ -254,10 +254,10 @@ export function TutorialPanel({
               key={id}
               type="button"
               onClick={() => setSectionFilter(id)}
-              className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
+              className={`px-2.5 py-1 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
                 sectionFilter === id
-                  ? 'bg-slate-900 dark:bg-white text-white dark:text-black'
-                  : 'bg-slate-100 dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-800'
+                  ? 'bg-[#00736B] text-white'
+                  : 'bg-[#EDF2F2] dark:bg-[#10202D] text-slate-700 dark:text-slate-200 hover:bg-[#DCE6E6] dark:hover:bg-[#172C3D]'
               }`}
             >
               {label}
@@ -270,14 +270,14 @@ export function TutorialPanel({
       {showCamiones && (
         <section
           aria-label="Cómo reconocer cada camión PlataBús"
-          className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-4 space-y-3"
+          className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-4 space-y-3"
         >
           <div>
-            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+            <h3 className="text-sm font-extrabold text-[#0B1F2E] dark:text-white flex items-center gap-1.5">
               <Bus className="w-4 h-4 text-[#DB2777]" />
               1. ¿Cómo reconocer cada camión?
             </h3>
-            <p className="text-xs text-slate-600 dark:text-zinc-300 mt-0.5">
+            <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
               Cada color y tamaño indica qué recorrido hace. Revisa las fotos reales antes de subir:
             </p>
           </div>
@@ -300,91 +300,91 @@ export function TutorialPanel({
       {/* 2. TERMINALS, SYMBOLS & ANIMATED MAP TRACE GUIDE */}
       {showMapa && (
         <div className="space-y-4">
-          <section className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-4 space-y-3">
-            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+          <section className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-4 space-y-3">
+            <h3 className="text-sm font-extrabold text-[#0B1F2E] dark:text-white flex items-center gap-1.5">
               <Compass className="w-4 h-4 text-[#16A34A]" />
               2. ¿Qué significa cada símbolo en el mapa?
             </h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-              <div className="border border-slate-200 dark:border-zinc-700 rounded-lg p-2.5 flex items-start gap-2.5">
+              <div className="border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl p-2.5 flex items-start gap-2.5">
                 <span className="w-7 h-7 rounded-full bg-[#DB2777] text-white font-extrabold flex items-center justify-center shrink-0 text-[11px]">
                   AL
                 </span>
                 <div>
-                  <div className="font-bold text-slate-900 dark:text-white">Línea y puntos rosa</div>
-                  <div className="text-slate-600 dark:text-zinc-300">
-                    Rutas Alimentadoras y Auxiliares (AL01–AL20) dentro de colonias.
+                  <div className="font-bold text-[#0B1F2E] dark:text-white">Línea y puntos rosa</div>
+                  <div className="text-slate-600 dark:text-slate-300">
+                    Rutas Alimentadoras y Auxiliares (AL01–AL25) dentro de colonias.
                   </div>
                 </div>
               </div>
 
-              <div className="border border-slate-200 dark:border-zinc-700 rounded-lg p-2.5 flex items-start gap-2.5">
+              <div className="border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl p-2.5 flex items-start gap-2.5">
                 <span className="w-7 h-7 rounded-full bg-[#16A34A] text-white font-extrabold flex items-center justify-center shrink-0 text-[11px]">
                   TR
                 </span>
                 <div>
-                  <div className="font-bold text-slate-900 dark:text-white">Línea verde animada</div>
-                  <div className="text-slate-600 dark:text-zinc-300">
+                  <div className="font-bold text-[#0B1F2E] dark:text-white">Línea verde animada</div>
+                  <div className="text-slate-600 dark:text-slate-300">
                     Rutas Troncales por Boulevard y Calzada Siglo XXI.
                   </div>
                 </div>
               </div>
 
-              <div className="border border-slate-200 dark:border-zinc-700 rounded-lg p-2.5 flex items-start gap-2.5">
-                <span className="w-7 h-7 rounded-full bg-[#111827] border border-slate-300 dark:border-zinc-400 text-white font-extrabold flex items-center justify-center shrink-0 text-[10px]">
+              <div className="border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl p-2.5 flex items-start gap-2.5">
+                <span className="w-7 h-7 rounded-full bg-[#111827] border border-[#DCE6E6] dark:border-zinc-400 text-white font-extrabold flex items-center justify-center shrink-0 text-[10px]">
                   SU
                 </span>
                 <div>
-                  <div className="font-bold text-slate-900 dark:text-white">Línea negra animada</div>
-                  <div className="text-slate-600 dark:text-zinc-300">
+                  <div className="font-bold text-[#0B1F2E] dark:text-white">Línea negra animada</div>
+                  <div className="text-slate-600 dark:text-slate-300">
                     Ruta SU01: Terminal Zacatecas ↔ Parque Industrial ↔ Aeropuerto.
                   </div>
                 </div>
               </div>
 
-              <div className="border border-slate-200 dark:border-zinc-700 rounded-lg p-2.5 flex items-start gap-2.5">
-                <span className="w-7 h-7 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-black font-extrabold flex items-center justify-center shrink-0 text-xs">
+              <div className="border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl p-2.5 flex items-start gap-2.5">
+                <span className="w-7 h-7 rounded-xl bg-[#00736B] text-white font-extrabold flex items-center justify-center shrink-0 text-xs">
                   T
                 </span>
                 <div>
-                  <div className="font-bold text-slate-900 dark:text-white">Terminales Oficiales</div>
-                  <div className="text-slate-600 dark:text-zinc-300">
+                  <div className="font-bold text-[#0B1F2E] dark:text-white">Terminales Oficiales</div>
+                  <div className="text-slate-600 dark:text-slate-300">
                     Hospital General (Zacatecas) y Calzada Siglo XXI (Guadalupe).
                   </div>
                 </div>
               </div>
 
-              <div className="border border-slate-200 dark:border-zinc-700 rounded-lg p-2.5 flex items-start gap-2.5 sm:col-span-2">
+              <div className="border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl p-2.5 flex items-start gap-2.5 sm:col-span-2">
                 <span className="w-7 h-7 rounded-full bg-amber-600 text-white font-extrabold flex items-center justify-center shrink-0">
                   <Navigation className="w-3.5 h-3.5" />
                 </span>
                 <div>
-                  <div className="font-bold text-slate-900 dark:text-white">Flechas y números</div>
-                  <div className="text-slate-600 dark:text-zinc-300">
-                    Muestran el sentido exacto del camión y el orden 1, 2, 3 de paradas; la línea punteada ámbar indica caminata por calle.
+                  <div className="font-bold text-[#0B1F2E] dark:text-white">Flechas y líneas punteadas</div>
+                  <div className="text-slate-600 dark:text-slate-300">
+                    Las flechas muestran solo el tramo en camión y su sentido; al bajar para caminar, las flechas se cortan y verás líneas punteadas ámbar sin flechas.
                   </div>
                 </div>
               </div>
             </div>
           </section>
 
-          <section className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-4 space-y-3">
-            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
-              <Repeat className="w-4 h-4 text-slate-700 dark:text-zinc-300" />
+          <section className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-4 space-y-3">
+            <h3 className="text-sm font-extrabold text-[#0B1F2E] dark:text-white flex items-center gap-1.5">
+              <Repeat className="w-4 h-4 text-slate-700 dark:text-slate-300" />
               3. Tu viaje paso a paso (con o sin transbordo)
             </h3>
 
-            <div className="space-y-2 text-xs text-slate-700 dark:text-zinc-200">
-              <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg p-3 flex items-start gap-2.5">
+            <div className="space-y-2 text-xs text-slate-700 dark:text-slate-200">
+              <div className="bg-[#F4F7F7] dark:bg-[#10202D] border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl p-3 flex items-start gap-2.5">
                 <span className="w-6 h-6 rounded-full bg-[#DB2777] text-white font-bold flex items-center justify-center shrink-0">
                   1
                 </span>
                 <div>
-                  <b>Sube cerca de tu colonia:</b> Busca tu colonia en la pestaña <i>Colonias</i> o selecciona una Alimentadora (AL01–AL20) arriba del mapa para ver sus calles y puntos rosa.
+                  <b>Sube cerca de tu colonia:</b> Busca tu colonia en la pestaña <i>Colonias</i> o selecciona una Alimentadora (AL01–AL25) arriba del mapa para ver sus calles y puntos rosa.
                 </div>
               </div>
-              <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg p-3 flex items-start gap-2.5">
+              <div className="bg-[#F4F7F7] dark:bg-[#10202D] border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl p-3 flex items-start gap-2.5">
                 <span className="w-6 h-6 rounded-full bg-[#16A34A] text-white font-bold flex items-center justify-center shrink-0">
                   2
                 </span>
@@ -392,7 +392,7 @@ export function TutorialPanel({
                   <b>Cambia al camión Verde (si necesitas ir más lejos):</b> Baja en una parada oficial (por ejemplo Plaza Bicentenario, Tres Cruces, González Ortega o cualquiera de las 2 Terminales T) y aborda TR1 o TR2.
                 </div>
               </div>
-              <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg p-3 flex items-start gap-2.5">
+              <div className="bg-[#F4F7F7] dark:bg-[#10202D] border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl p-3 flex items-start gap-2.5">
                 <span className="w-6 h-6 rounded-full bg-amber-600 text-white font-bold flex items-center justify-center shrink-0">
                   3
                 </span>
@@ -406,14 +406,14 @@ export function TutorialPanel({
               <button
                 type="button"
                 onClick={onGoToPlanner}
-                className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-black text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-1.5 rounded-xl bg-[#00736B] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 Calcular mi viaje <ArrowRight className="w-3.5 h-3.5" />
               </button>
               <button
                 type="button"
                 onClick={onGoToColonias}
-                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-slate-800 dark:text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-1.5 rounded-xl border border-[#DCE6E6] dark:border-[#243B4B] bg-white dark:bg-[#10202D] text-[#0B1F2E] dark:text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 Buscar mi Colonia <Map className="w-3.5 h-3.5" />
               </button>
@@ -425,32 +425,32 @@ export function TutorialPanel({
       {/* 4. PRACTICAL TIPS, ACCESSIBILITY & INTERACTIVE FAQ */}
       {showConsejos && (
         <div className="space-y-4">
-          <section className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-4 space-y-2.5 text-xs">
-            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+          <section className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-4 space-y-2.5 text-xs">
+            <h3 className="text-sm font-extrabold text-[#0B1F2E] dark:text-white flex items-center gap-1.5">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
               4. Consejos útiles y accesibilidad
             </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-slate-700 dark:text-zinc-200">
-              <div className="border border-slate-200 dark:border-zinc-700 rounded-lg p-2.5 flex items-start gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-slate-700 dark:text-slate-200">
+              <div className="border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl p-2.5 flex items-start gap-2">
                 <Bike className="w-4 h-4 text-[#16A34A] shrink-0 mt-0.5" />
                 <div>
                   <b>Bicicleta a bordo:</b> Los camiones verdes (TR1/TR2) traen rack frontal abatible para llevar tu bici sin costo.
                 </div>
               </div>
-              <div className="border border-slate-200 dark:border-zinc-700 rounded-lg p-2.5 flex items-start gap-2">
+              <div className="border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl p-2.5 flex items-start gap-2">
                 <Accessibility className="w-4 h-4 text-[#DB2777] shrink-0 mt-0.5" />
                 <div>
                   <b>Acceso universal:</b> Activa el filtro &ldquo;Accesibles&rdquo; en el mapa para ver paraderos con rampa.
                 </div>
               </div>
-              <div className="border border-slate-200 dark:border-zinc-700 rounded-lg p-2.5 flex items-start gap-2">
-                <Volume2 className="w-4 h-4 text-slate-700 dark:text-zinc-200 shrink-0 mt-0.5" />
+              <div className="border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl p-2.5 flex items-start gap-2">
+                <Volume2 className="w-4 h-4 text-slate-700 dark:text-slate-200 shrink-0 mt-0.5" />
                 <div>
                   <b>Modo Voz sin leer:</b> Toca &ldquo;Voz&rdquo; arriba y la app leerá rutas, avisos y calles en voz alta.
                 </div>
               </div>
-              <div className="border border-slate-200 dark:border-zinc-700 rounded-lg p-2.5 flex items-start gap-2">
-                <Contrast className="w-4 h-4 text-slate-700 dark:text-zinc-200 shrink-0 mt-0.5" />
+              <div className="border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl p-2.5 flex items-start gap-2">
+                <Contrast className="w-4 h-4 text-slate-700 dark:text-slate-200 shrink-0 mt-0.5" />
                 <div>
                   <b>Contraste Blanco / Negro:</b> Cambia entre pantalla clara o negra para leer cómodo de día o de noche.
                 </div>
@@ -458,21 +458,21 @@ export function TutorialPanel({
             </div>
           </section>
 
-          <section className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-4 space-y-2.5 text-xs">
-            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
-              <HelpCircle className="w-4 h-4 text-slate-700 dark:text-zinc-300" />
+          <section className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-4 space-y-2.5 text-xs">
+            <h3 className="text-sm font-extrabold text-[#0B1F2E] dark:text-white flex items-center gap-1.5">
+              <HelpCircle className="w-4 h-4 text-slate-700 dark:text-slate-300" />
               5. Preguntas frecuentes
             </h3>
-            <div className="divide-y divide-slate-200 dark:divide-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-lg overflow-hidden">
+            <div className="divide-y divide-[#E2EAEA] dark:divide-[#1E3240] border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl overflow-hidden">
               {FAQ_ITEMS.map((item) => {
                 const isOpen = openFaqId === item.id;
                 return (
-                  <div key={item.id} className="bg-white dark:bg-zinc-950">
+                  <div key={item.id} className="bg-white dark:bg-[#0D1B26]">
                     <button
                       type="button"
                       onClick={() => setOpenFaqId(isOpen ? '' : item.id)}
                       aria-expanded={isOpen}
-                      className="w-full px-3 py-2.5 text-left flex items-center justify-between gap-2 font-bold text-slate-900 dark:text-white hover:bg-slate-50 dark:hover:bg-zinc-900 cursor-pointer"
+                      className="w-full px-3 py-2.5 text-left flex items-center justify-between gap-2 font-bold text-[#0B1F2E] dark:text-white hover:bg-[#F4F7F7] dark:hover:bg-[#132635] cursor-pointer"
                     >
                       <span>{item.q}</span>
                       {isOpen ? (
@@ -482,7 +482,7 @@ export function TutorialPanel({
                       )}
                     </button>
                     {isOpen && (
-                      <div className="px-3 pb-3 text-slate-600 dark:text-zinc-300 leading-relaxed">
+                      <div className="px-3 pb-3 text-slate-600 dark:text-slate-300 leading-relaxed">
                         {item.a}
                       </div>
                     )}
@@ -492,21 +492,21 @@ export function TutorialPanel({
             </div>
           </section>
 
-          <section className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-4 space-y-2.5 text-xs text-slate-700 dark:text-zinc-200">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+          <section className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-4 space-y-2.5 text-xs text-slate-700 dark:text-slate-200">
+            <h3 className="text-sm font-bold text-[#0B1F2E] dark:text-white flex items-center gap-1.5">
               <TicketCheck className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
               Servicio gratuito y atención ciudadana
             </h3>
-            <div className="border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/50 rounded-lg p-3 space-y-1">
+            <div className="border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/50 rounded-xl p-3 space-y-1">
               <div className="font-bold text-emerald-900 dark:text-emerald-200">
                 Acceso gratuito en toda la red ($0.00 MXN)
               </div>
               <div className="text-emerald-900 dark:text-emerald-300">
-                Actualmente el servicio PlataBús es <b>completamente gratuito</b> en sus 23 rutas Troncales, Alimentadoras, Auxiliares y Aeropuerto (SU01), incluyendo transbordos entre líneas.
+                Actualmente el servicio PlataBús es <b>completamente gratuito</b> en sus 28 rutas Troncales, Alimentadoras, Auxiliares y Aeropuerto (SU01), incluyendo transbordos entre líneas.
               </div>
             </div>
-            <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg p-2.5 flex items-start gap-2">
-              <ShieldCheck className="w-4 h-4 text-slate-700 dark:text-zinc-300 shrink-0 mt-0.5" />
+            <div className="bg-[#F4F7F7] dark:bg-[#10202D] border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl p-2.5 flex items-start gap-2">
+              <ShieldCheck className="w-4 h-4 text-slate-700 dark:text-slate-300 shrink-0 mt-0.5" />
               <div>
                 <b>Atención y objetos olvidados (SEDUVOT / Movilidad Zacatecas):</b>{' '}
                 <span className="inline-flex items-center gap-1 font-mono-num font-semibold">

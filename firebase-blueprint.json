@@ -100,7 +100,7 @@
         },
         "affectedRoutes": {
           "type": "array",
-          "description": "Lista acotada de códigos de ruta afectados (máximo 25)."
+          "description": "Lista acotada de códigos de ruta afectados (máximo 30)."
         },
         "waitMinutes": {
           "type": "number",

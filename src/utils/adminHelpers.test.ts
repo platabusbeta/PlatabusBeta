@@ -10,9 +10,9 @@ import {
   suggestionToAnnouncementDraft,
 } from './adminHelpers.ts';
 
-test('buildBulkPresetEntries applies pico, valle, and normal_base cleanly to all 23 routes', () => {
+test('buildBulkPresetEntries applies pico, valle, and normal_base cleanly to all 28 routes', () => {
   const pico = buildBulkPresetEntries('pico', ROUTE_CATALOG, {});
-  assert.equal(pico.length, 23);
+  assert.equal(pico.length, 28);
   const tr1Pico = pico.find((e) => e.routeCode === 'TR1');
   const al11Pico = pico.find((e) => e.routeCode === 'AL11');
   const su01Pico = pico.find((e) => e.routeCode === 'SU01');
@@ -30,11 +30,11 @@ test('buildBulkPresetEntries applies pico, valle, and normal_base cleanly to all
   assert.equal(base.find((e) => e.routeCode === 'TR1')?.frequencyMinutes, tr1Base.defaultFrequencyMin);
 });
 
-test('ANNOUNCEMENT_TEMPLATES includes multi-route and all-23-route notice templates', () => {
+test('ANNOUNCEMENT_TEMPLATES includes multi-route and all-28-route notice templates', () => {
   assert.ok(ANNOUNCEMENT_TEMPLATES.length >= 4);
   const allNet = ANNOUNCEMENT_TEMPLATES.find((t) => t.id === 'red_completa_info');
   assert.ok(allNet);
-  assert.equal(allNet.routes.length, 23);
+  assert.equal(allNet.routes.length, 28);
   assert.ok(allNet.routes.includes('SU01'));
 });
 

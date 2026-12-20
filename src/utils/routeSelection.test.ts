@@ -9,22 +9,22 @@ import {
   toggleRouteSelection,
 } from './routeSelection.ts';
 
-test('supports selecting all 23 official routes including SU01 for service announcements', () => {
+test('supports selecting all 28 official routes including SU01 for service announcements', () => {
   assert.ok(MAX_AFFECTED_ROUTES >= ROUTE_CATALOG.length);
 
   const allSelected = selectRoutesByPreset('all', ROUTE_CATALOG);
-  assert.equal(allSelected.length, 23);
+  assert.equal(allSelected.length, 28);
   assert.ok(allSelected.includes('TR1'));
   assert.ok(allSelected.includes('TR2'));
   assert.ok(allSelected.includes('AL01'));
-  assert.ok(allSelected.includes('AL20'));
+  assert.ok(allSelected.includes('AL25'));
   assert.ok(allSelected.includes('SU01'));
 
   const troncales = selectRoutesByPreset('troncal', ROUTE_CATALOG);
   assert.deepEqual(troncales, ['TR1', 'TR2']);
 
   const alimentadoras = selectRoutesByPreset('alimentadora', ROUTE_CATALOG);
-  assert.equal(alimentadoras.length, 20);
+  assert.equal(alimentadoras.length, 25);
 
   const aeropuerto = selectRoutesByPreset('aeropuerto', ROUTE_CATALOG);
   assert.deepEqual(aeropuerto, ['SU01']);

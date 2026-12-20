@@ -186,11 +186,17 @@ export interface SavedTrip {
   savedAt: string;
 }
 
+export interface DailyViewPoint {
+  date: string;
+  count: number;
+}
+
 export interface SiteViewStats {
   totalViews: number;
   adminViews: number;
   todayViews: number;
   todayDate: string;
   lastViewedAt: string | null;
+  recentDays?: DailyViewPoint[];
 }
 

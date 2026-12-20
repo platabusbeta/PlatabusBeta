@@ -85,33 +85,33 @@ export function ColoniasPanel({
 
   return (
     <div className="space-y-4">
-      <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-4 space-y-3">
+      <div className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-4 space-y-3">
         <div>
-          <h2 className="text-base font-bold text-slate-900 dark:text-white">
+          <h2 className="text-base font-bold text-[#0B1F2E] dark:text-white">
             Buscador por Colonia o Terminal
           </h2>
-          <p className="text-xs text-slate-500 dark:text-zinc-300">
+          <p className="text-xs text-slate-500 dark:text-slate-300">
             Escribe el nombre de tu colonia para ver qué rutas pasan, ubicarla con &ldquo;Ver zona&rdquo; o escuchar la información por voz.
           </p>
         </div>
 
         <div className="flex gap-1.5 items-center">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 dark:text-zinc-400 absolute left-3 top-2.5" />
+            <Search className="w-4 h-4 text-slate-400 dark:text-slate-400 absolute left-3 top-2.5" />
             <input
               id="colonia-search-input"
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Ej. Colinas del Padre, Gavilanes, Terminal Zacatecas..."
-              className="w-full pl-9 pr-8 py-2 text-sm border border-slate-300 dark:border-zinc-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-white bg-white dark:bg-black text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500"
+              className="w-full pl-9 pr-8 py-2 text-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00736B]/30 dark:focus:ring-teal-400/40 bg-white dark:bg-[#07121A] text-[#0B1F2E] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label="Limpiar búsqueda de colonia"
-                className="absolute right-2.5 top-2 text-xs text-slate-400 dark:text-zinc-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+                className="absolute right-2.5 top-2 text-xs text-slate-400 dark:text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
               >
                 ✕
               </button>
@@ -123,10 +123,10 @@ export function ColoniasPanel({
               onClick={handleStartMic}
               aria-label={listeningMic ? 'Detener micrófono de colonia' : 'Buscar colonia por voz'}
               title="Buscar colonia hablando"
-              className={`px-2.5 py-2 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0 ${
+              className={`px-2.5 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0 ${
                 listeningMic
                   ? 'bg-rose-600 text-white border-rose-600'
-                  : 'bg-slate-100 dark:bg-zinc-900 text-slate-800 dark:text-white border-slate-300 dark:border-zinc-600 hover:bg-slate-200 dark:hover:bg-zinc-800'
+                  : 'bg-[#EDF2F2] dark:bg-[#10202D] text-[#0B1F2E] dark:text-white border-[#DCE6E6] dark:border-[#243B4B] hover:bg-[#DCE6E6] dark:hover:bg-[#172C3D]'
               }`}
             >
               <Mic className="w-4 h-4" />
@@ -146,17 +146,17 @@ export function ColoniasPanel({
                 key={m}
                 type="button"
                 onClick={() => setMunicipality(m)}
-                className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                className={`px-2.5 py-1 rounded-xl text-xs font-medium cursor-pointer transition-colors ${
                   municipality === m
-                    ? 'bg-slate-900 dark:bg-white text-white dark:text-black'
-                    : 'bg-slate-100 dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-800'
+                    ? 'bg-[#00736B] text-white'
+                    : 'bg-[#EDF2F2] dark:bg-[#10202D] text-slate-700 dark:text-slate-200 hover:bg-[#DCE6E6] dark:hover:bg-[#172C3D]'
                 }`}
               >
                 {m}
               </button>
             ))}
           </div>
-          <span className="text-[11px] font-mono-num text-slate-500 dark:text-zinc-400">
+          <span className="text-[11px] font-mono-num text-slate-500 dark:text-slate-400">
             {results.length} zona{results.length === 1 ? '' : 's'}
           </span>
         </div>
@@ -171,16 +171,16 @@ export function ColoniasPanel({
           return (
             <div
               key={col.id}
-              className={`bg-white dark:bg-zinc-950 border rounded-xl p-3.5 space-y-2.5 transition-colors ${
+              className={`bg-white dark:bg-[#0D1B26] border rounded-xl p-3.5 space-y-2.5 transition-colors ${
                 isFocused
-                  ? 'border-slate-900 dark:border-white ring-1 ring-slate-900 dark:ring-white'
-                  : 'border-slate-200 dark:border-zinc-700'
+                  ? 'border-[#00736B] dark:border-teal-400 ring-1 ring-[#00736B] dark:ring-teal-400'
+                  : 'border-[#E2EAEA] dark:border-[#1E3240]'
               }`}
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">{col.name}</h3>
-                  <div className="text-[11px] font-medium text-slate-500 dark:text-zinc-300">
+                  <h3 className="text-sm font-bold text-[#0B1F2E] dark:text-white">{col.name}</h3>
+                  <div className="text-[11px] font-medium text-slate-500 dark:text-slate-300">
                     {col.municipality}
                     {nearest && (
                       <span>
@@ -215,10 +215,10 @@ export function ColoniasPanel({
                         ? `Detener audio de ${col.name}`
                         : `Escuchar información de ${col.name}`
                     }
-                    className={`px-2 py-1 rounded-md border text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
+                    className={`px-2 py-1 rounded-xl border text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
                       isSpeakingCol
-                        ? 'bg-slate-900 dark:bg-white text-white dark:text-black border-slate-900 dark:border-white'
-                        : 'border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-slate-800 dark:text-white hover:bg-slate-50 dark:hover:bg-zinc-800'
+                        ? 'bg-[#00736B] text-white border-[#00736B] dark:border-teal-400'
+                        : 'border-[#DCE6E6] dark:border-[#243B4B] bg-white dark:bg-[#10202D] text-[#0B1F2E] dark:text-white hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D]'
                     }`}
                   >
                     {isSpeakingCol ? (
@@ -232,7 +232,7 @@ export function ColoniasPanel({
                     type="button"
                     onClick={() => handleVerZona(col)}
                     aria-label={`Ver zona ${col.name} en el mapa`}
-                    className="px-2.5 py-1 rounded-md border border-slate-300 dark:border-zinc-600 bg-slate-50 dark:bg-zinc-900 hover:bg-slate-100 dark:hover:bg-zinc-800 text-xs font-semibold text-slate-800 dark:text-white inline-flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 rounded-xl border border-[#DCE6E6] dark:border-[#243B4B] bg-[#F4F7F7] dark:bg-[#10202D] hover:bg-[#EDF2F2] dark:hover:bg-[#172C3D] text-xs font-semibold text-[#0B1F2E] dark:text-white inline-flex items-center gap-1 cursor-pointer"
                   >
                     <MapPin className="w-3.5 h-3.5" />
                     Ver zona
@@ -240,10 +240,10 @@ export function ColoniasPanel({
                 </div>
               </div>
 
-              <p className="text-xs text-slate-600 dark:text-zinc-300 leading-relaxed">{col.notes}</p>
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{col.notes}</p>
 
               <div className="space-y-1.5">
-                <div className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400 uppercase tracking-wide">
+                <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
                   Rutas que pasan ({col.routes.length})
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -259,7 +259,7 @@ export function ColoniasPanel({
                         type="button"
                         onClick={() => onSelectRoute(code)}
                         title={`${displayName} (${categoryLabel(meta.category)}) - Toca para ver en el mapa`}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold text-white border border-black/15 dark:border-zinc-400/70 cursor-pointer transition-opacity hover:opacity-90"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-semibold text-white border border-black/15 dark:border-zinc-400/70 cursor-pointer transition-opacity hover:opacity-90"
                         style={{ backgroundColor: meta.color }}
                       >
                         <span>{code}</span>
@@ -273,11 +273,11 @@ export function ColoniasPanel({
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-2 pt-1.5 border-t border-slate-100 dark:border-zinc-800">
+              <div className="flex flex-wrap gap-2 pt-1.5 border-t border-[#EDF2F2] dark:border-[#1E3240]">
                 <button
                   type="button"
                   onClick={() => handleUseColoniaAs(col, 'origin')}
-                  className="px-2.5 py-1 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-700 hover:bg-emerald-100 dark:hover:bg-emerald-900 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                  className="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-700 hover:bg-emerald-100 dark:hover:bg-emerald-900 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Navigation2 className="w-3 h-3" />
                   Salir de aquí
@@ -285,7 +285,7 @@ export function ColoniasPanel({
                 <button
                   type="button"
                   onClick={() => handleUseColoniaAs(col, 'dest')}
-                  className="px-2.5 py-1 rounded-md bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200 border border-rose-200 dark:border-rose-700 hover:bg-rose-100 dark:hover:bg-rose-900 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                  className="px-2.5 py-1 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200 border border-rose-200 dark:border-rose-700 hover:bg-rose-100 dark:hover:bg-rose-900 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
                 >
                   <MapPin className="w-3 h-3" />
                   Ir hacia aquí
@@ -296,7 +296,7 @@ export function ColoniasPanel({
         })}
 
         {results.length === 0 && (
-          <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-6 text-center text-sm text-slate-500 dark:text-zinc-300">
+          <div className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-6 text-center text-sm text-slate-500 dark:text-slate-300">
             No encontramos colonias con ese nombre. Prueba con &ldquo;Centro&rdquo;,
             &ldquo;Sauceda&rdquo;, &ldquo;Colinas&rdquo; o &ldquo;Gavilanes&rdquo;.
           </div>

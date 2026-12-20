@@ -27,11 +27,23 @@ test('sampleDirectionalArrows generates spaced oriented arrows along route curve
   for (const arrow of arrows) {
     assert.ok(arrow.bearingDeg >= 0 && arrow.bearingDeg < 360);
   }
+
+  // With edgeMarginMeters, arrows stay away from start/end transfer stops
+  const startPt = tr1.line[0];
+  const endPt = tr1.line[tr1.line.length - 1];
+  const padded = sampleDirectionalArrows(tr1.line, 340, 12, 85);
+  assert.ok(padded.length >= 1);
+  for (const arrow of padded) {
+    const dStart = Math.hypot(arrow.lat - startPt[0], arrow.lng - startPt[1]) * 111000;
+    const dEnd = Math.hypot(arrow.lat - endPt[0], arrow.lng - endPt[1]) * 111000;
+    assert.ok(dStart >= 70, `Arrow too close to start: ${dStart}m`);
+    assert.ok(dEnd >= 70, `Arrow too close to end: ${dEnd}m`);
+  }
 });
 
 test('selectKeyNumberedStopsForTrip numbers origin=1 through dest=N cleanly', () => {
   const orig = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'EX-01');
-  const dest = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'PP-0956');
+  const dest = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'PR-0297');
   const trip = planTrip(orig, dest, 'balanced');
   assert.ok(trip);
 

@@ -6,14 +6,14 @@
   html,
   body {
     font-family: "DM Sans", system-ui, -apple-system, sans-serif;
-    background-color: #ffffff;
-    color: #0f172a;
+    background-color: #f4f7f7;
+    color: #0b1f2e;
     -webkit-font-smoothing: antialiased;
   }
 
   html.dark,
   html.dark body {
-    background-color: #000000;
+    background-color: #07121a;
     color: #ffffff;
   }
 
@@ -26,18 +26,18 @@
   }
 
   .font-mono-num {
-    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-family: "DM Sans", "Plus Jakarta Sans", system-ui, sans-serif;
     font-variant-numeric: tabular-nums;
   }
 }
 
 .leaflet-container {
   font-family: "DM Sans", system-ui, sans-serif;
-  background: #e2e8f0;
+  background: #e6eeee;
 }
 
 html.dark .leaflet-container {
-  background: #09090b;
+  background: #0b1b26;
 }
 
 /* Invert street tiles only in Negro contrast mode; never invert satellite photography */
@@ -47,9 +47,9 @@ html.dark .map-basemap-streets .leaflet-tile-pane {
 
 html.dark .leaflet-popup-content-wrapper,
 html.dark .leaflet-popup-tip {
-  background-color: #09090b;
+  background-color: #0d1b26;
   color: #ffffff;
-  border: 1px solid #3f3f46;
+  border: 1px solid #1e3240;
 }
 
 html.dark .leaflet-popup-close-button {
@@ -101,12 +101,19 @@ html.dark .leaflet-popup-close-button {
   }
 }
 
-.platabus-route-flow {
-  animation: platabus-route-flow 1.35s linear infinite;
+@keyframes platabus-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
-.platabus-walk-flow {
-  animation: platabus-route-flow 1.9s linear infinite;
+.platabus-route-flow {
+  animation: platabus-route-flow 1.35s linear infinite;
 }
 
 .platabus-alert-blink {
@@ -117,10 +124,15 @@ html.dark .leaflet-popup-close-button {
   animation: platabus-toast-in 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+.platabus-panel-in {
+  animation: platabus-panel-in 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .platabus-route-flow,
-  .platabus-walk-flow,
-  .platabus-alert-blink {
+  .platabus-alert-blink,
+  .platabus-toast-in,
+  .platabus-panel-in {
     animation: none;
   }
 }

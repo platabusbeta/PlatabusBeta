@@ -72,6 +72,8 @@ interface AdminPanelProps {
   announcements: AnnouncementRecord[];
   suggestions: SuggestionRecord[];
   siteViewStats: SiteViewStats | null;
+  siteViewError?: string | null;
+  onRefreshSiteViews?: () => Promise<void>;
   onSignInGoogle: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onBackToPublic?: () => void;
@@ -127,7 +129,7 @@ const SUGGESTION_STATUS_META: Record<
   },
   descartada: {
     label: 'Descartada',
-    cls: 'bg-slate-100 dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-700',
+    cls: 'bg-[#EDF2F2] dark:bg-[#10202D] text-slate-600 dark:text-slate-300 border-[#E2EAEA] dark:border-[#1E3240]',
   },
 };
 
@@ -153,11 +155,14 @@ export function AdminPanel({
   announcements,
   suggestions,
   siteViewStats,
+  siteViewError,
+  onRefreshSiteViews,
   onSignInGoogle,
   onSignOut,
   onBackToPublic,
 }: AdminPanelProps) {
   const [section, setSection] = useState<AdminSection>('resumen');
+  const [refreshingViews, setRefreshingViews] = useState(false);
 
   // Resumen & Red state
   const [routeSearch, setRouteSearch] = useState('');
@@ -285,15 +290,15 @@ export function AdminPanel({
 
   if (!user) {
     return (
-      <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-6 space-y-4 text-center">
-        <div className="w-11 h-11 rounded-full bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 flex items-center justify-center mx-auto">
-          <Lock className="w-5 h-5 text-slate-700 dark:text-zinc-200" />
+      <div className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-6 space-y-4 text-center">
+        <div className="w-11 h-11 rounded-full bg-[#EDF2F2] dark:bg-[#10202D] border border-[#E2EAEA] dark:border-[#1E3240] flex items-center justify-center mx-auto">
+          <Lock className="w-5 h-5 text-slate-700 dark:text-slate-200" />
         </div>
         <div className="space-y-1">
-          <h2 className="text-base font-bold text-slate-900 dark:text-white">
+          <h2 className="text-base font-bold text-[#0B1F2E] dark:text-white">
             Acceso Privado · Administración
           </h2>
-          <p className="text-xs text-slate-600 dark:text-zinc-300 max-w-sm mx-auto">
+          <p className="text-xs text-slate-600 dark:text-slate-300 max-w-sm mx-auto">
             Área restringida exclusivamente para el propietario del sitio. Inicia sesión con tu cuenta autorizada de Google para administrar rutas, avisos y sugerencias.
           </p>
         </div>
@@ -301,7 +306,7 @@ export function AdminPanel({
           <button
             type="button"
             onClick={() => void onSignInGoogle()}
-            className="px-4 py-2.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-black text-sm font-semibold hover:bg-slate-800 dark:hover:bg-zinc-200 inline-flex items-center gap-2 cursor-pointer"
+            className="px-4 py-2.5 rounded-xl bg-[#00736B] text-white text-sm font-semibold hover:bg-[#005F58] dark:hover:bg-[#008C82] inline-flex items-center gap-2 cursor-pointer"
           >
             <LogIn className="w-4 h-4" />
             Iniciar sesión con Google
@@ -310,7 +315,7 @@ export function AdminPanel({
             <button
               type="button"
               onClick={onBackToPublic}
-              className="px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-xs font-semibold text-slate-700 dark:text-white hover:bg-slate-50 dark:hover:bg-zinc-800 cursor-pointer"
+              className="px-3.5 py-2.5 rounded-xl border border-[#DCE6E6] dark:border-[#243B4B] bg-white dark:bg-[#10202D] text-xs font-semibold text-slate-700 dark:text-white hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] cursor-pointer"
             >
               Volver al sitio público
             </button>
@@ -322,17 +327,17 @@ export function AdminPanel({
 
   if (!isAdmin) {
     return (
-      <div className="bg-white dark:bg-zinc-950 border border-rose-200 dark:border-rose-800 rounded-xl p-6 space-y-3 text-center">
+      <div className="bg-white dark:bg-[#0D1B26] border border-rose-200 dark:border-rose-800 rounded-xl p-6 space-y-3 text-center">
         <ShieldAlert className="w-7 h-7 text-rose-600 dark:text-rose-400 mx-auto" />
-        <h2 className="text-base font-bold text-slate-900 dark:text-white">Acceso denegado</h2>
-        <p className="text-xs text-slate-600 dark:text-zinc-300 max-w-sm mx-auto">
+        <h2 className="text-base font-bold text-[#0B1F2E] dark:text-white">Acceso denegado</h2>
+        <p className="text-xs text-slate-600 dark:text-slate-300 max-w-sm mx-auto">
           La cuenta actual (<b>{user.email}</b>) no tiene permisos de administración para este portal.
         </p>
         <div className="flex flex-wrap items-center justify-center gap-2">
           <button
             type="button"
             onClick={() => void onSignOut()}
-            className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-zinc-600 text-xs font-semibold text-slate-700 dark:text-white hover:bg-slate-50 dark:hover:bg-zinc-800 inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-2 rounded-xl border border-[#DCE6E6] dark:border-[#243B4B] text-xs font-semibold text-slate-700 dark:text-white hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] inline-flex items-center gap-1.5 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             Cerrar sesión
@@ -341,7 +346,7 @@ export function AdminPanel({
             <button
               type="button"
               onClick={onBackToPublic}
-              className="px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-black text-xs font-semibold hover:bg-slate-800 dark:hover:bg-zinc-200 cursor-pointer"
+              className="px-3.5 py-2 rounded-xl bg-[#00736B] text-white text-xs font-semibold hover:bg-[#005F58] dark:hover:bg-[#008C82] cursor-pointer"
             >
               Volver al sitio público
             </button>
@@ -730,12 +735,12 @@ export function AdminPanel({
   return (
     <div className="space-y-3.5">
       {/* Admin Header */}
-      <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-2">
+      <div className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-3.5 flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
             Operación PlataBús · Admin Verificado
           </div>
-          <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+          <div className="text-xs font-bold text-[#0B1F2E] dark:text-white truncate">
             {user.email}
           </div>
         </div>
@@ -743,7 +748,7 @@ export function AdminPanel({
           <button
             type="button"
             onClick={handleExportOperationalReport}
-            className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 hover:bg-slate-50 dark:hover:bg-zinc-800 text-xs font-medium text-slate-700 dark:text-white inline-flex items-center gap-1 cursor-pointer"
+            className="px-2.5 py-1.5 rounded-xl border border-[#DCE6E6] dark:border-[#243B4B] bg-white dark:bg-[#10202D] hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] text-xs font-medium text-slate-700 dark:text-white inline-flex items-center gap-1 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
             Exportar
@@ -751,7 +756,7 @@ export function AdminPanel({
           <button
             type="button"
             onClick={() => void onSignOut()}
-            className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 hover:bg-slate-50 dark:hover:bg-zinc-800 text-xs font-medium text-slate-700 dark:text-white inline-flex items-center gap-1 cursor-pointer"
+            className="px-2.5 py-1.5 rounded-xl border border-[#DCE6E6] dark:border-[#243B4B] bg-white dark:bg-[#10202D] hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] text-xs font-medium text-slate-700 dark:text-white inline-flex items-center gap-1 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             Salir
@@ -762,50 +767,121 @@ export function AdminPanel({
       {/* Views Counter Card */}
       <div
         aria-label="Contador de vistas del portal"
-        className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-3 space-y-2"
+        className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-4 space-y-3"
       >
-        <div className="flex items-center justify-between gap-2 text-xs">
-          <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="font-semibold text-[#0B1F2E] dark:text-white flex items-center gap-1.5">
             <Eye className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <span>Contador de Vistas</span>
+            <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
+              · {siteViewStats?.todayDate ?? 'Sincronizando'}
+            </span>
           </div>
-          <span className="text-[11px] font-mono-num text-slate-500 dark:text-zinc-400">
-            {siteViewStats?.todayDate ?? 'En vivo'}
-          </span>
+          {onRefreshSiteViews && (
+            <button
+              type="button"
+              disabled={refreshingViews}
+              onClick={async () => {
+                setRefreshingViews(true);
+                try {
+                  await onRefreshSiteViews();
+                } finally {
+                  setRefreshingViews(false);
+                }
+              }}
+              className="px-2 py-1 rounded-xl border border-[#E2EAEA] dark:border-[#1E3240] bg-white dark:bg-[#10202D] hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] text-[11px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 transition-colors"
+            >
+              <RefreshCw className={`w-3 h-3 ${refreshingViews ? 'animate-spin' : ''}`} />
+              {refreshingViews ? 'Actualizando...' : 'Actualizar'}
+            </button>
+          )}
         </div>
 
-        <div className="grid grid-cols-3 gap-2">
-          <div className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 px-2.5 py-2">
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">
+        {siteViewError && (
+          <div className="rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/60 px-3 py-2 text-[11px] text-rose-800 dark:text-rose-200 flex items-center gap-1.5">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+            <span>No se pudo leer el contador: {siteViewError}</span>
+          </div>
+        )}
+
+        <div className="grid grid-cols-3 border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl divide-x divide-[#E2EAEA] dark:divide-[#1E3240] overflow-hidden bg-[#F4F7F7]/60 dark:bg-[#10202D]/40">
+          <div className="px-3 py-2.5">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">
               Vistas totales
             </div>
-            <div className="text-lg font-extrabold text-slate-900 dark:text-white font-mono-num leading-tight mt-0.5">
+            <div className="text-xl font-bold text-[#0B1F2E] dark:text-white font-mono-num leading-tight mt-0.5">
               {(siteViewStats?.totalViews ?? 0).toLocaleString('es-MX')}
             </div>
           </div>
 
-          <div className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 px-2.5 py-2">
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">
+          <div className="px-3 py-2.5">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">
               Vistas hoy
             </div>
-            <div className="text-lg font-extrabold text-emerald-700 dark:text-emerald-400 font-mono-num leading-tight mt-0.5">
+            <div className="text-xl font-bold text-emerald-700 dark:text-emerald-400 font-mono-num leading-tight mt-0.5">
               {(siteViewStats?.todayViews ?? 0).toLocaleString('es-MX')}
             </div>
           </div>
 
-          <div className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 px-2.5 py-2">
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">
+          <div className="px-3 py-2.5">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">
               Vistas Admin
             </div>
-            <div className="text-lg font-extrabold text-slate-900 dark:text-white font-mono-num leading-tight mt-0.5">
+            <div className="text-xl font-bold text-[#0B1F2E] dark:text-white font-mono-num leading-tight mt-0.5">
               {(siteViewStats?.adminViews ?? 0).toLocaleString('es-MX')}
             </div>
           </div>
         </div>
+
+        {(siteViewStats?.recentDays?.length ?? 0) > 0 && (() => {
+          const days = siteViewStats!.recentDays!;
+          const maxCount = Math.max(1, ...days.map((d) => d.count));
+          return (
+            <div className="pt-1 space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                <span>Últimos días registrados</span>
+                {siteViewStats?.lastViewedAt && (
+                  <span className="font-mono-num">
+                    Última:{' '}
+                    {new Date(siteViewStats.lastViewedAt).toLocaleTimeString('es-MX', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-7 gap-1.5 items-end h-14 pt-2">
+                {days.map((d) => {
+                  const pct = Math.max(12, Math.round((d.count / maxCount) * 100));
+                  const isToday = d.date === siteViewStats?.todayDate;
+                  return (
+                    <div
+                      key={d.date}
+                      title={`${d.date}: ${d.count} vista${d.count === 1 ? '' : 's'}`}
+                      className="flex flex-col items-center justify-end h-full gap-1"
+                    >
+                      <div
+                        className={`w-full rounded-sm transition-all ${
+                          isToday
+                            ? 'bg-emerald-600 dark:bg-emerald-400'
+                            : 'bg-slate-300 dark:bg-zinc-700'
+                        }`}
+                        style={{ height: `${pct}%` }}
+                      />
+                      <span className="text-[9px] font-mono-num text-slate-500 dark:text-slate-400 leading-none">
+                        {d.date.slice(5)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* Internal Admin Sub-Navigation */}
-      <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-1.5 grid grid-cols-2 sm:grid-cols-4 gap-1">
+      <div className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-1.5 grid grid-cols-2 sm:grid-cols-4 gap-1">
         {(
           [
             ['resumen', `Resumen (${stats.totalRoutes})`],
@@ -818,10 +894,10 @@ export function AdminPanel({
             key={key}
             type="button"
             onClick={() => setSection(key)}
-            className={`py-2 px-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+            className={`py-2 px-2 rounded-xl text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
               section === key
-                ? 'bg-slate-900 dark:bg-white text-white dark:text-black'
-                : 'text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-900'
+                ? 'bg-[#00736B] text-white'
+                : 'text-slate-700 dark:text-slate-200 hover:bg-[#EDF2F2] dark:hover:bg-[#132635]'
             }`}
           >
             {label}
@@ -851,61 +927,61 @@ export function AdminPanel({
         <div className="space-y-3">
           {/* 4 KPI Cards */}
           <div className="grid grid-cols-2 gap-2">
-            <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-3">
-              <div className="text-[11px] text-slate-500 dark:text-zinc-400 font-medium">
+            <div className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-3">
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
                 Rutas en Firestore
               </div>
-              <div className="text-lg font-bold text-slate-900 dark:text-white font-mono-num">
+              <div className="text-lg font-bold text-[#0B1F2E] dark:text-white font-mono-num">
                 {stats.syncedCount} / {stats.totalRoutes}
               </div>
-              <div className="text-[11px] text-slate-500 dark:text-zinc-400">
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
                 {stats.missingCount === 0
                   ? 'Red completa sincronizada'
                   : `${stats.missingCount} con catálogo local`}
               </div>
             </div>
 
-            <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-3">
-              <div className="text-[11px] text-slate-500 dark:text-zinc-400 font-medium">
+            <div className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-3">
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
                 Incidencias y Frecuencia
               </div>
-              <div className="text-lg font-bold text-slate-900 dark:text-white font-mono-num">
+              <div className="text-lg font-bold text-[#0B1F2E] dark:text-white font-mono-num">
                 {stats.delayedCount} incidencia{stats.delayedCount === 1 ? '' : 's'}
               </div>
-              <div className="text-[11px] text-slate-500 dark:text-zinc-400 font-mono-num">
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
                 Paso promedio: ~{stats.avgFreq} min
               </div>
             </div>
 
-            <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-3">
-              <div className="text-[11px] text-slate-500 dark:text-zinc-400 font-medium">
+            <div className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-3">
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
                 Tablero de Avisos
               </div>
-              <div className="text-lg font-bold text-slate-900 dark:text-white font-mono-num">
+              <div className="text-lg font-bold text-[#0B1F2E] dark:text-white font-mono-num">
                 {stats.activeAlertsCount} activo{stats.activeAlertsCount === 1 ? '' : 's'}
               </div>
-              <div className="text-[11px] text-slate-500 dark:text-zinc-400 font-mono-num">
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
                 {stats.totalAlertsCount} registrados en historial
               </div>
             </div>
 
-            <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-3">
-              <div className="text-[11px] text-slate-500 dark:text-zinc-400 font-medium">
+            <div className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-3">
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
                 Buzón Ciudadano
               </div>
-              <div className="text-lg font-bold text-slate-900 dark:text-white font-mono-num">
+              <div className="text-lg font-bold text-[#0B1F2E] dark:text-white font-mono-num">
                 {stats.pendingSuggestionsCount} pendiente{stats.pendingSuggestionsCount === 1 ? '' : 's'}
               </div>
-              <div className="text-[11px] text-slate-500 dark:text-zinc-400 font-mono-num">
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
                 {stats.totalSuggestionsCount} sugerencia(s) recibidas
               </div>
             </div>
           </div>
 
           {/* Bulk Fleet Operation Mode */}
-          <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-3.5 space-y-2.5">
+          <div className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-3.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+              <div className="text-xs font-bold text-[#0B1F2E] dark:text-white flex items-center gap-1.5">
                 <Zap className="w-3.5 h-3.5 text-amber-600" />
                 Modo Operativo Global (las {stats.totalRoutes} rutas en 1 clic)
               </div>
@@ -915,7 +991,7 @@ export function AdminPanel({
                 type="button"
                 disabled={busyBatch}
                 onClick={() => void handleApplyBulkPreset('pico')}
-                className="px-3 py-2 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/60 text-amber-950 dark:text-amber-100 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-xs font-semibold text-left cursor-pointer disabled:opacity-50"
+                className="px-3 py-2 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/60 text-amber-950 dark:text-amber-100 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-xs font-semibold text-left cursor-pointer disabled:opacity-50"
               >
                 Hora Pico · TR 6m / AL 10m
               </button>
@@ -923,7 +999,7 @@ export function AdminPanel({
                 type="button"
                 disabled={busyBatch}
                 onClick={() => void handleApplyBulkPreset('valle')}
-                className="px-3 py-2 rounded-lg border border-slate-300 dark:border-zinc-600 bg-slate-50 dark:bg-zinc-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-zinc-800 text-xs font-semibold text-left cursor-pointer disabled:opacity-50"
+                className="px-3 py-2 rounded-xl border border-[#DCE6E6] dark:border-[#243B4B] bg-[#F4F7F7] dark:bg-[#10202D] text-[#0B1F2E] dark:text-white hover:bg-[#EDF2F2] dark:hover:bg-[#172C3D] text-xs font-semibold text-left cursor-pointer disabled:opacity-50"
               >
                 Valle / Domingo · TR 12m / AL 20m
               </button>
@@ -931,7 +1007,7 @@ export function AdminPanel({
                 type="button"
                 disabled={busyBatch}
                 onClick={() => void handleSyncCatalog(stats.missingCount > 0)}
-                className="px-3 py-2 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-black hover:bg-slate-800 dark:hover:bg-zinc-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="px-3 py-2 rounded-xl bg-[#00736B] text-white hover:bg-[#005F58] dark:hover:bg-[#008C82] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 <Database className="w-3.5 h-3.5" />
                 {stats.missingCount > 0
@@ -942,7 +1018,7 @@ export function AdminPanel({
                 type="button"
                 disabled={busyBatch || stats.delayedCount === 0}
                 onClick={() => void handleNormalizeAllDelayed()}
-                className="px-3 py-2 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 hover:bg-emerald-100 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="px-3 py-2 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 hover:bg-emerald-100 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 Normalizar incidencias ({stats.delayedCount})
@@ -950,21 +1026,21 @@ export function AdminPanel({
             </div>
           </div>
 
-          <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-3.5 space-y-2.5">
+          <div className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-3.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+              <h3 className="text-sm font-bold text-[#0B1F2E] dark:text-white">
                 Control de Rutas ({filteredOverviewRoutes.length})
               </h3>
             </div>
 
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 dark:text-zinc-400 absolute left-3 top-2.5" />
+              <Search className="w-4 h-4 text-slate-400 dark:text-slate-400 absolute left-3 top-2.5" />
               <input
                 type="text"
                 value={routeSearch}
                 onChange={(e) => setRouteSearch(e.target.value)}
                 placeholder="Filtrar por código, nombre o colonia..."
-                className="w-full pl-9 pr-3 py-1.5 text-xs border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white"
+                className="w-full pl-9 pr-3 py-1.5 text-xs border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl bg-white dark:bg-[#07121A] text-[#0B1F2E] dark:text-white"
               />
             </div>
 
@@ -984,8 +1060,8 @@ export function AdminPanel({
                   onClick={() => setCategoryFilter(catKey)}
                   className={`px-2 py-1 rounded text-[11px] font-semibold cursor-pointer ${
                     categoryFilter === catKey
-                      ? 'bg-slate-900 dark:bg-white text-white dark:text-black'
-                      : 'bg-slate-100 dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-800'
+                      ? 'bg-[#00736B] text-white'
+                      : 'bg-[#EDF2F2] dark:bg-[#10202D] text-slate-700 dark:text-slate-200 hover:bg-[#DCE6E6] dark:hover:bg-[#172C3D]'
                   }`}
                 >
                   {lbl}
@@ -1006,8 +1082,8 @@ export function AdminPanel({
                   onClick={() => setStatusFilter(k)}
                   className={`px-2 py-1 rounded text-[11px] font-medium cursor-pointer ${
                     statusFilter === k
-                      ? 'bg-slate-900 dark:bg-white text-white dark:text-black'
-                      : 'bg-slate-100 dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-800'
+                      ? 'bg-[#00736B] text-white'
+                      : 'bg-[#EDF2F2] dark:bg-[#10202D] text-slate-700 dark:text-slate-200 hover:bg-[#DCE6E6] dark:hover:bg-[#172C3D]'
                   }`}
                 >
                   {lbl}
@@ -1026,7 +1102,7 @@ export function AdminPanel({
                 return (
                   <div
                     key={r.code}
-                    className="border border-slate-200 dark:border-zinc-700 rounded-lg p-2.5 flex items-center justify-between gap-2 text-xs"
+                    className="border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl p-2.5 flex items-center justify-between gap-2 text-xs"
                   >
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -1036,7 +1112,7 @@ export function AdminPanel({
                         >
                           {r.code}
                         </span>
-                        <span className="font-bold text-slate-900 dark:text-white truncate">
+                        <span className="font-bold text-[#0B1F2E] dark:text-white truncate">
                           {displayName}
                         </span>
                         <span
@@ -1045,7 +1121,7 @@ export function AdminPanel({
                           {STATUS_META[st].label}
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-500 dark:text-zinc-400 font-mono-num">
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
                         Cada {freq} min · {first}–{last} ·{' '}
                         {live ? 'En Firestore' : 'Catálogo base'}
                       </div>
@@ -1077,7 +1153,7 @@ export function AdminPanel({
                           setSection('corrida');
                           setFeedback(null);
                         }}
-                        className="px-2 py-1 rounded border border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 hover:bg-slate-50 dark:hover:bg-zinc-800 text-slate-800 dark:text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        className="px-2 py-1 rounded border border-[#DCE6E6] dark:border-[#243B4B] bg-white dark:bg-[#10202D] hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] text-[#0B1F2E] dark:text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Edit3 className="w-3 h-3" />
                         Editar
@@ -1087,7 +1163,7 @@ export function AdminPanel({
                 );
               })}
               {filteredOverviewRoutes.length === 0 && (
-                <div className="text-xs text-slate-500 dark:text-zinc-400 text-center py-4">
+                <div className="text-xs text-slate-500 dark:text-slate-400 text-center py-4">
                   No hay rutas con ese filtro.
                 </div>
               )}
@@ -1100,24 +1176,24 @@ export function AdminPanel({
       {section === 'corrida' && (
         <form
           onSubmit={(e) => void handleSaveCorrida(e)}
-          className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-4 space-y-3"
+          className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-4 space-y-3"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+              <h3 className="text-sm font-bold text-[#0B1F2E] dark:text-white">
                 Editar Corrida, Nombre y Frecuencia
               </h3>
-              <p className="text-xs text-slate-500 dark:text-zinc-400">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Los cambios se reflejan en tiempo real para todos los usuarios.
               </p>
             </div>
-            <span className="text-[11px] font-mono-num text-slate-500 dark:text-zinc-400 shrink-0">
+            <span className="text-[11px] font-mono-num text-slate-500 dark:text-slate-400 shrink-0">
               {liveCorridas[selectedRouteCode] ? 'En vivo' : 'Base'}
             </span>
           </div>
 
           {/* Quick route jump buttons */}
-          <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto p-1.5 border border-slate-200 dark:border-zinc-700 rounded-lg bg-slate-50 dark:bg-zinc-900/70">
+          <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto p-1.5 border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl bg-[#F4F7F7] dark:bg-[#10202D]/70">
             {ROUTE_CATALOG.map((r) => {
               const active = selectedRouteCode === r.code;
               return (
@@ -1128,7 +1204,7 @@ export function AdminPanel({
                   className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer border ${
                     active
                       ? 'text-white border-black/20 dark:border-zinc-300'
-                      : 'bg-white dark:bg-zinc-950 text-slate-700 dark:text-zinc-200 border-slate-200 dark:border-zinc-700 hover:border-slate-400'
+                      : 'bg-white dark:bg-[#0D1B26] text-slate-700 dark:text-slate-200 border-[#E2EAEA] dark:border-[#1E3240] hover:border-slate-400'
                   }`}
                   style={active ? { backgroundColor: r.color } : undefined}
                 >
@@ -1139,13 +1215,13 @@ export function AdminPanel({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-200 mb-1">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
               Ruta a configurar
             </label>
             <select
               value={selectedRouteCode}
               onChange={(e) => setSelectedRouteCode(e.target.value)}
-              className="w-full px-3 py-2 text-sm border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white"
+              className="w-full px-3 py-2 text-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl bg-white dark:bg-[#07121A] text-[#0B1F2E] dark:text-white"
             >
               {ROUTE_CATALOG.map((r) => (
                 <option key={r.code} value={r.code}>
@@ -1156,7 +1232,7 @@ export function AdminPanel({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-200 mb-1">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
               Nombre visible de la ruta
             </label>
             <input
@@ -1166,13 +1242,13 @@ export function AdminPanel({
               maxLength={120}
               value={routeNameInput}
               onChange={(e) => setRouteNameInput(e.target.value)}
-              className="w-full px-3 py-1.5 text-sm border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white"
+              className="w-full px-3 py-1.5 text-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl bg-white dark:bg-[#07121A] text-[#0B1F2E] dark:text-white"
             />
           </div>
 
           <div>
             <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
-              <label className="text-xs font-semibold text-slate-700 dark:text-zinc-200">
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-200">
                 Frecuencia de paso (min)
               </label>
               <div className="flex items-center gap-1">
@@ -1183,8 +1259,8 @@ export function AdminPanel({
                     onClick={() => setFreqMin(preset)}
                     className={`px-1.5 py-0.5 rounded text-[10px] font-mono-num font-semibold cursor-pointer ${
                       freqMin === preset
-                        ? 'bg-slate-900 dark:bg-white text-white dark:text-black'
-                        : 'bg-slate-100 dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-800'
+                        ? 'bg-[#00736B] text-white'
+                        : 'bg-[#EDF2F2] dark:bg-[#10202D] text-slate-700 dark:text-slate-200 hover:bg-[#DCE6E6] dark:hover:bg-[#172C3D]'
                     }`}
                   >
                     {preset}m
@@ -1199,24 +1275,24 @@ export function AdminPanel({
                 max={180}
                 value={freqMin}
                 onChange={(e) => setFreqMin(Number(e.target.value))}
-                className="w-full px-3 py-1.5 text-sm border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white font-mono-num"
+                className="w-full px-3 py-1.5 text-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl bg-white dark:bg-[#07121A] text-[#0B1F2E] dark:text-white font-mono-num"
               />
               <input
                 type="time"
                 aria-label="Primera corrida"
                 value={firstRun}
                 onChange={(e) => setFirstRun(e.target.value)}
-                className="w-full px-2.5 py-1.5 text-sm border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white font-mono-num"
+                className="w-full px-2.5 py-1.5 text-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl bg-white dark:bg-[#07121A] text-[#0B1F2E] dark:text-white font-mono-num"
               />
               <input
                 type="time"
                 aria-label="Última corrida"
                 value={lastRun}
                 onChange={(e) => setLastRun(e.target.value)}
-                className="w-full px-2.5 py-1.5 text-sm border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white font-mono-num"
+                className="w-full px-2.5 py-1.5 text-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl bg-white dark:bg-[#07121A] text-[#0B1F2E] dark:text-white font-mono-num"
               />
             </div>
-            <div className="grid grid-cols-3 gap-2 text-[10px] text-slate-500 dark:text-zinc-400 mt-0.5">
+            <div className="grid grid-cols-3 gap-2 text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
               <span>Cada X minutos</span>
               <span>Primera corrida</span>
               <span>Última corrida</span>
@@ -1224,7 +1300,7 @@ export function AdminPanel({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-200 mb-1">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
               Estado operativo
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
@@ -1234,10 +1310,10 @@ export function AdminPanel({
                     key={st}
                     type="button"
                     onClick={() => setStatus(st)}
-                    className={`py-1.5 px-2 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                    className={`py-1.5 px-2 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
                       status === st
                         ? STATUS_META[st].activeBtnCls
-                        : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 border-slate-300 dark:border-zinc-600 hover:bg-slate-50 dark:hover:bg-zinc-800'
+                        : 'bg-white dark:bg-[#10202D] text-slate-700 dark:text-slate-200 border-[#DCE6E6] dark:border-[#243B4B] hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D]'
                     }`}
                   >
                     {STATUS_META[st].label}
@@ -1249,7 +1325,7 @@ export function AdminPanel({
 
           <div>
             <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
-              <label className="text-xs font-semibold text-slate-700 dark:text-zinc-200">
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-200">
                 Nota operativa para usuarios
               </label>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -1258,7 +1334,7 @@ export function AdminPanel({
                     key={lbl}
                     type="button"
                     onClick={() => setNote(text)}
-                    className="text-[10px] text-slate-600 dark:text-zinc-300 underline hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                    className="text-[10px] text-slate-600 dark:text-slate-300 underline hover:text-[#0B1F2E] dark:hover:text-white cursor-pointer"
                   >
                     {lbl}
                   </button>
@@ -1271,17 +1347,17 @@ export function AdminPanel({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Ej. Unidad adicional en hora pico, o desvío temporal por obra."
-              className="w-full px-3 py-1.5 text-sm border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white"
+              className="w-full px-3 py-1.5 text-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl bg-white dark:bg-[#07121A] text-[#0B1F2E] dark:text-white"
             />
           </div>
 
           {/* Live Preview */}
-          <div className="rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-900 p-2.5 text-xs space-y-1">
-            <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-zinc-400">
+          <div className="rounded-xl border border-[#E2EAEA] dark:border-[#1E3240] bg-[#F4F7F7] dark:bg-[#10202D] p-2.5 text-xs space-y-1">
+            <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
               Vista previa pública
             </div>
             <div className="flex items-center justify-between gap-2">
-              <span className="font-bold text-slate-900 dark:text-white truncate">
+              <span className="font-bold text-[#0B1F2E] dark:text-white truncate">
                 {selectedRouteCode} · {routeNameInput || 'Sin nombre'}
               </span>
               <span
@@ -1290,7 +1366,7 @@ export function AdminPanel({
                 {STATUS_META[status].label}
               </span>
             </div>
-            <div className="text-[11px] font-mono-num text-slate-600 dark:text-zinc-300">
+            <div className="text-[11px] font-mono-num text-slate-600 dark:text-slate-300">
               Cada {freqMin} min · {firstRun} – {lastRun}
             </div>
           </div>
@@ -1299,7 +1375,7 @@ export function AdminPanel({
             <button
               type="submit"
               disabled={savingCorrida}
-              className="flex-1 py-2 px-4 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-black text-xs font-semibold hover:bg-slate-800 dark:hover:bg-zinc-200 inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="flex-1 py-2 px-4 rounded-xl bg-[#00736B] text-white text-xs font-semibold hover:bg-[#005F58] dark:hover:bg-[#008C82] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <Save className="w-4 h-4" />
               {savingCorrida ? 'Guardando...' : 'Guardar en vivo'}
@@ -1312,14 +1388,14 @@ export function AdminPanel({
                     type="button"
                     disabled={savingCorrida}
                     onClick={() => void handleResetRouteToBase(selectedRouteCode)}
-                    className="px-2.5 py-2 rounded-lg bg-rose-600 text-white text-xs font-semibold cursor-pointer"
+                    className="px-2.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold cursor-pointer"
                   >
                     Confirmar reset
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmResetCode(null)}
-                    className="px-2 py-2 rounded-lg border border-slate-300 dark:border-zinc-600 text-xs text-slate-700 dark:text-white cursor-pointer"
+                    className="px-2 py-2 rounded-xl border border-[#DCE6E6] dark:border-[#243B4B] text-xs text-slate-700 dark:text-white cursor-pointer"
                   >
                     No
                   </button>
@@ -1328,7 +1404,7 @@ export function AdminPanel({
                 <button
                   type="button"
                   onClick={() => setConfirmResetCode(selectedRouteCode)}
-                  className="px-3 py-2 rounded-lg border border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 hover:bg-slate-50 dark:hover:bg-zinc-800 text-slate-700 dark:text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  className="px-3 py-2 rounded-xl border border-[#DCE6E6] dark:border-[#243B4B] bg-white dark:bg-[#10202D] hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] text-slate-700 dark:text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   Restablecer base
@@ -1343,16 +1419,16 @@ export function AdminPanel({
         <div className="space-y-3">
           <form
             onSubmit={(e) => void handleSaveAnnouncement(e)}
-            className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-4 space-y-3"
+            className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-4 space-y-3"
           >
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                <h3 className="text-sm font-bold text-[#0B1F2E] dark:text-white">
                   {editingAnnouncementId
                     ? 'Editar Aviso Existente'
                     : 'Publicar Anuncio en Vivo'}
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-zinc-400">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Aparece de inmediato en tarjetas destacadas arriba de la página.
                 </p>
               </div>
@@ -1360,7 +1436,7 @@ export function AdminPanel({
                 <button
                   type="button"
                   onClick={resetAnnouncementForm}
-                  className="px-2.5 py-1 rounded border border-slate-300 dark:border-zinc-600 text-xs font-medium text-slate-700 dark:text-white hover:bg-slate-50 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
+                  className="px-2.5 py-1 rounded border border-[#DCE6E6] dark:border-[#243B4B] text-xs font-medium text-slate-700 dark:text-white hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] cursor-pointer shrink-0"
                 >
                   Cancelar
                 </button>
@@ -1369,7 +1445,7 @@ export function AdminPanel({
 
             {/* Quick Notice Templates */}
             <div className="space-y-1">
-              <div className="text-[11px] font-semibold text-slate-600 dark:text-zinc-300 flex items-center gap-1">
+              <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1">
                 <Sparkles className="w-3.5 h-3.5 text-amber-600" />
                 Plantillas rápidas (rellenan título, mensaje y rutas):
               </div>
@@ -1379,7 +1455,7 @@ export function AdminPanel({
                     key={tpl.id}
                     type="button"
                     onClick={() => handleApplyAnnouncementTemplate(tpl)}
-                    className="px-2 py-1 rounded-md border border-slate-300 dark:border-zinc-600 bg-slate-50 dark:bg-zinc-900 hover:bg-slate-100 dark:hover:bg-zinc-800 text-[11px] font-semibold text-slate-800 dark:text-white cursor-pointer"
+                    className="px-2 py-1 rounded-xl border border-[#DCE6E6] dark:border-[#243B4B] bg-[#F4F7F7] dark:bg-[#10202D] hover:bg-[#EDF2F2] dark:hover:bg-[#172C3D] text-[11px] font-semibold text-[#0B1F2E] dark:text-white cursor-pointer"
                   >
                     {tpl.label}
                   </button>
@@ -1389,7 +1465,7 @@ export function AdminPanel({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-200 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
                   Título del aviso
                 </label>
                 <input
@@ -1399,11 +1475,11 @@ export function AdminPanel({
                   value={alertTitle}
                   onChange={(e) => setAlertTitle(e.target.value)}
                   placeholder="Ej. Tráfico pesado en Tres Cruces"
-                  className="w-full px-3 py-1.5 text-sm border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white"
+                  className="w-full px-3 py-1.5 text-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl bg-white dark:bg-[#07121A] text-[#0B1F2E] dark:text-white"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-200 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
                   Colonia / Punto afectado
                 </label>
                 <input
@@ -1412,14 +1488,14 @@ export function AdminPanel({
                   value={alertColonia}
                   onChange={(e) => setAlertColonia(e.target.value)}
                   placeholder="Ej. Tres Cruces / Boulevard"
-                  className="w-full px-3 py-1.5 text-sm border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white"
+                  className="w-full px-3 py-1.5 text-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl bg-white dark:bg-[#07121A] text-[#0B1F2E] dark:text-white"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-200 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
                   Severidad
                 </label>
                 <select
@@ -1427,7 +1503,7 @@ export function AdminPanel({
                   onChange={(e) =>
                     setAlertSeverity(e.target.value as AnnouncementSeverity)
                   }
-                  className="w-full px-3 py-1.5 text-sm border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white"
+                  className="w-full px-3 py-1.5 text-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl bg-white dark:bg-[#07121A] text-[#0B1F2E] dark:text-white"
                 >
                   <option value="info">Informativo</option>
                   <option value="demora">Demora</option>
@@ -1435,7 +1511,7 @@ export function AdminPanel({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-200 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
                   Paso estimado actual (min)
                 </label>
                 <input
@@ -1444,13 +1520,13 @@ export function AdminPanel({
                   max={180}
                   value={alertWaitMin}
                   onChange={(e) => setAlertWaitMin(Number(e.target.value))}
-                  className="w-full px-3 py-1.5 text-sm border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white font-mono-num"
+                  className="w-full px-3 py-1.5 text-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl bg-white dark:bg-[#07121A] text-[#0B1F2E] dark:text-white font-mono-num"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-200 mb-1">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
                 Descripción de lo que ocurre
               </label>
               <textarea
@@ -1460,14 +1536,14 @@ export function AdminPanel({
                 value={alertMessage}
                 onChange={(e) => setAlertMessage(e.target.value)}
                 placeholder="Describe el desvío, cierre vial o tiempo estimado..."
-                className="w-full px-3 py-1.5 text-sm border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white"
+                className="w-full px-3 py-1.5 text-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl bg-white dark:bg-[#07121A] text-[#0B1F2E] dark:text-white"
               />
             </div>
 
-            {/* Expanded Multi-Route Picker (up to all 22 official routes / MAX 25) */}
+            {/* Expanded Multi-Route Picker (up to all 28 routes / MAX 30) */}
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <label className="text-xs font-semibold text-slate-700 dark:text-zinc-200">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-200">
                   Rutas afectadas ({alertRoutes.length}/{ROUTE_CATALOG.length} · máx {MAX_AFFECTED_ROUTES})
                 </label>
                 <div className="flex flex-wrap items-center gap-1 text-[11px]">
@@ -1475,7 +1551,7 @@ export function AdminPanel({
                     [
                       ['all', `Todas (${ROUTE_CATALOG.length})`],
                       ['troncal', 'Troncales (2)'],
-                      ['alimentadora', 'Alimentadoras (20)'],
+                      ['alimentadora', 'Alimentadoras (25)'],
                       ['auxiliares', 'Auxiliares (2)'],
                       ['aeropuerto', 'Aeropuerto (1)'],
                       ['clear', 'Limpiar'],
@@ -1485,7 +1561,7 @@ export function AdminPanel({
                       key={preset}
                       type="button"
                       onClick={() => handleApplyRouteBatch(preset)}
-                      className="px-2 py-0.5 rounded border border-slate-300 dark:border-zinc-600 bg-slate-50 dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-800 font-semibold cursor-pointer"
+                      className="px-2 py-0.5 rounded border border-[#DCE6E6] dark:border-[#243B4B] bg-[#F4F7F7] dark:bg-[#10202D] text-slate-700 dark:text-slate-200 hover:bg-[#DCE6E6] dark:hover:bg-[#172C3D] font-semibold cursor-pointer"
                     >
                       {lbl}
                     </button>
@@ -1498,10 +1574,10 @@ export function AdminPanel({
                 value={alertRouteFilter}
                 onChange={(e) => setAlertRouteFilter(e.target.value)}
                 placeholder="Buscar ruta por código o colonia (ej. AL11, Siglo XXI)..."
-                className="w-full px-2.5 py-1 text-xs border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white"
+                className="w-full px-2.5 py-1 text-xs border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl bg-white dark:bg-[#07121A] text-[#0B1F2E] dark:text-white"
               />
 
-              <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto p-2 border border-slate-200 dark:border-zinc-700 rounded-lg bg-slate-50/70 dark:bg-zinc-900/60">
+              <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto p-2 border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl bg-[#F4F7F7]/80 dark:bg-[#10202D]/60">
                 {pickerFilteredRoutes.map((r) => {
                   const active = alertRoutes.includes(r.code);
                   return (
@@ -1510,10 +1586,10 @@ export function AdminPanel({
                       type="button"
                       onClick={() => toggleAlertRoute(r.code)}
                       title={`${r.code} · ${r.name}`}
-                      className={`px-2 py-1 rounded-md text-[11px] font-bold cursor-pointer inline-flex items-center gap-1 border transition-colors ${
+                      className={`px-2 py-1 rounded-xl text-[11px] font-bold cursor-pointer inline-flex items-center gap-1 border transition-colors ${
                         active
                           ? 'text-white shadow-xs'
-                          : 'bg-white dark:bg-zinc-950 text-slate-700 dark:text-zinc-200 border-slate-300 dark:border-zinc-700 hover:border-slate-500'
+                          : 'bg-white dark:bg-[#0D1B26] text-slate-700 dark:text-slate-200 border-[#DCE6E6] dark:border-[#1E3240] hover:border-slate-500'
                       }`}
                       style={
                         active
@@ -1530,7 +1606,7 @@ export function AdminPanel({
                   );
                 })}
                 {pickerFilteredRoutes.length === 0 && (
-                  <span className="text-[11px] text-slate-500 dark:text-zinc-400">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
                     Sin coincidencias.
                   </span>
                 )}
@@ -1538,12 +1614,12 @@ export function AdminPanel({
             </div>
 
             {editingAnnouncementId && (
-              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-zinc-200 cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={alertActive}
                   onChange={(e) => setAlertActive(e.target.checked)}
-                  className="rounded border-slate-300 dark:border-zinc-600"
+                  className="rounded border-[#DCE6E6] dark:border-[#243B4B]"
                 />
                 Mantener aviso visible para el público
               </label>
@@ -1552,7 +1628,7 @@ export function AdminPanel({
             <button
               type="submit"
               disabled={publishingAlert}
-              className="w-full py-2 px-4 rounded-lg bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700 inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:bg-amber-300"
+              className="w-full py-2 px-4 rounded-xl bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700 inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:bg-amber-300"
             >
               {editingAnnouncementId ? (
                 <Save className="w-4 h-4" />
@@ -1567,9 +1643,9 @@ export function AdminPanel({
             </button>
           </form>
 
-          <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-4 space-y-2.5">
+          <div className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-4 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+              <h3 className="text-sm font-bold text-[#0B1F2E] dark:text-white">
                 Avisos Registrados ({filteredAnnouncements.length})
               </h3>
               {stats.activeAlertsCount > 0 && (
@@ -1577,7 +1653,7 @@ export function AdminPanel({
                   type="button"
                   disabled={busyBatch}
                   onClick={() => void handleResolveAllAlerts()}
-                  className="px-2.5 py-1 rounded border border-slate-300 dark:border-zinc-600 text-[11px] font-semibold text-slate-700 dark:text-white hover:bg-slate-50 dark:hover:bg-zinc-800 cursor-pointer"
+                  className="px-2.5 py-1 rounded border border-[#DCE6E6] dark:border-[#243B4B] text-[11px] font-semibold text-slate-700 dark:text-white hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] cursor-pointer"
                 >
                   Resolver todos ({stats.activeAlertsCount})
                 </button>
@@ -1585,13 +1661,13 @@ export function AdminPanel({
             </div>
 
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 dark:text-zinc-400 absolute left-3 top-2" />
+              <Search className="w-4 h-4 text-slate-400 dark:text-slate-400 absolute left-3 top-2" />
               <input
                 type="text"
                 value={alertSearch}
                 onChange={(e) => setAlertSearch(e.target.value)}
                 placeholder="Buscar en avisos por texto, colonia o ruta..."
-                className="w-full pl-9 pr-3 py-1.5 text-xs border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white"
+                className="w-full pl-9 pr-3 py-1.5 text-xs border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl bg-white dark:bg-[#07121A] text-[#0B1F2E] dark:text-white"
               />
             </div>
 
@@ -1609,8 +1685,8 @@ export function AdminPanel({
                   onClick={() => setAlertFilter(k)}
                   className={`px-2 py-1 rounded text-[11px] font-medium cursor-pointer ${
                     alertFilter === k
-                      ? 'bg-slate-900 dark:bg-white text-white dark:text-black'
-                      : 'bg-slate-100 dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-800'
+                      ? 'bg-[#00736B] text-white'
+                      : 'bg-[#EDF2F2] dark:bg-[#10202D] text-slate-700 dark:text-slate-200 hover:bg-[#DCE6E6] dark:hover:bg-[#172C3D]'
                   }`}
                 >
                   {lbl}
@@ -1619,7 +1695,7 @@ export function AdminPanel({
             </div>
 
             {filteredAnnouncements.length === 0 ? (
-              <p className="text-xs text-slate-500 dark:text-zinc-400">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 No hay anuncios en esta categoría.
               </p>
             ) : (
@@ -1627,24 +1703,24 @@ export function AdminPanel({
                 {filteredAnnouncements.map((a) => (
                   <div
                     key={a.id}
-                    className="border border-slate-200 dark:border-zinc-700 rounded-lg p-3 space-y-2 text-xs"
+                    className="border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl p-3 space-y-2 text-xs"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="space-y-0.5 min-w-0">
-                        <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
+                        <div className="font-bold text-[#0B1F2E] dark:text-white flex items-center gap-1.5 flex-wrap">
                           <span>{a.title}</span>
                           <span
                             className={`text-[10px] px-1.5 py-0.5 rounded border ${
                               a.active
                                 ? 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-200 border-emerald-200 dark:border-emerald-700'
-                                : 'bg-slate-100 dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-700'
+                                : 'bg-[#EDF2F2] dark:bg-[#10202D] text-slate-600 dark:text-slate-300 border-[#E2EAEA] dark:border-[#1E3240]'
                             }`}
                           >
                             {a.active ? 'Visible' : 'Resuelto'}
                           </span>
                         </div>
-                        <div className="text-slate-600 dark:text-zinc-300">{a.message}</div>
-                        <div className="text-[11px] text-slate-500 dark:text-zinc-400 font-mono-num">
+                        <div className="text-slate-600 dark:text-slate-300">{a.message}</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
                           Paso: {a.waitMinutes} min · Rutas ({a.affectedRoutes.length}):{' '}
                           {a.affectedRoutes.join(', ') || 'Todas'}
                           {a.colonia ? ` · ${a.colonia}` : ''}
@@ -1652,11 +1728,11 @@ export function AdminPanel({
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1 border-t border-slate-100 dark:border-zinc-800">
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1 border-t border-[#EDF2F2] dark:border-[#1E3240]">
                       <button
                         type="button"
                         onClick={() => handleDuplicateAnnouncement(a)}
-                        className="px-2 py-1 rounded border border-slate-300 dark:border-zinc-600 hover:bg-slate-50 dark:hover:bg-zinc-800 text-[11px] font-medium text-slate-700 dark:text-white inline-flex items-center gap-1 cursor-pointer"
+                        className="px-2 py-1 rounded border border-[#DCE6E6] dark:border-[#243B4B] hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] text-[11px] font-medium text-slate-700 dark:text-white inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Copy className="w-3 h-3" />
                         Duplicar
@@ -1664,7 +1740,7 @@ export function AdminPanel({
                       <button
                         type="button"
                         onClick={() => handleEditAnnouncement(a)}
-                        className="px-2 py-1 rounded border border-slate-300 dark:border-zinc-600 hover:bg-slate-50 dark:hover:bg-zinc-800 text-[11px] font-medium text-slate-700 dark:text-white inline-flex items-center gap-1 cursor-pointer"
+                        className="px-2 py-1 rounded border border-[#DCE6E6] dark:border-[#243B4B] hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] text-[11px] font-medium text-slate-700 dark:text-white inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Edit3 className="w-3 h-3" />
                         Editar
@@ -1672,7 +1748,7 @@ export function AdminPanel({
                       <button
                         type="button"
                         onClick={() => void toggleAnnouncementActive(a.id, !a.active)}
-                        className="px-2 py-1 rounded border border-slate-300 dark:border-zinc-600 hover:bg-slate-50 dark:hover:bg-zinc-800 text-[11px] font-medium text-slate-700 dark:text-white cursor-pointer"
+                        className="px-2 py-1 rounded border border-[#DCE6E6] dark:border-[#243B4B] hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] text-[11px] font-medium text-slate-700 dark:text-white cursor-pointer"
                       >
                         {a.active ? 'Resolver' : 'Reactivar'}
                       </button>
@@ -1691,7 +1767,7 @@ export function AdminPanel({
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteAlertId(null)}
-                            className="px-2 py-1 rounded border border-slate-300 dark:border-zinc-600 text-[11px] text-slate-700 dark:text-white cursor-pointer"
+                            className="px-2 py-1 rounded border border-[#DCE6E6] dark:border-[#243B4B] text-[11px] text-slate-700 dark:text-white cursor-pointer"
                           >
                             Cancelar
                           </button>
@@ -1717,14 +1793,14 @@ export function AdminPanel({
 
       {/* SECTION 4: BUZÓN DE SUGERENCIAS */}
       {section === 'sugerencias' && (
-        <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl p-4 space-y-3">
+        <div className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                <MessageSquare className="w-4 h-4 text-slate-700 dark:text-zinc-300" />
+              <h3 className="text-sm font-bold text-[#0B1F2E] dark:text-white flex items-center gap-1.5">
+                <MessageSquare className="w-4 h-4 text-slate-700 dark:text-slate-300" />
                 Sugerencias para Cambiar la Página ({suggestions.length})
               </h3>
-              <p className="text-xs text-slate-500 dark:text-zinc-400">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Propuestas enviadas por usuarios desde el buzón público.
               </p>
             </div>
@@ -1732,20 +1808,20 @@ export function AdminPanel({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 dark:text-zinc-400 absolute left-3 top-2" />
+              <Search className="w-4 h-4 text-slate-400 dark:text-slate-400 absolute left-3 top-2" />
               <input
                 type="text"
                 value={sugSearch}
                 onChange={(e) => setSugSearch(e.target.value)}
                 placeholder="Buscar sugerencia o colonia..."
-                className="w-full pl-9 pr-3 py-1.5 text-xs border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white"
+                className="w-full pl-9 pr-3 py-1.5 text-xs border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl bg-white dark:bg-[#07121A] text-[#0B1F2E] dark:text-white"
               />
             </div>
             <select
               aria-label="Filtrar sugerencias por categoría"
               value={sugCatFilter}
               onChange={(e) => setSugCatFilter(e.target.value as SuggestionCategory | 'todas')}
-              className="w-full px-3 py-1.5 text-xs border border-slate-300 dark:border-zinc-600 rounded-lg bg-white dark:bg-black text-slate-900 dark:text-white"
+              className="w-full px-3 py-1.5 text-xs border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl bg-white dark:bg-[#07121A] text-[#0B1F2E] dark:text-white"
             >
               <option value="todas">Categoría: Todas</option>
               <option value="rutas">Rutas y paradas</option>
@@ -1772,8 +1848,8 @@ export function AdminPanel({
                 onClick={() => setSugFilter(k)}
                 className={`px-2 py-1 rounded text-[11px] font-medium cursor-pointer ${
                   sugFilter === k
-                    ? 'bg-slate-900 dark:bg-white text-white dark:text-black'
-                    : 'bg-slate-100 dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-800'
+                    ? 'bg-[#00736B] text-white'
+                    : 'bg-[#EDF2F2] dark:bg-[#10202D] text-slate-700 dark:text-slate-200 hover:bg-[#DCE6E6] dark:hover:bg-[#172C3D]'
                 }`}
               >
                 {lbl}
@@ -1782,7 +1858,7 @@ export function AdminPanel({
           </div>
 
           {filteredSuggestions.length === 0 ? (
-            <div className="text-xs text-slate-500 dark:text-zinc-400 text-center py-6">
+            <div className="text-xs text-slate-500 dark:text-slate-400 text-center py-6">
               No hay sugerencias que coincidan con los filtros actuales.
             </div>
           ) : (
@@ -1793,12 +1869,12 @@ export function AdminPanel({
                 return (
                   <div
                     key={s.id}
-                    className="border border-slate-200 dark:border-zinc-700 rounded-lg p-3 space-y-2 text-xs"
+                    className="border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl p-3 space-y-2 text-xs"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="font-bold text-slate-900 dark:text-white">{s.title}</div>
-                        <div className="text-[11px] text-slate-500 dark:text-zinc-400">
+                        <div className="font-bold text-[#0B1F2E] dark:text-white">{s.title}</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
                           {SUGGESTION_CAT_LABEL[s.category] ?? s.category} ·{' '}
                           {s.authorName || 'Visitante anónimo'}
                         </div>
@@ -1810,11 +1886,11 @@ export function AdminPanel({
                       </span>
                     </div>
 
-                    <p className="text-slate-700 dark:text-zinc-200 leading-relaxed whitespace-pre-line">
+                    <p className="text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line">
                       {s.message}
                     </p>
 
-                    <div className="space-y-1.5 pt-1 border-t border-slate-100 dark:border-zinc-800">
+                    <div className="space-y-1.5 pt-1 border-t border-[#EDF2F2] dark:border-[#1E3240]">
                       <input
                         type="text"
                         maxLength={280}
@@ -1826,7 +1902,7 @@ export function AdminPanel({
                           }))
                         }
                         placeholder="Nota interna de seguimiento (opcional)..."
-                        className="w-full px-2.5 py-1 text-xs border border-slate-300 dark:border-zinc-600 rounded bg-slate-50 dark:bg-black text-slate-900 dark:text-white"
+                        className="w-full px-2.5 py-1 text-xs border border-[#DCE6E6] dark:border-[#243B4B] rounded bg-[#F4F7F7] dark:bg-[#07121A] text-[#0B1F2E] dark:text-white"
                       />
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
                         <div className="flex flex-wrap gap-1">
@@ -1844,8 +1920,8 @@ export function AdminPanel({
                               onClick={() => void handleUpdateSuggestion(s, st)}
                               className={`px-2 py-0.5 rounded border text-[11px] font-medium cursor-pointer ${
                                 s.status === st
-                                  ? 'bg-slate-900 dark:bg-white text-white dark:text-black border-slate-900 dark:border-white'
-                                  : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 border-slate-300 dark:border-zinc-600 hover:bg-slate-50 dark:hover:bg-zinc-800'
+                                  ? 'bg-[#00736B] text-white border-[#00736B] dark:border-teal-400'
+                                  : 'bg-white dark:bg-[#10202D] text-slate-700 dark:text-slate-200 border-[#DCE6E6] dark:border-[#243B4B] hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D]'
                               }`}
                             >
                               {SUGGESTION_STATUS_META[st].label}
@@ -1877,7 +1953,7 @@ export function AdminPanel({
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteSugId(null)}
-                                className="px-2 py-0.5 rounded border border-slate-300 dark:border-zinc-600 text-[11px] text-slate-700 dark:text-white cursor-pointer"
+                                className="px-2 py-0.5 rounded border border-[#DCE6E6] dark:border-[#243B4B] text-[11px] text-slate-700 dark:text-white cursor-pointer"
                               >
                                 No
                               </button>

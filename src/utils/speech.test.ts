@@ -12,7 +12,7 @@ import {
 
 test('buildTripSpeechText narrates route codes, colors, stops, and walking streets in Spanish', () => {
   const bufaIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'EX-01');
-  const admvaIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'PP-0956');
+  const admvaIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'PR-0297');
   const plan = planTrip(bufaIdx, admvaIdx, 'balanced');
   assert.ok(plan);
 

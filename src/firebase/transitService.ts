@@ -2,9 +2,12 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
+  getDocs,
   increment,
   limit,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -543,59 +546,177 @@ export async function applyBulkFrequencyPreset(
   }
 }
 
-function isDocNotFoundError(err: unknown): boolean {
+function isMissingOrDeniedOnCreate(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
   const code = (err as { code?: unknown }).code;
   const msg = String((err as { message?: unknown }).message ?? '');
-  return code === 'not-found' || msg.includes('No document to update');
+  return (
+    code === 'not-found' ||
+    code === 'permission-denied' ||
+    msg.includes('No document to update') ||
+    msg.includes('Missing or insufficient permissions')
+  );
 }
 
-let publicSiteViewRecorded = false;
+let publicSiteViewDone = false;
+let publicSiteViewInFlight: Promise<boolean> | null = null;
 let lastAdminPanelViewAt = 0;
 
-export async function recordPublicSiteView(): Promise<void> {
-  if (publicSiteViewRecorded) return;
-  publicSiteViewRecorded = true;
-
-  const statsRef = doc(db, 'siteStats', 'views');
-  try {
-    await updateDoc(statsRef, {
-      totalViews: increment(1),
-      lastViewedAt: serverTimestamp(),
-    });
-  } catch (err) {
-    if (isDocNotFoundError(err)) {
-      try {
+async function incrementStatsDoc(
+  statsRef: ReturnType<typeof doc>,
+  field: 'totalViews' | 'adminViews',
+  isAdminUser: boolean
+): Promise<boolean> {
+  if (isAdminUser) {
+    try {
+      const snap = await getDoc(statsRef);
+      if (!snap.exists()) {
         await setDoc(statsRef, {
-          totalViews: 1,
-          adminViews: 0,
+          totalViews: field === 'totalViews' ? 1 : 0,
+          adminViews: field === 'adminViews' ? 1 : 0,
           lastViewedAt: serverTimestamp(),
         });
-      } catch {
-        // Ignore race condition if another visitor initialized concurrently
+        return true;
       }
+      await updateDoc(statsRef, {
+        [field]: increment(1),
+        lastViewedAt: serverTimestamp(),
+      });
+      return true;
+    } catch {
+      // Fall through to blind update/create fallback
     }
   }
 
-  const todayKey = formatLocalDateKey();
-  const dailyRef = doc(db, 'dailyViews', todayKey);
+  // First try atomic increment (works whenever the document already exists)
   try {
-    await updateDoc(dailyRef, {
-      count: increment(1),
-      updatedAt: serverTimestamp(),
+    await updateDoc(statsRef, {
+      [field]: increment(1),
+      lastViewedAt: serverTimestamp(),
     });
+    return true;
   } catch (err) {
-    if (isDocNotFoundError(err)) {
+    // Firestore Security Rules return `permission-denied` (not `not-found`)
+    // when updateDoc runs against a non-existent document because resource.data is null.
+    if (!isMissingOrDeniedOnCreate(err)) {
+      return false;
+    }
+  }
+
+  // Try creating the initial counter document (allowed strictly when doc doesn't exist)
+  try {
+    await setDoc(statsRef, {
+      totalViews: field === 'totalViews' ? 1 : 0,
+      adminViews: field === 'adminViews' ? 1 : 0,
+      lastViewedAt: serverTimestamp(),
+    });
+    return true;
+  } catch (createErr) {
+    // If another visitor created the document simultaneously, retry updateDoc once
+    if (isMissingOrDeniedOnCreate(createErr)) {
       try {
+        await updateDoc(statsRef, {
+          [field]: increment(1),
+          lastViewedAt: serverTimestamp(),
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+}
+
+async function incrementDailyDoc(
+  dailyRef: ReturnType<typeof doc>,
+  todayKey: string,
+  isAdminUser: boolean
+): Promise<boolean> {
+  if (isAdminUser) {
+    try {
+      const snap = await getDoc(dailyRef);
+      if (!snap.exists()) {
         await setDoc(dailyRef, {
           date: todayKey,
           count: 1,
           updatedAt: serverTimestamp(),
         });
+        return true;
+      }
+      await updateDoc(dailyRef, {
+        count: increment(1),
+        updatedAt: serverTimestamp(),
+      });
+      return true;
+    } catch {
+      // Fall through to blind update/create fallback
+    }
+  }
+
+  try {
+    await updateDoc(dailyRef, {
+      count: increment(1),
+      updatedAt: serverTimestamp(),
+    });
+    return true;
+  } catch (err) {
+    if (!isMissingOrDeniedOnCreate(err)) {
+      return false;
+    }
+  }
+
+  try {
+    await setDoc(dailyRef, {
+      date: todayKey,
+      count: 1,
+      updatedAt: serverTimestamp(),
+    });
+    return true;
+  } catch (createErr) {
+    if (isMissingOrDeniedOnCreate(createErr)) {
+      try {
+        await updateDoc(dailyRef, {
+          count: increment(1),
+          updatedAt: serverTimestamp(),
+        });
+        return true;
       } catch {
-        // Ignore race condition if another visitor initialized concurrently
+        return false;
       }
     }
+    return false;
+  }
+}
+
+export async function recordPublicSiteView(isAdminUser = false): Promise<void> {
+  if (publicSiteViewDone) return;
+  if (publicSiteViewInFlight) {
+    await publicSiteViewInFlight;
+    return;
+  }
+
+  publicSiteViewInFlight = (async () => {
+    const statsRef = doc(db, 'siteStats', 'views');
+    const todayKey = formatLocalDateKey();
+    const dailyRef = doc(db, 'dailyViews', todayKey);
+
+    const [statsOk, dailyOk] = await Promise.all([
+      incrementStatsDoc(statsRef, 'totalViews', isAdminUser),
+      incrementDailyDoc(dailyRef, todayKey, isAdminUser),
+    ]);
+
+    const ok = statsOk || dailyOk;
+    if (ok) {
+      publicSiteViewDone = true;
+    }
+    return ok;
+  })();
+
+  try {
+    await publicSiteViewInFlight;
+  } finally {
+    publicSiteViewInFlight = null;
   }
 }
 
@@ -605,24 +726,52 @@ export async function recordAdminPanelView(): Promise<void> {
   lastAdminPanelViewAt = now;
 
   const statsRef = doc(db, 'siteStats', 'views');
+  await incrementStatsDoc(statsRef, 'adminViews', true);
+}
+
+export async function fetchRecentDailyViews(
+  maxDays = 7
+): Promise<Array<{ date: string; count: number }>> {
   try {
-    await updateDoc(statsRef, {
-      adminViews: increment(1),
-      lastViewedAt: serverTimestamp(),
-    });
-  } catch (err) {
-    if (isDocNotFoundError(err)) {
-      try {
-        await setDoc(statsRef, {
-          totalViews: 0,
-          adminViews: 1,
-          lastViewedAt: serverTimestamp(),
-        });
-      } catch {
-        // Non-fatal telemetry initialization error
-      }
-    }
+    const q = query(
+      collection(db, 'dailyViews'),
+      orderBy('date', 'desc'),
+      limit(Math.max(1, Math.min(30, maxDays)))
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => {
+        const raw = d.data();
+        return {
+          date: String(raw.date ?? d.id),
+          count: Number(raw.count ?? 0),
+        };
+      })
+      .sort((a, b) => a.date.localeCompare(b.date));
+  } catch {
+    return [];
   }
+}
+
+export async function refreshSiteViewsSnapshot(): Promise<SiteViewStats> {
+  const todayKey = formatLocalDateKey();
+  const [statsSnap, dailySnap, recentDays] = await Promise.all([
+    getDoc(doc(db, 'siteStats', 'views')),
+    getDoc(doc(db, 'dailyViews', todayKey)),
+    fetchRecentDailyViews(7),
+  ]);
+
+  const statsData = statsSnap.exists() ? statsSnap.data() : null;
+  const dailyData = dailySnap.exists() ? dailySnap.data() : null;
+
+  return {
+    totalViews: Number(statsData?.totalViews ?? 0),
+    adminViews: Number(statsData?.adminViews ?? 0),
+    todayViews: Number(dailyData?.count ?? 0),
+    todayDate: todayKey,
+    lastViewedAt: statsData?.lastViewedAt ? toIsoString(statsData.lastViewedAt) : null,
+    recentDays,
+  };
 }
 
 export function subscribeToSiteViews(
@@ -636,9 +785,15 @@ export function subscribeToSiteViews(
     todayViews: 0,
     todayDate: todayKey,
     lastViewedAt: null,
+    recentDays: [],
   };
 
   const emit = () => onData({ ...latest });
+
+  void fetchRecentDailyViews(7).then((days) => {
+    latest.recentDays = days;
+    emit();
+  });
 
   const unsubStats = onSnapshot(
     doc(db, 'siteStats', 'views'),
@@ -667,6 +822,15 @@ export function subscribeToSiteViews(
       if (snap.exists()) {
         const raw = snap.data();
         latest.todayViews = Number(raw.count ?? 0);
+        const existingIdx = (latest.recentDays ?? []).findIndex((d) => d.date === todayKey);
+        const nextDays = [...(latest.recentDays ?? [])];
+        if (existingIdx >= 0) {
+          nextDays[existingIdx] = { date: todayKey, count: latest.todayViews };
+        } else {
+          nextDays.push({ date: todayKey, count: latest.todayViews });
+          nextDays.sort((a, b) => a.date.localeCompare(b.date));
+        }
+        latest.recentDays = nextDays.slice(-7);
       } else {
         latest.todayViews = 0;
       }

@@ -1,6 +1,6 @@
 import { RouteMeta } from '../types/transit';
 
-export const MAX_AFFECTED_ROUTES = 25;
+export const MAX_AFFECTED_ROUTES = 30;
 
 export type RouteFilterGroup = 'all' | 'troncal' | 'alimentadora' | 'auxiliares' | 'aeropuerto';
 export type RouteBatchPreset = 'all' | 'troncal' | 'alimentadora' | 'auxiliares' | 'aeropuerto' | 'clear';
@@ -37,7 +37,7 @@ export const FLEET_UNIT_GUIDE: FleetUnitGuide[] = [
   {
     id: 'alimentadora',
     title: 'Camión Rosa · Alimentadoras',
-    badge: 'AL01 – AL20',
+    badge: 'AL01 – AL25',
     colorHex: '#DB2777',
     imageUrl: '/assets/aistudio/image__1__851021c0.png',
     imageAlt: 'Camión PlataBús 100% eléctrico negro con parte inferior color rosa y código AL28',
@@ -48,7 +48,7 @@ export const FLEET_UNIT_GUIDE: FleetUnitGuide[] = [
     ],
     serviceScope:
       'Entran a colonias, barrios y fraccionamientos de Zacatecas y Guadalupe para acercarte al Boulevard, el Centro o las Terminales.',
-    routeCodesHint: 'Rutas rosas en el mapa: AL01 a AL20 (incluye Auxiliares AL01–AL02).',
+    routeCodesHint: 'Rutas rosas en el mapa: AL01 a AL25 (incluye Auxiliares AL01–AL02).',
   },
   {
     id: 'centro',

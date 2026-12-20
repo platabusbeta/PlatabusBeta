@@ -58,10 +58,10 @@ export const ANNOUNCEMENT_TEMPLATES: AnnouncementTemplate[] = [
   },
   {
     id: 'red_completa_info',
-    label: 'Aviso General (23 rutas)',
+    label: 'Aviso General (28 rutas)',
     title: 'Operación especial en toda la red PlataBús',
     message:
-      'Servicio gratuito activo en las 23 rutas Troncales, Alimentadoras, Auxiliares y Aeropuerto. Revisa los horarios de última corrida antes de abordar.',
+      'Servicio gratuito activo en las 28 rutas Troncales, Alimentadoras, Auxiliares y Aeropuerto. Revisa los horarios de última corrida antes de abordar.',
     severity: 'info',
     waitMinutes: 0,
     colonia: 'Zacatecas, Guadalupe y Aeropuerto',
@@ -69,6 +69,7 @@ export const ANNOUNCEMENT_TEMPLATES: AnnouncementTemplate[] = [
       'TR1', 'TR2',
       'AL01', 'AL02', 'AL03', 'AL04', 'AL05', 'AL06', 'AL07', 'AL08', 'AL09', 'AL10',
       'AL11', 'AL12', 'AL13', 'AL14', 'AL15', 'AL16', 'AL17', 'AL18', 'AL19', 'AL20',
+      'AL21', 'AL22', 'AL23', 'AL24', 'AL25',
       'SU01',
     ],
   },

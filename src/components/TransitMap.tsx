@@ -7,7 +7,7 @@ import {
   Minimize2,
   RotateCcw,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CATEGORY_COLORS,
   PLATABUS_NETWORK,
@@ -61,6 +61,7 @@ interface TransitMapProps {
   onCancelPick: () => void;
   onToggleFavoriteStop: (stopIdx: number) => void;
   favoriteStopCodes: string[];
+  floatingControls?: ReactNode;
 }
 
 const BASEMAPS: Record<
@@ -136,21 +137,21 @@ function buildStopPopupElement(
   btnOrig.type = 'button';
   btnOrig.textContent = 'Origen';
   btnOrig.className =
-    'px-2.5 py-1 rounded bg-emerald-600 text-white text-xs font-medium cursor-pointer hover:bg-emerald-700';
+    'px-2.5 py-1 rounded-lg bg-[#00736B] text-white text-xs font-medium cursor-pointer hover:bg-[#005F58]';
   btnOrig.onclick = () => callbacks.onSelectOrigin(stopIdx);
 
   const btnDest = document.createElement('button');
   btnDest.type = 'button';
   btnDest.textContent = 'Destino';
   btnDest.className =
-    'px-2.5 py-1 rounded bg-rose-600 text-white text-xs font-medium cursor-pointer hover:bg-rose-700';
+    'px-2.5 py-1 rounded-lg bg-rose-500 text-white text-xs font-medium cursor-pointer hover:bg-rose-600';
   btnDest.onclick = () => callbacks.onSelectDest(stopIdx);
 
   const btnFav = document.createElement('button');
   btnFav.type = 'button';
   btnFav.textContent = isFav ? '★ Guardada' : '☆ Guardar';
   btnFav.className =
-    'px-2.5 py-1 rounded border border-slate-300 dark:border-zinc-600 text-slate-800 dark:text-white text-xs font-medium cursor-pointer hover:bg-slate-100 dark:hover:bg-zinc-800';
+    'px-2.5 py-1 rounded-lg border border-[#DCE6E6] dark:border-[#1E3240] text-[#0B1F2E] dark:text-white text-xs font-medium cursor-pointer hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D]';
   btnFav.onclick = () => callbacks.onToggleFavoriteStop(stopIdx);
 
   const gmapsLink = document.createElement('a');
@@ -159,7 +160,7 @@ function buildStopPopupElement(
   gmapsLink.rel = 'noopener noreferrer';
   gmapsLink.textContent = 'Google Maps';
   gmapsLink.className =
-    'px-2.5 py-1 rounded border border-slate-300 dark:border-zinc-600 text-slate-700 dark:text-white text-xs font-medium hover:bg-slate-100 dark:hover:bg-zinc-800 inline-block';
+    'px-2.5 py-1 rounded-lg border border-[#DCE6E6] dark:border-[#1E3240] text-[#0B1F2E] dark:text-white text-xs font-medium hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] inline-block';
 
   actions.append(btnOrig, btnDest, btnFav, gmapsLink);
   popupNode.append(actions);
@@ -195,7 +196,7 @@ function createNumberedStopIcon(
     className: 'platabus-numbered-stop',
     html: `
       <div style="position:relative;width:${size}px;height:${size}px;cursor:pointer;">
-        <div style="width:${size}px;height:${size}px;border-radius:9999px;background:${color};color:#FFFFFF;border:2.5px solid #FFFFFF;box-shadow:0 2px 6px rgba(15,23,42,0.5);display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',system-ui,sans-serif;font-weight:800;font-size:${fontSize}px;line-height:1;">
+        <div style="width:${size}px;height:${size}px;border-radius:9999px;background:${color};color:#FFFFFF;border:2.5px solid #FFFFFF;box-shadow:0 2px 6px rgba(11,31,46,0.38);display:flex;align-items:center;justify-content:center;font-family:'DM Sans','Plus Jakarta Sans',system-ui,sans-serif;font-weight:800;font-size:${fontSize}px;line-height:1;">
           ${num}
         </div>
         ${
@@ -230,6 +231,7 @@ export function TransitMap({
   onCancelPick,
   onToggleFavoriteStop,
   favoriteStopCodes,
+  floatingControls,
 }: TransitMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -662,10 +664,10 @@ export function TransitMap({
       const isOrigin = originStopIdx === stopIdx;
       const isDest = destStopIdx === stopIdx;
       const bgColor = isOrigin
-        ? '#15803D'
+        ? '#00736B'
         : isDest
-          ? '#B91C1C'
-          : '#0F172A';
+          ? '#E11D48'
+          : '#0B1F2E';
 
       const icon = L.divIcon({
         className: 'platabus-terminal-marker',
@@ -717,96 +719,96 @@ export function TransitMap({
     const svgRenderer = svgRendererRef.current ?? undefined;
     const boundsPts: [number, number][] = [];
 
+    // 1. Render all bus ride segments first (solid color + animated flow + directional arrows stopped before ends)
     activePlan.segments.forEach((seg) => {
-      if (seg.type === 'walk') {
-        const wSeg = seg as TripWalkSegment;
-        const a = PLATABUS_NETWORK.stops[wSeg.fromStopIdx].ll;
-        const b = PLATABUS_NETWORK.stops[wSeg.toStopIdx].ll;
-        const walkPath = wSeg.path && wSeg.path.length >= 2 ? wSeg.path : [a, b];
-        boundsPts.push(...walkPath);
+      if (seg.type !== 'ride') return;
+      const rSeg = seg as TripRideSegment;
+      boundsPts.push(...rSeg.line);
 
-        L.polyline(walkPath, {
-          renderer: svgRenderer,
-          color: '#FFFFFF',
-          weight: 8,
-          opacity: 0.92,
-        }).addTo(layer);
+      // Crisp outer halo for contrast across all map tiles
+      L.polyline(rSeg.line, {
+        renderer: svgRenderer,
+        color: '#FFFFFF',
+        weight: 10.5,
+        opacity: 0.94,
+      }).addTo(layer);
 
-        L.polyline(walkPath, {
-          renderer: svgRenderer,
-          color: '#D97706',
-          dashArray: '10 7',
-          weight: 4.5,
-          opacity: 1,
-          className: 'platabus-walk-flow',
-        })
-          .bindTooltip(`${wSeg.label} (${formatDistance(wSeg.distanceMeters)})`)
-          .addTo(layer);
+      // Solid category color track (Verde Troncal / Rosa Alimentadora / Negro Aeropuerto)
+      L.polyline(rSeg.line, {
+        renderer: svgRenderer,
+        color: rSeg.color,
+        weight: 7,
+        opacity: 0.98,
+      })
+        .bindTooltip(`${rSeg.routeCode} · ${rSeg.routeName}`)
+        .addTo(layer);
 
-        sampleDirectionalArrows(walkPath, 160, 5).forEach((arr) => {
-          L.marker([arr.lat, arr.lng], {
-            icon: createArrowDivIcon(arr.bearingDeg, '#B45309'),
-            interactive: false,
-            zIndexOffset: 740,
-          }).addTo(layer);
-        });
-      } else {
-        const rSeg = seg as TripRideSegment;
-        boundsPts.push(...rSeg.line);
+      // Animated moving flow dashes indicating bus direction of travel
+      L.polyline(rSeg.line, {
+        renderer: svgRenderer,
+        color: '#FFFFFF',
+        weight: 3,
+        dashArray: '10 14',
+        opacity: 0.9,
+        className: 'platabus-route-flow',
+        interactive: false,
+      }).addTo(layer);
 
-        // 1. Crisp outer halo for contrast across all map tiles
-        L.polyline(rSeg.line, {
-          renderer: svgRenderer,
-          color: '#FFFFFF',
-          weight: 10.5,
-          opacity: 0.94,
-        }).addTo(layer);
-
-        // 2. Solid category color track (Verde Troncal / Rosa Alimentadora)
-        L.polyline(rSeg.line, {
-          renderer: svgRenderer,
-          color: rSeg.color,
-          weight: 7,
-          opacity: 0.98,
-        })
-          .bindTooltip(`${rSeg.routeCode} · ${rSeg.routeName}`)
-          .addTo(layer);
-
-        // 3. Animated moving flow dashes indicating direction of travel
-        L.polyline(rSeg.line, {
-          renderer: svgRenderer,
-          color: '#FFFFFF',
-          weight: 3,
-          dashArray: '10 14',
-          opacity: 0.9,
-          className: 'platabus-route-flow',
+      // Directional chevrons rotated along exact bus heading, stopping cleanly before transfer/walk endpoints
+      sampleDirectionalArrows(rSeg.line, 340, 12, 85).forEach((arr) => {
+        L.marker([arr.lat, arr.lng], {
+          icon: createArrowDivIcon(arr.bearingDeg, rSeg.color),
           interactive: false,
+          zIndexOffset: 750,
         }).addTo(layer);
+      });
 
-        // 4. Directional chevrons rotated along exact travel heading
-        sampleDirectionalArrows(rSeg.line, 340, 12).forEach((arr) => {
-          L.marker([arr.lat, arr.lng], {
-            icon: createArrowDivIcon(arr.bearingDeg, rSeg.color),
-            interactive: false,
-            zIndexOffset: 750,
-          }).addTo(layer);
-        });
+      // Subtle dots for intermediate ride stops (highlight Parque Industrial SU-PIN)
+      rSeg.intermediateStopIndices.forEach((sIdx) => {
+        const st = PLATABUS_NETWORK.stops[sIdx];
+        const isParkStop = st.code === 'SU-PIN';
+        L.circleMarker(st.ll, {
+          radius: isParkStop ? 6 : 3.8,
+          color: '#FFFFFF',
+          weight: isParkStop ? 2 : 1.5,
+          fillColor: rSeg.color,
+          fillOpacity: 1,
+        })
+          .bindTooltip(isParkStop ? `Parada clave: ${st.name}` : st.name)
+          .addTo(layer);
+      });
+    });
 
-        // Subtle dots for intermediate ride stops (highlight Parque Industrial SU-PIN)
-        rSeg.intermediateStopIndices.forEach((sIdx) => {
-          const st = PLATABUS_NETWORK.stops[sIdx];
-          const isParkStop = st.code === 'SU-PIN';
-          L.circleMarker(st.ll, {
-            radius: isParkStop ? 6 : 3.8,
-            color: '#FFFFFF',
-            weight: isParkStop ? 2 : 1.5,
-            fillColor: rSeg.color,
-            fillOpacity: 1,
-          })
-            .bindTooltip(isParkStop ? `Parada clave: ${st.name}` : st.name)
-            .addTo(layer);
-        });
-      }
+    // 2. Render walking segments on top as static dashed lines WITHOUT directional arrows
+    activePlan.segments.forEach((seg) => {
+      if (seg.type !== 'walk') return;
+      const wSeg = seg as TripWalkSegment;
+      const a = PLATABUS_NETWORK.stops[wSeg.fromStopIdx].ll;
+      const b = PLATABUS_NETWORK.stops[wSeg.toStopIdx].ll;
+      const walkPath = wSeg.path && wSeg.path.length >= 2 ? wSeg.path : [a, b];
+      boundsPts.push(...walkPath);
+
+      L.polyline(walkPath, {
+        renderer: svgRenderer,
+        color: '#FFFFFF',
+        weight: 7.5,
+        opacity: 0.96,
+        lineCap: 'butt',
+        lineJoin: 'round',
+        interactive: false,
+      }).addTo(layer);
+
+      L.polyline(walkPath, {
+        renderer: svgRenderer,
+        color: '#D97706',
+        dashArray: '8 7',
+        weight: 4.2,
+        opacity: 1,
+        lineCap: 'butt',
+        lineJoin: 'round',
+      })
+        .bindTooltip(`Caminata (a pie): ${wSeg.label} (${formatDistance(wSeg.distanceMeters)})`)
+        .addTo(layer);
     });
 
     // Render sequential numbered key stops (1 = Origen, 2..N-1 = Transbordos/Guía, N = Destino)
@@ -829,7 +831,7 @@ export function TransitMap({
           L.divIcon({
             className: 'platabus-numbered-stop',
             html: `
-              <div style="width:24px;height:24px;border-radius:9999px;background:${m.color};color:#FFFFFF;border:2.5px solid #FFFFFF;box-shadow:0 2px 6px rgba(15,23,42,0.5);display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',system-ui,sans-serif;font-weight:800;font-size:11px;line-height:1;">
+              <div style="width:24px;height:24px;border-radius:9999px;background:${m.color};color:#FFFFFF;border:2.5px solid #FFFFFF;box-shadow:0 2px 6px rgba(11,31,46,0.38);display:flex;align-items:center;justify-content:center;font-family:'DM Sans','Plus Jakarta Sans',system-ui,sans-serif;font-weight:800;font-size:11px;line-height:1;">
                 ${m.number}
               </div>
             `,
@@ -865,27 +867,27 @@ export function TransitMap({
 
   return (
     <div
-      className={`relative bg-slate-100 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-700 rounded-xl overflow-hidden flex flex-col ${
+      className={`relative bg-[#E6EEEE] dark:bg-[#0B1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm overflow-hidden flex flex-col ${
         basemap === 'satellite' ? 'map-basemap-satellite' : 'map-basemap-streets'
       } ${
         isExpanded
           ? 'fixed inset-3 z-50 shadow-2xl'
-          : 'h-[480px] lg:h-[calc(100vh-148px)] min-h-[440px]'
+          : 'h-[500px] lg:h-[calc(100vh-146px)] min-h-[460px]'
       }`}
     >
       {/* Map top overlay controls */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-white/95 dark:bg-zinc-950 border-b border-slate-200 dark:border-zinc-700 z-20">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-white/95 dark:bg-[#0D1B26]/95 backdrop-blur-sm border-b border-[#E2EAEA] dark:border-[#1E3240] z-20">
         <div className="flex items-center gap-1.5 overflow-x-auto">
-          <Layers className="w-4 h-4 text-slate-500 dark:text-zinc-400 shrink-0" />
+          <Layers className="w-4 h-4 text-[#00736B] dark:text-teal-400 shrink-0" />
           {(Object.keys(BASEMAPS) as BasemapId[]).map((id) => (
             <button
               key={id}
               type="button"
               onClick={() => setBasemap(id)}
-              className={`px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              className={`px-3 py-1 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                 basemap === id
-                  ? 'bg-slate-900 dark:bg-white text-white dark:text-black'
-                  : 'bg-slate-100 dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-800'
+                  ? 'bg-[#00736B] text-white shadow-xs'
+                  : 'bg-[#F4F7F7] dark:bg-[#10202D] text-[#0B1F2E] dark:text-slate-200 hover:bg-[#E6EEEE] dark:hover:bg-[#172C3D]'
               }`}
             >
               {BASEMAPS[id].label}
@@ -898,7 +900,7 @@ export function TransitMap({
             <button
               type="button"
               onClick={onCancelPick}
-              className="px-2.5 py-1 rounded-md text-xs font-semibold bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700 whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-2.5 py-1 rounded-xl text-xs font-semibold bg-amber-50 dark:bg-amber-950 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Crosshair className="w-3.5 h-3.5 inline mr-1" />
               Cancelar selección
@@ -908,9 +910,9 @@ export function TransitMap({
             href={mapCenterStopUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="px-2.5 py-1 rounded-md text-xs font-medium bg-white dark:bg-zinc-900 border border-slate-300 dark:border-zinc-600 text-slate-700 dark:text-white hover:bg-slate-50 dark:hover:bg-zinc-800 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+            className="px-2.5 py-1 rounded-xl text-xs font-medium bg-white dark:bg-[#10202D] border border-[#DCE6E6] dark:border-[#1E3240] text-[#0B1F2E] dark:text-white hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] inline-flex items-center gap-1 whitespace-nowrap shrink-0 shadow-2xs transition-colors"
           >
-            <ExternalLink className="w-3.5 h-3.5" />
+            <ExternalLink className="w-3.5 h-3.5 text-[#00736B] dark:text-teal-400" />
             Google Maps
           </a>
           <button
@@ -918,7 +920,7 @@ export function TransitMap({
             onClick={handleResetView}
             title="Centrar mapa en Zacatecas–Guadalupe"
             aria-label="Centrar mapa en Zacatecas–Guadalupe"
-            className="p-1.5 rounded-md border border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-slate-700 dark:text-white hover:bg-slate-50 dark:hover:bg-zinc-800 cursor-pointer"
+            className="p-1.5 rounded-xl border border-[#DCE6E6] dark:border-[#1E3240] bg-white dark:bg-[#10202D] text-[#0B1F2E] dark:text-white hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] cursor-pointer shadow-2xs transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
@@ -927,7 +929,7 @@ export function TransitMap({
             onClick={() => setIsExpanded((prev) => !prev)}
             title={isExpanded ? 'Contraer mapa' : 'Ampliar mapa'}
             aria-label={isExpanded ? 'Contraer mapa' : 'Ampliar mapa'}
-            className="p-1.5 rounded-md border border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-slate-700 dark:text-white hover:bg-slate-50 dark:hover:bg-zinc-800 cursor-pointer"
+            className="p-1.5 rounded-xl border border-[#DCE6E6] dark:border-[#1E3240] bg-white dark:bg-[#10202D] text-[#0B1F2E] dark:text-white hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] cursor-pointer shadow-2xs transition-colors"
           >
             {isExpanded ? (
               <Minimize2 className="w-3.5 h-3.5" />
@@ -940,7 +942,7 @@ export function TransitMap({
 
       {/* Pick instruction ribbon */}
       {pickTarget && (
-        <div className="bg-slate-900 dark:bg-white text-white dark:text-black text-xs px-3 py-1.5 flex items-center justify-between z-20">
+        <div className="bg-[#00736B] text-white text-xs px-3.5 py-2 flex items-center justify-between z-20">
           <span>
             {pickTarget === 'origin'
               ? 'Haz clic en una parada o terminal del mapa para fijarla como Origen.'
@@ -951,7 +953,7 @@ export function TransitMap({
           <button
             type="button"
             onClick={onCancelPick}
-            className="underline font-medium cursor-pointer ml-2 shrink-0"
+            className="underline font-semibold cursor-pointer ml-2 shrink-0"
           >
             Cerrar
           </button>
@@ -960,55 +962,74 @@ export function TransitMap({
 
       {/* Focused Zone Ribbon */}
       {focusTarget?.label && !activePlan && !selectedRouteCode && (
-        <div className="bg-emerald-50 dark:bg-zinc-900 border-b border-emerald-200 dark:border-zinc-700 text-emerald-950 dark:text-white text-xs px-3 py-1.5 flex items-center justify-between z-20">
+        <div className="bg-emerald-50 dark:bg-[#10202D] border-b border-emerald-200/80 dark:border-[#1E3240] text-[#0B1F2E] dark:text-white text-xs px-3.5 py-1.5 flex items-center justify-between z-20">
           <span className="truncate font-medium">
             Zona enfocada: <b>{focusTarget.label}</b>
           </span>
           <button
             type="button"
             onClick={handleResetView}
-            className="underline font-semibold cursor-pointer ml-2 shrink-0"
+            className="text-[#00736B] dark:text-teal-400 underline font-semibold cursor-pointer ml-2 shrink-0"
           >
             Ver red completa
           </button>
         </div>
       )}
 
-      {/* Leaflet Canvas (keep className static so React never strips Leaflet classes) */}
-      <div ref={containerRef} className="w-full flex-1 z-10" />
+      {/* Map canvas with optional floating layer controls */}
+      <div className="relative flex-1 flex flex-col min-h-0">
+        {floatingControls && (
+          <div className="absolute top-3 left-14 right-3 z-20 pointer-events-none flex justify-start">
+            <div className="pointer-events-auto max-w-full">
+              {floatingControls}
+            </div>
+          </div>
+        )}
+        {/* Leaflet Canvas (keep className static so React never strips Leaflet classes) */}
+        <div ref={containerRef} className="w-full flex-1 z-10" />
+      </div>
 
       {/* Bottom Legend Bar */}
-      <div className="bg-white/95 dark:bg-zinc-950 border-t border-slate-200 dark:border-zinc-700 px-3 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-xs z-20">
+      <div className="bg-white/95 dark:bg-[#0D1B26]/95 backdrop-blur-sm border-t border-[#E2EAEA] dark:border-[#1E3240] px-3.5 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-xs z-20">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span className="inline-flex items-center gap-1.5 font-medium text-slate-800 dark:text-white whitespace-nowrap">
+          <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1F2E] dark:text-slate-100 whitespace-nowrap">
             <span className="w-4 h-1 rounded-full bg-[#DB2777] inline-block" />
             <span className="w-2.5 h-2.5 rounded-full bg-[#DB2777] border border-white ring-1 ring-[#DB2777] inline-block" />
             Alimentadora / Auxiliar (Rosa)
           </span>
-          <span className="inline-flex items-center gap-1.5 font-medium text-slate-800 dark:text-white whitespace-nowrap">
+          <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1F2E] dark:text-slate-100 whitespace-nowrap">
             <span className="w-4 h-1.5 rounded-full bg-[#16A34A] inline-block" />
             Troncal (Verde)
           </span>
-          <span className="inline-flex items-center gap-1.5 font-medium text-slate-800 dark:text-white whitespace-nowrap">
+          <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1F2E] dark:text-slate-100 whitespace-nowrap">
             <span className="w-4 h-1.5 rounded-full bg-[#111827] border border-white ring-1 ring-slate-400 inline-block" />
             Aeropuerto / P. Industrial (Negro)
           </span>
-          <span className="inline-flex items-center gap-1.5 font-medium text-slate-800 dark:text-white whitespace-nowrap">
-            <span className="w-4 h-4 rounded bg-slate-900 dark:bg-white text-white dark:text-black text-[10px] font-extrabold inline-flex items-center justify-center">
+          <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1F2E] dark:text-slate-100 whitespace-nowrap">
+            <span className="w-4 h-4 rounded-md bg-[#0B1F2E] dark:bg-teal-500 text-white text-[10px] font-extrabold inline-flex items-center justify-center">
               T
             </span>
             Terminales oficiales
           </span>
+          {activePlan && activePlan.segments.some((s) => s.type === 'walk') && (
+            <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1F2E] dark:text-slate-100 whitespace-nowrap">
+              <span
+                aria-hidden="true"
+                className="w-5 border-t-[3px] border-dashed border-amber-600 inline-block"
+              />
+              Caminata (líneas, sin flechas)
+            </span>
+          )}
           {(activePlan || selectedRouteCode) && (
-            <span className="inline-flex items-center gap-1.5 font-medium text-slate-800 dark:text-white whitespace-nowrap">
-              <span className="w-4 h-4 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold font-mono-num inline-flex items-center justify-center">
+            <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1F2E] dark:text-slate-100 whitespace-nowrap">
+              <span className="w-4 h-4 rounded-full bg-[#00736B] text-white text-[10px] font-extrabold font-mono-num inline-flex items-center justify-center">
                 1
               </span>
-              Orden de paradas y sentido
+              Orden de paradas y sentido (camión)
             </span>
           )}
         </div>
-        <span className="text-[11px] text-slate-500 dark:text-zinc-400 whitespace-nowrap">
+        <span className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
           Toca cualquier parada, terminal o trazo para ver detalles
         </span>
       </div>

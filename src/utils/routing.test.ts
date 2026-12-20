@@ -16,16 +16,16 @@ import {
   searchStops,
 } from './routing.ts';
 
-test('preserves all 22 official HTML routes + adds SU01 Aeropuerto (42 traces) while keeping Centro excluded', () => {
-  assert.ok(PLATABUS_NETWORK.stops.length >= 1051); // 1041 HTML stops + 2 Terminals + 8 SU01 stops
-  assert.equal(PLATABUS_NETWORK.traces.length, 42);
+test('preserves all 27 official HTML routes + adds SU01 Aeropuerto (51 traces) while keeping Centro excluded', () => {
+  assert.ok(PLATABUS_NETWORK.stops.length >= 1140); // 1140 stops (incl. 62 official) + 2 Terminals + 8 SU01 stops
+  assert.equal(PLATABUS_NETWORK.traces.length, 51);
 
   assert.ok(ROUTE_BY_CODE['TR1']);
   assert.ok(ROUTE_BY_CODE['TR2']);
   assert.ok(ROUTE_BY_CODE['SU01']);
   assert.equal(ROUTE_BY_CODE['SU01'].category, 'aeropuerto');
   assert.equal(ROUTE_BY_CODE['SU01'].color, '#111827');
-  for (let i = 1; i <= 20; i++) {
+  for (let i = 1; i <= 25; i++) {
     const code = `AL${String(i).padStart(2, '0')}`;
     assert.ok(ROUTE_BY_CODE[code], `Missing HTML route ${code}`);
   }
@@ -42,14 +42,14 @@ test('preserves all 22 official HTML routes + adds SU01 Aeropuerto (42 traces) w
 
   const counts = getRouteCategoryCounts();
   assert.equal(counts.troncal, 2);
-  assert.equal(counts.alimentadora, 20);
+  assert.equal(counts.alimentadora, 25);
   assert.equal(counts.aeropuerto, 1);
 });
 
-test('verifies exact 1:1 parity of all 36 Alimentadora/Auxiliar traces and Troncal corridor up to Martínez Domínguez with the HTML', () => {
+test('verifies exact 1:1 parity of all Alimentadora/Auxiliar traces and Troncal corridor up to Martínez Domínguez with the v3.0 HTML', () => {
   const htmlPath = path.resolve(
     process.cwd(),
-    'public/assets/aistudio/PlataB_s___Planeador_de_viajes___Versi_n_1.0_ba050f69.html'
+    'public/assets/aistudio/PlataB_s___Planeador_de_viajes___Versi_n_3.0_b6836f8a.html'
   );
   const html = fs.readFileSync(htmlPath, 'utf8');
   const match = html.match(/const network=(\{.*?\});/);
@@ -63,9 +63,9 @@ test('verifies exact 1:1 parity of all 36 Alimentadora/Auxiliar traces and Tronc
   htmlNetwork.traces.forEach((ht, idx) => {
     const appTrace = PLATABUS_NETWORK.traces[idx];
     assert.equal(appTrace.code, ht.code);
-    assert.equal(appTrace.variant, ht.variant);
+    assert.equal(appTrace.variant, Number(ht.variant));
     if (ht.code === 'TR1' || ht.code === 'TR2') {
-      // Unchanged corridor up to Martínez Domínguez matches HTML 1:1
+      // Unchanged corridor up to Martínez Domínguez matches v3.0 HTML 1:1
       if (ht.code === 'TR1' && ht.variant === 1) {
         assert.deepEqual(appTrace.line.slice(0, 489), ht.line.slice(0, 489));
       } else if (ht.code === 'TR1' && ht.variant === 2) {
@@ -75,8 +75,8 @@ test('verifies exact 1:1 parity of all 36 Alimentadora/Auxiliar traces and Tronc
         );
       } else if (ht.code === 'TR2' && ht.variant === 1) {
         assert.deepEqual(
-          appTrace.line.slice(28, 28 + (1229 - 85)),
-          ht.line.slice(85, 1229)
+          appTrace.line.slice(28, 28 + (1196 - 49)),
+          ht.line.slice(49, 1196)
         );
       }
       return;
@@ -127,7 +127,7 @@ test('routes TR1 and TR2 along Calzada Siglo XXI through EX-29, EX-30, EX-38, EX
   const ex30Idx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'EX-30');
   const bufaIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'EX-01');
   const termGpeIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'TERM-GPE');
-  const al11EastIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'PP-0518');
+  const al11EastIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'P-667');
 
   const toTerm = planTrip(ex30Idx, termGpeIdx, 'balanced');
   assert.ok(toTerm);
@@ -285,7 +285,7 @@ test('every HTML route listed for each colonia passes within 800m of its center'
 
 test('calculates multi-modal trip from Alimentadora/Colonia across Zacatecas-Guadalupe with non-diagonal walk geometry', () => {
   const bufaIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'EX-01');
-  const admvaIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'PP-0956');
+  const admvaIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'PR-0297');
   assert.ok(bufaIdx >= 0 && admvaIdx >= 0);
 
   const trip = planTrip(bufaIdx, admvaIdx, 'balanced');

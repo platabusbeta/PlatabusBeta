@@ -119,7 +119,7 @@ export function buildAnnouncementsSpeechText(
   announcements: AnnouncementRecord[]
 ): string {
   if (announcements.length === 0) {
-    return 'Avisos del servicio: Todas las 23 rutas y las 2 terminales operan con normalidad y servicio gratuito.';
+    return 'Avisos del servicio: Todas las 28 rutas y las 2 terminales operan con normalidad y servicio gratuito.';
   }
   const items = announcements.slice(0, 5).map((a, idx) => {
     const routesTxt =
