@@ -351,12 +351,15 @@ export default function App() {
         setSelectedRouteCode(null);
         setActivePlan(null);
       }
+      setActiveTab('planner');
       setFocusTarget({ coords, label, zoom, nonce: Date.now() });
-      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-        document.getElementById('transit-map-section')?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'start',
-        });
+      if (typeof window !== 'undefined') {
+        window.setTimeout(() => {
+          document.getElementById('transit-map-section')?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'start',
+          });
+        }, 80);
       }
     },
     []
@@ -662,24 +665,29 @@ export default function App() {
       {/* 3-Zone Top Header Bar */}
       <header className="bg-white/95 dark:bg-[#0B1B26]/95 backdrop-blur-sm border-b border-[#E2EAEA] dark:border-[#1E3240] sticky top-0 z-40">
         <div className="max-w-[1480px] mx-auto px-2.5 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-4">
-          {/* Left: Clean Brand Wordmark Only */}
+          {/* Left: Clean Brand Wordmark + Página Ciudadana */}
           <button
             type="button"
             onClick={() => setActiveTab('planner')}
-            aria-label="PlataBús"
-            className="min-w-0 shrink flex items-center h-7 sm:h-8 overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00736B]/40 rounded-lg"
+            aria-label="PlataBús · Página Ciudadana"
+            className="min-w-0 shrink flex flex-col items-start justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00736B]/40 rounded-lg py-0.5"
           >
-            <h1 className="sr-only">PlataBús</h1>
-            <img
-              src="/assets/aistudio/image_44aa8383.png"
-              alt="PlataBús"
-              className="h-[31px] sm:h-[35px] -mt-[3px] w-auto object-contain block dark:hidden mix-blend-multiply"
-            />
-            <img
-              src="/assets/aistudio/image_44aa8383.png"
-              alt="PlataBús"
-              className="h-[31px] sm:h-[35px] -mt-[3px] w-auto object-contain hidden dark:block invert brightness-200 mix-blend-screen"
-            />
+            <h1 className="sr-only">PlataBús · Página Ciudadana</h1>
+            <div className="flex items-center h-[22px] sm:h-[26px] overflow-hidden">
+              <img
+                src="/assets/aistudio/image_44aa8383.png"
+                alt="PlataBús"
+                className="h-[25px] sm:h-[30px] -mt-[2px] w-auto object-contain block dark:hidden mix-blend-multiply"
+              />
+              <img
+                src="/assets/aistudio/image_44aa8383.png"
+                alt="PlataBús"
+                className="h-[25px] sm:h-[30px] -mt-[2px] w-auto object-contain hidden dark:block invert brightness-200 mix-blend-screen"
+              />
+            </div>
+            <span className="text-[10px] sm:text-[11px] font-semibold leading-none tracking-wide text-[#00736B] dark:text-teal-300 mt-0.5 whitespace-nowrap">
+              Página Ciudadana
+            </span>
           </button>
 
           {/* Center: Clean Typographic Navigation */}
@@ -864,21 +872,23 @@ export default function App() {
         </div>
       )}
 
-      {/* Compact Single-Line Collapsible Service Announcements Bar */}
-      <section
-        aria-label="Avisos principales del servicio"
-        className="max-w-[1480px] w-full mx-auto px-3 sm:px-6 pt-2.5 space-y-2"
-      >
-        <div
-          className={`rounded-2xl border px-3.5 py-2 shadow-sm transition-colors ${
-            activeAnnouncements.length > 0
-              ? hasCriticalAlert
-                ? 'bg-rose-50/95 dark:bg-rose-950/45 border-rose-200 dark:border-rose-700'
-                : 'bg-amber-50/95 dark:bg-amber-950/40 border-amber-200 dark:border-amber-700'
-              : 'bg-white dark:bg-[#0D1B26] border-[#E2EAEA] dark:border-[#1E3240]'
-          }`}
+      {/* Compact Single-Line Collapsible Service Announcements Bar (Planner only) */}
+      {(activeTab === 'planner' || voiceMode || speakingId !== null) && (
+        <section
+          aria-label="Avisos principales del servicio"
+          className="max-w-[1480px] w-full mx-auto px-3 sm:px-6 pt-2.5 space-y-2"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          {activeTab === 'planner' && (
+            <div
+              className={`rounded-2xl border px-3.5 py-2 shadow-sm transition-colors ${
+                activeAnnouncements.length > 0
+                  ? hasCriticalAlert
+                    ? 'bg-rose-50/95 dark:bg-rose-950/45 border-rose-200 dark:border-rose-700'
+                    : 'bg-amber-50/95 dark:bg-amber-950/40 border-amber-200 dark:border-amber-700'
+                  : 'bg-white dark:bg-[#0D1B26] border-[#E2EAEA] dark:border-[#1E3240]'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0 flex-1">
               {activeAnnouncements.length > 0 ? (
                 <Bell
@@ -1087,7 +1097,8 @@ export default function App() {
               )}
             </div>
           )}
-        </div>
+            </div>
+          )}
 
         {/* Dedicated Accessible Voice Control Strip when Voice Mode is active or audio is playing */}
         {(voiceMode || speakingId !== null) && (
@@ -1132,15 +1143,27 @@ export default function App() {
             </div>
           </div>
         )}
-      </section>
+        </section>
+      )}
 
-      {/* Google Drive-hosted Banners (any size / natural aspect ratio) */}
-      <BannerStrip banners={activeBanners} />
+      {/* Google Drive-hosted Banners (Planner only) */}
+      {activeTab === 'planner' && <BannerStrip banners={activeBanners} />}
 
       {/* Main Content Workspace */}
-      <main className="flex-1 max-w-[1480px] w-full mx-auto px-3 sm:px-6 py-3.5 grid grid-cols-1 lg:grid-cols-[440px_1fr] gap-5 items-start">
-        {/* Left Workspace Column */}
-        <section key={activeTab} className="platabus-panel-in space-y-3 order-2 lg:order-1 min-w-0">
+      <main
+        className={`flex-1 w-full mx-auto px-3 sm:px-6 ${
+          activeTab === 'planner'
+            ? 'max-w-[1480px] py-3.5 grid grid-cols-1 lg:grid-cols-[440px_1fr] gap-5 items-start'
+            : 'max-w-4xl py-4'
+        }`}
+      >
+        {/* Left Workspace Column (or Centered Single Column outside Planner) */}
+        <section
+          key={activeTab}
+          className={`platabus-panel-in space-y-3 min-w-0 ${
+            activeTab === 'planner' ? 'order-2 lg:order-1' : 'w-full'
+          }`}
+        >
           {plannerNotice && activeTab === 'planner' && (
             <div className="bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-700 text-amber-900 dark:text-amber-200 rounded-2xl shadow-sm px-3.5 py-2.5 text-xs">
               {plannerNotice}
@@ -1229,6 +1252,10 @@ export default function App() {
                 setActivePlan(null);
                 setFocusTarget(null);
                 setSelectedRouteCode(code);
+                if (code) {
+                  setActiveTab('planner');
+                  window.setTimeout(() => scrollToTransitMap(), 80);
+                }
               }}
               onSelectVariant={setSelectedVariant}
               onFocusStop={(idx) => {
@@ -1299,7 +1326,8 @@ export default function App() {
           )}
         </section>
 
-        {/* Right Map & Layer Control Column */}
+        {/* Right Map & Layer Control Column (Planner only) */}
+        {activeTab === 'planner' && (
         <section
           id="transit-map-section"
           className="scroll-mt-40 lg:scroll-mt-20 space-y-3 order-1 lg:order-2 lg:sticky lg:top-[72px] min-w-0"
@@ -1630,9 +1658,11 @@ export default function App() {
             )}
           </div>
         </section>
+        )}
       </main>
 
-      {/* Dynamic Interactive SaaS Discovery Bar (KPIs, Quick Trips, Fun Facts) */}
+      {/* Dynamic Interactive SaaS Discovery Bar (Planner only) */}
+      {activeTab === 'planner' && (
       <DynamicHighlightsBar
         totalRoutes={ROUTE_CATALOG.length}
         totalStops={PLATABUS_NETWORK.stops.length}
@@ -1667,6 +1697,7 @@ export default function App() {
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
       />
+      )}
     </div>
   );
 }
