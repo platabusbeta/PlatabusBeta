@@ -4,7 +4,22 @@ export type CorridaStatus = 'normal' | 'demora' | 'desvio' | 'suspendida';
 
 export type AnnouncementSeverity = 'info' | 'demora' | 'critico';
 
-export type RoutingPreference = 'balanced' | 'fewest_transfers' | 'fastest';
+export type RoutingPreference =
+  | 'balanced'
+  | 'fewest_transfers'
+  | 'fastest'
+  | 'least_walking';
+
+export type TextScaleMode = 'normal' | 'grande' | 'extra';
+
+export type SpeechRateOption = 0.75 | 0.95 | 1.15;
+
+export interface AccessibilitySettings {
+  textScale: TextScaleMode;
+  simpleMode: boolean;
+  speechRate: SpeechRateOption;
+  autoRead: boolean;
+}
 
 export type SuggestionCategory = 'rutas' | 'mapa' | 'datos' | 'funcion' | 'otro';
 
@@ -187,6 +202,8 @@ export interface TripPlan {
   estimatedWaitMin: number;
   estimatedWalkMin: number;
   totalEstimatedMin: number;
+  walkSpeedMPerMin?: number;
+  usedNonAccessibleFallback?: boolean;
 }
 
 export interface SavedTrip {

@@ -1,5 +1,6 @@
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import {
+  Accessibility,
   AlertCircle,
   AlertTriangle,
   ArrowDown,
@@ -15,15 +16,18 @@ import {
   MapPin,
   MessageSquarePlus,
   Navigation,
+  RotateCcw,
   Route as RouteIcon,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityDrawer } from './components/AccessibilityDrawer';
 import { BannerStrip } from './components/BannerStrip';
 import { ColoniasPanel } from './components/ColoniasPanel';
 import { DynamicHighlightsBar } from './components/DynamicHighlightsBar';
+import { GuidedTripModal } from './components/GuidedTripModal';
 import { RoutesAndAlertsPanel } from './components/RoutesAndAlertsPanel';
 import { SuggestionBoxPanel } from './components/SuggestionBoxPanel';
 import { TransitMap } from './components/TransitMap';
@@ -47,6 +51,7 @@ import {
   subscribeToSuggestions,
 } from './firebase/transitService';
 import {
+  AccessibilitySettings,
   AnnouncementRecord,
   BannerRecord,
   CorridaRecord,
@@ -55,10 +60,16 @@ import {
   RoutingPreference,
   SavedTrip,
   SiteViewStats,
+  SpeechRateOption,
   SuggestionRecord,
   TripPlan,
   TripSegment,
 } from './types/transit';
+import {
+  SPEECH_RATE_OPTIONS,
+  loadAccessibilitySettings,
+  saveAccessibilitySettings,
+} from './utils/accessibility';
 import {
   getPublicUrlWithoutAdmin,
   isAdminEntryUrl,
@@ -70,6 +81,7 @@ import {
   buildAnnouncementsSpeechText,
   buildRouteSpeechText,
   buildTripSpeechText,
+  isSpeechSynthesisSupported,
   speakText,
   stopSpeaking,
 } from './utils/speech';
@@ -103,7 +115,13 @@ export default function App() {
     }
   });
 
-  // Voice / Non-reader Accessibility Mode
+  // Voice / Non-reader Accessibility Mode & Senior Preferences
+  const [accessibilitySettings, setAccessibilitySettings] = useState<AccessibilitySettings>(
+    () => loadAccessibilitySettings()
+  );
+  const [accessibilityOpen, setAccessibilityOpen] = useState(false);
+  const [guidedTripOpen, setGuidedTripOpen] = useState(false);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
   const [voiceMode, setVoiceMode] = useState<boolean>(() => {
     try {
       return localStorage.getItem(VOICE_STORAGE_KEY) === 'true';
@@ -112,8 +130,12 @@ export default function App() {
     }
   });
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const speechSupported = useMemo(() => isSpeechSynthesisSupported(), []);
   const voiceModeRef = useRef(voiceMode);
   voiceModeRef.current = voiceMode;
+  const accessibilityRef = useRef(accessibilitySettings);
+  accessibilityRef.current = accessibilitySettings;
+  const lastSpokenRef = useRef<{ text: string; id: string } | null>(null);
 
   // Map filters (4 route categories: Alimentadoras/Auxiliares Rosa, Troncales Verde, Aeropuerto Negro & Suburbanas Azul)
   const [visibleCategories, setVisibleCategories] = useState<Record<RouteCategory, boolean>>({
@@ -135,6 +157,7 @@ export default function App() {
   const [originStopIdx, setOriginStopIdx] = useState<number | null>(null);
   const [destStopIdx, setDestStopIdx] = useState<number | null>(null);
   const [preference, setPreference] = useState<RoutingPreference>('balanced');
+  const [prioritizeAccessible, setPrioritizeAccessible] = useState(false);
   const [activePlan, setActivePlan] = useState<TripPlan | null>(null);
   const [resolvingWalkStreets, setResolvingWalkStreets] = useState(false);
   const [plannerNotice, setPlannerNotice] = useState<string | null>(null);
@@ -207,6 +230,18 @@ export default function App() {
       // Ignore storage errors
     }
   }, [voiceMode]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute(
+      'data-text-scale',
+      accessibilitySettings.textScale
+    );
+    document.documentElement.setAttribute(
+      'data-simple-mode',
+      accessibilitySettings.simpleMode ? 'true' : 'false'
+    );
+    saveAccessibilitySettings(accessibilitySettings);
+  }, [accessibilitySettings]);
 
   useEffect(() => {
     return () => {
@@ -321,16 +356,48 @@ export default function App() {
     setSpeakingId(null);
   }, []);
 
-  const handleSpeak = useCallback((text: string, id: string) => {
-    setSpeakingId(id);
-    speakText(text, {
-      onStart: () => setSpeakingId(id),
-      onEnd: () => setSpeakingId((cur) => (cur === id ? null : cur)),
-      onError: () => setSpeakingId((cur) => (cur === id ? null : cur)),
-    });
-  }, []);
+  const handleSpeak = useCallback(
+    (text: string, id: string, overrideRate?: SpeechRateOption) => {
+      if (!isSpeechSynthesisSupported()) {
+        setVoiceNotice(
+          'Tu navegador no admite lectura por voz. Puedes usar la letra grande y la guía paso a paso visual.'
+        );
+        return;
+      }
+      setVoiceNotice(null);
+      lastSpokenRef.current = { text, id };
+      setSpeakingId(id);
+      const rate = overrideRate ?? accessibilityRef.current.speechRate;
+      speakText(
+        text,
+        {
+          onStart: () => setSpeakingId(id),
+          onEnd: () => setSpeakingId((cur) => (cur === id ? null : cur)),
+          onError: () => setSpeakingId((cur) => (cur === id ? null : cur)),
+        },
+        rate
+      );
+    },
+    []
+  );
+
+  const handleChangeSpeechRate = useCallback(
+    (nextRate: SpeechRateOption) => {
+      setAccessibilitySettings((prev) => ({ ...prev, speechRate: nextRate }));
+      if (speakingId && lastSpokenRef.current) {
+        handleSpeak(lastSpokenRef.current.text, lastSpokenRef.current.id, nextRate);
+      }
+    },
+    [speakingId, handleSpeak]
+  );
 
   const handleToggleVoiceMode = () => {
+    if (!speechSupported) {
+      setVoiceNotice(
+        'Tu navegador no admite lectura por voz. Puedes usar el botón de Accesibilidad para agrandar la letra.'
+      );
+      return;
+    }
     setVoiceMode((prev) => {
       const next = !prev;
       if (next) {
@@ -368,11 +435,13 @@ export default function App() {
   const handleCalculateTrip = (
     overrideOrig?: number,
     overrideDest?: number,
-    overridePref?: RoutingPreference
+    overridePref?: RoutingPreference,
+    overrideAccessible?: boolean
   ) => {
     const o = overrideOrig ?? originStopIdx;
     const d = overrideDest ?? destStopIdx;
     const pref = overridePref ?? preference;
+    const useAccessible = overrideAccessible ?? prioritizeAccessible;
     setPlannerNotice(null);
 
     if (o === null || d === null) {
@@ -384,17 +453,21 @@ export default function App() {
       return;
     }
 
-    const result = planTrip(o, d, pref, liveCorridas);
+    const result = planTrip(o, d, pref, liveCorridas, {
+      prioritizeAccessible: useAccessible,
+    });
     if (!result) {
       setPlannerNotice(
         'No se encontró una conexión disponible entre esas paradas. Intenta con una parada oficial cercana.'
       );
       setActivePlan(null);
+      setGuidedTripOpen(false);
       return;
     }
 
     setSelectedRouteCode(null);
     setFocusTarget(null);
+    setGuidedTripOpen(false);
     setActivePlan(result);
 
     const origStop = PLATABUS_NETWORK.stops[o];
@@ -432,12 +505,13 @@ export default function App() {
 
     if (!hasWalkSegments) {
       setResolvingWalkStreets(false);
-      if (voiceModeRef.current) {
+      if (voiceModeRef.current || accessibilityRef.current.autoRead) {
         handleSpeak(buildTripSpeechText(result, PLATABUS_NETWORK.stops, liveCorridas), 'trip-plan');
       }
       return;
     }
 
+    const walkSpeedMPerMin = result.walkSpeedMPerMin ?? (pref === 'least_walking' ? 50 : 75);
     setResolvingWalkStreets(true);
     void (async () => {
       try {
@@ -450,7 +524,10 @@ export default function App() {
             return {
               ...seg,
               distanceMeters: walkGeo.distanceMeters,
-              estimatedWalkMin: walkGeo.estimatedWalkMin,
+              estimatedWalkMin: Math.max(
+                1,
+                Math.round(walkGeo.distanceMeters / walkSpeedMPerMin)
+              ),
               path: walkGeo.path,
               steps: walkGeo.steps,
               streetSource: walkGeo.streetSource,
@@ -477,7 +554,7 @@ export default function App() {
             ? { ...prev, totalMin: enrichedPlan.totalEstimatedMin }
             : prev
         );
-        if (voiceModeRef.current) {
+        if (voiceModeRef.current || accessibilityRef.current.autoRead) {
           handleSpeak(
             buildTripSpeechText(enrichedPlan, PLATABUS_NETWORK.stops, liveCorridas),
             'trip-plan'
@@ -598,7 +675,7 @@ export default function App() {
         return;
       }
       setSelectedRouteCode(code);
-      if (voiceModeRef.current) {
+      if (voiceModeRef.current || accessibilityRef.current.autoRead) {
         const meta = ROUTE_BY_CODE[code];
         if (meta) {
           handleSpeak(buildRouteSpeechText(meta, liveCorridas[code]), `map-route-${code}`);
@@ -737,15 +814,31 @@ export default function App() {
             })}
           </nav>
 
-          {/* Right: Accessibility Voice Mode, Contrast Blanco/Negro & Maps */}
+          {/* Right: Accessibility Panel, Voice Mode, Contrast Blanco/Negro & Maps */}
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setAccessibilityOpen(true)}
+              aria-label="Abrir opciones de accesibilidad y tamaño de texto"
+              title="Tamaño de letra, Modo Simple y velocidad de voz"
+              className={`min-h-[38px] px-2 sm:px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                accessibilitySettings.textScale !== 'normal' || accessibilitySettings.simpleMode
+                  ? 'bg-[#0B1F2E] dark:bg-teal-600 text-white border-[#0B1F2E] dark:border-teal-500'
+                  : 'bg-white dark:bg-[#10202D] text-[#0B1F2E] dark:text-white border-[#DCE6E6] dark:border-[#1E3240] hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D]'
+              }`}
+            >
+              <Accessibility className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline text-xs">Accesibilidad</span>
+              <span className="sm:hidden text-[11px]">A+</span>
+            </button>
+
             <button
               type="button"
               onClick={handleToggleVoiceMode}
               aria-pressed={voiceMode}
               aria-label="Modo Voz para escuchar sin leer"
               title="Activar o desactivar lectura por voz"
-              className={`px-2 sm:px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              className={`min-h-[38px] px-2 sm:px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                 voiceMode
                   ? 'bg-[#00736B] text-white border-[#00736B] hover:bg-[#005F58]'
                   : 'bg-white dark:bg-[#10202D] text-[#0B1F2E] dark:text-white border-[#DCE6E6] dark:border-[#1E3240] hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D]'
@@ -761,14 +854,14 @@ export default function App() {
               aria-pressed={themeMode === 'negro'}
               aria-label={`Cambiar contraste, modo actual ${themeMode === 'negro' ? 'Negro' : 'Blanco'}`}
               title="Alternar contraste Blanco / Negro"
-              className={`px-2 sm:px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              className={`min-h-[38px] px-2 sm:px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                 themeMode === 'negro'
                   ? 'bg-[#10202D] text-teal-200 border-[#2A475A] hover:bg-[#172C3D]'
                   : 'bg-white text-[#0B1F2E] border-[#DCE6E6] hover:bg-[#F4F7F7]'
               }`}
             >
               <Contrast className="w-3.5 h-3.5" />
-              <span className="text-[11px] sm:text-xs">
+              <span className="hidden md:inline text-xs">
                 {themeMode === 'negro' ? 'Negro' : 'Blanco'}
               </span>
             </button>
@@ -778,10 +871,10 @@ export default function App() {
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Abrir Google Maps"
-              className="px-2 sm:px-3 py-1.5 rounded-xl bg-[#00736B] hover:bg-[#005F58] text-white border border-[#00736B] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs transition-colors"
+              className="hidden sm:inline-flex min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#00736B] hover:bg-[#005F58] text-white border border-[#00736B] text-xs font-semibold items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs transition-colors"
             >
               <ExternalLink className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Google Maps</span>
+              <span className="hidden lg:inline">Google Maps</span>
             </a>
           </div>
         </div>
@@ -1100,23 +1193,65 @@ export default function App() {
             </div>
           )}
 
-        {/* Dedicated Accessible Voice Control Strip when Voice Mode is active or audio is playing */}
-        {(voiceMode || speakingId !== null) && (
+        {/* Dedicated Accessible Voice Control Strip when Voice Mode is active, audio is playing, or unsupported notice shown */}
+        {(voiceMode || speakingId !== null || voiceNotice) && (
           <div
             role="region"
-            aria-label="Controles de audio para personas sin lectura"
-            className="rounded-2xl border border-[#00736B]/40 dark:border-teal-500/60 bg-white dark:bg-[#0D1B26] shadow-sm px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+            aria-label="Controles de audio para personas con baja visión o sin lectura"
+            className="rounded-2xl border border-[#00736B]/40 dark:border-teal-500/60 bg-white dark:bg-[#0D1B26] shadow-sm px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
           >
-            <div className="flex items-center gap-2 font-semibold text-[#0B1F2E] dark:text-white">
+            <div className="flex items-center gap-2 font-semibold text-[#0B1F2E] dark:text-white min-w-0">
               <Volume2 className="w-4 h-4 text-[#00736B] dark:text-teal-400 shrink-0" />
               <span>
-                {speakingId
-                  ? 'Reproduciendo indicaciones por voz...'
-                  : 'Modo Voz activo: toca cualquier botón "Escuchar" o calcula un viaje para oírlo paso a paso.'}
+                {voiceNotice
+                  ? voiceNotice
+                  : speakingId
+                    ? 'Reproduciendo indicaciones por voz...'
+                    : 'Modo Voz activo: toca "Escuchar" o calcula un viaje para oírlo paso a paso.'}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              {activePlan && (
+              {speechSupported && (
+                <div
+                  role="group"
+                  aria-label="Velocidad de lectura por voz"
+                  className="inline-flex rounded-xl border border-[#DCE6E6] dark:border-[#1E3240] overflow-hidden shrink-0"
+                >
+                  {SPEECH_RATE_OPTIONS.map((opt) => {
+                    const active = accessibilitySettings.speechRate === opt.value;
+                    return (
+                      <button
+                        key={String(opt.value)}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => handleChangeSpeechRate(opt.value)}
+                        className={`min-h-[36px] px-2.5 py-1 text-[11px] font-semibold cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-[#00736B] text-white'
+                            : 'bg-[#F4F7F7] dark:bg-[#10202D] text-[#0B1F2E] dark:text-slate-200 hover:bg-[#E6EEEE]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {lastSpokenRef.current && speechSupported && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (lastSpokenRef.current) {
+                      handleSpeak(lastSpokenRef.current.text, lastSpokenRef.current.id);
+                    }
+                  }}
+                  className="min-h-[36px] px-2.5 py-1 rounded-xl border border-[#DCE6E6] dark:border-[#1E3240] bg-[#F4F7F7] dark:bg-[#10202D] hover:bg-[#E6EEEE] text-[#0B1F2E] dark:text-white font-semibold cursor-pointer inline-flex items-center gap-1"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Repetir
+                </button>
+              )}
+              {activePlan && speechSupported && (
                 <button
                   type="button"
                   onClick={() =>
@@ -1125,19 +1260,29 @@ export default function App() {
                       'trip-plan'
                     )
                   }
-                  className="px-2.5 py-1 rounded-xl bg-[#00736B] hover:bg-[#005F58] text-white font-semibold cursor-pointer"
+                  className="min-h-[36px] px-2.5 py-1 rounded-xl bg-[#00736B] hover:bg-[#005F58] text-white font-semibold cursor-pointer"
                 >
-                  Escuchar viaje actual
+                  Escuchar viaje
                 </button>
               )}
               {speakingId && (
                 <button
                   type="button"
                   onClick={handleStopSpeaking}
-                  className="px-2.5 py-1 rounded-xl border border-[#DCE6E6] dark:border-[#1E3240] bg-[#F4F7F7] dark:bg-[#10202D] text-[#0B1F2E] dark:text-white font-semibold cursor-pointer inline-flex items-center gap-1"
+                  className="min-h-[36px] px-3 py-1 rounded-xl bg-[#0B1F2E] dark:bg-rose-600 text-white font-bold cursor-pointer inline-flex items-center gap-1"
                 >
                   <VolumeX className="w-3.5 h-3.5" />
-                  Detener audio
+                  Detener
+                </button>
+              )}
+              {voiceNotice && (
+                <button
+                  type="button"
+                  onClick={() => setVoiceNotice(null)}
+                  aria-label="Cerrar aviso de voz"
+                  className="min-h-[36px] px-2 py-1 rounded-xl text-slate-500 hover:text-[#0B1F2E] dark:hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
                 </button>
               )}
             </div>
@@ -1175,6 +1320,8 @@ export default function App() {
               originStopIdx={originStopIdx}
               destStopIdx={destStopIdx}
               preference={preference}
+              prioritizeAccessible={prioritizeAccessible}
+              simpleMode={accessibilitySettings.simpleMode}
               activePlan={activePlan}
               resolvingWalkStreets={resolvingWalkStreets}
               liveCorridas={liveCorridas}
@@ -1196,10 +1343,17 @@ export default function App() {
               onChangePreference={(pref) => {
                 setPreference(pref);
                 if (originStopIdx !== null && destStopIdx !== null && activePlan) {
-                  handleCalculateTrip(originStopIdx, destStopIdx, pref);
+                  handleCalculateTrip(originStopIdx, destStopIdx, pref, prioritizeAccessible);
+                }
+              }}
+              onChangePrioritizeAccessible={(next) => {
+                setPrioritizeAccessible(next);
+                if (originStopIdx !== null && destStopIdx !== null && activePlan) {
+                  handleCalculateTrip(originStopIdx, destStopIdx, preference, next);
                 }
               }}
               onCalculateTrip={() => handleCalculateTrip()}
+              onOpenGuidedTrip={() => setGuidedTripOpen(true)}
               onStartPick={(t) => setPickTarget(t)}
               onRequestGps={handleRequestGps}
               onFocusStop={(idx) => {
@@ -1698,6 +1852,31 @@ export default function App() {
         }}
       />
       )}
+
+      <AccessibilityDrawer
+        open={accessibilityOpen}
+        settings={accessibilitySettings}
+        speechSupported={speechSupported}
+        onClose={() => setAccessibilityOpen(false)}
+        onChangeSettings={setAccessibilitySettings}
+        onTestVoice={(rate) =>
+          handleSpeak(
+            'Así se escuchan las indicaciones de PlataBús. El servicio es gratuito.',
+            'accessibility-test',
+            rate
+          )
+        }
+      />
+
+      <GuidedTripModal
+        open={guidedTripOpen}
+        plan={activePlan}
+        liveCorridas={liveCorridas}
+        speakingId={speakingId}
+        onSpeakText={handleSpeak}
+        onStopSpeaking={handleStopSpeaking}
+        onClose={() => setGuidedTripOpen(false)}
+      />
     </div>
   );
 }

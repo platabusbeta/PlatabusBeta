@@ -18,6 +18,41 @@
     color: #ffffff;
   }
 
+  /* Accessible global text scaling driven by root rem */
+  html[data-text-scale='normal'] {
+    font-size: 100%;
+  }
+
+  html[data-text-scale='grande'] {
+    font-size: 115%;
+  }
+
+  html[data-text-scale='extra'] {
+    font-size: 130%;
+  }
+
+  /* High-clarity focus outlines & stronger touch affordance in Simple Mode */
+  html[data-simple-mode='true'] button,
+  html[data-simple-mode='true'] a,
+  html[data-simple-mode='true'] input,
+  html[data-simple-mode='true'] select {
+    outline-offset: 2px;
+  }
+
+  html[data-simple-mode='true'] button:focus-visible,
+  html[data-simple-mode='true'] a:focus-visible,
+  html[data-simple-mode='true'] input:focus-visible,
+  html[data-simple-mode='true'] select:focus-visible {
+    outline: 3px solid #00736b;
+  }
+
+  html.dark[data-simple-mode='true'] button:focus-visible,
+  html.dark[data-simple-mode='true'] a:focus-visible,
+  html.dark[data-simple-mode='true'] input:focus-visible,
+  html.dark[data-simple-mode='true'] select:focus-visible {
+    outline: 3px solid #2dd4bf;
+  }
+
   h1,
   h2,
   h3,

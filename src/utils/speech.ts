@@ -3,8 +3,10 @@ import {
   ColoniaEntry,
   CorridaRecord,
   RouteMeta,
+  SpeechRateOption,
   Stop,
   TripPlan,
+  TripSegment,
 } from '../types/transit';
 
 function speakableCode(code: string): string {
@@ -73,6 +75,42 @@ export function buildTripSpeechText(
 
   parts.push(`Has llegado a ${dest?.name ?? 'tu destino'}.`);
   return parts.join(' ');
+}
+
+export function buildSingleStepSpeechText(
+  seg: TripSegment,
+  stepNum: number,
+  totalSteps: number,
+  stops: Stop[],
+  liveCorridas: Record<string, CorridaRecord> = {}
+): string {
+  if (seg.type === 'walk') {
+    const fromName = stops[seg.fromStopIdx]?.name ?? 'tu punto actual';
+    const toName = stops[seg.toStopIdx]?.name ?? 'la siguiente parada';
+    const streetDetail =
+      seg.steps && seg.steps.length > 0
+        ? seg.steps
+            .filter((st) => st.distanceMeters > 0)
+            .map((st) => `${st.instruction}, ${speakableDistance(st.distanceMeters)}`)
+            .join('. ')
+        : `Camina ${speakableDistance(seg.distanceMeters)} desde ${fromName} hacia ${toName}`;
+    return `Paso ${stepNum} de ${totalSteps}: Caminata de aproximadamente ${seg.estimatedWalkMin} minutos. ${streetDetail}.`;
+  }
+
+  const fromName = stops[seg.fromStopIdx]?.name ?? 'parada de subida';
+  const toName = stops[seg.toStopIdx]?.name ?? 'parada de bajada';
+  const colorWord =
+    seg.category === 'troncal'
+      ? 'verde troncal'
+      : seg.category === 'aeropuerto'
+        ? 'negro de aeropuerto'
+        : seg.category === 'suburbana'
+          ? seg.routeCode === 'SU03'
+            ? 'morado suburbano'
+            : 'azul suburbano'
+          : 'rosa alimentadora';
+  const routeName = liveCorridas[seg.routeCode]?.routeName || seg.routeName;
+  return `Paso ${stepNum} de ${totalSteps}: Sube al camión color ${colorWord}, ruta ${speakableCode(seg.routeCode)}, ${routeName}, en la parada ${fromName}. Baja en ${toName}, en aproximadamente ${seg.estimatedRideMin} minutos. El viaje es gratuito.`;
 }
 
 export function buildColoniaSpeechText(
@@ -163,7 +201,8 @@ export function speakText(
     onStart?: () => void;
     onEnd?: () => void;
     onError?: () => void;
-  }
+  },
+  rate: SpeechRateOption = 0.95
 ): boolean {
   if (!isSpeechSynthesisSupported()) {
     callbacks?.onError?.();
@@ -174,7 +213,7 @@ export function speakText(
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'es-MX';
-    utterance.rate = 0.95;
+    utterance.rate = rate;
     utterance.pitch = 1;
 
     const voices = window.speechSynthesis.getVoices();

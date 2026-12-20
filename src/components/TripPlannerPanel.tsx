@@ -1,4 +1,5 @@
 import {
+  Accessibility,
   AlertTriangle,
   ArrowUpDown,
   Bookmark,
@@ -10,9 +11,12 @@ import {
   Footprints,
   History,
   Leaf,
+  ListChecks,
   MapPin,
+  MessageCircle,
   Mic,
   Navigation,
+  Phone,
   Route as RouteIcon,
   Search,
   Star,
@@ -46,6 +50,13 @@ import {
   searchStops,
 } from '../utils/routing';
 import {
+  SUPPORT_PHONE_DISPLAY,
+  SUPPORT_PHONE_HREF,
+  buildWhatsAppTripUrl,
+  getRouteColorName,
+  getStopAccessibilityLabel,
+} from '../utils/accessibility';
+import {
   buildTripSpeechText,
   isVoiceInputSupported,
   listenForSpanishQuery,
@@ -55,6 +66,8 @@ interface TripPlannerPanelProps {
   originStopIdx: number | null;
   destStopIdx: number | null;
   preference: RoutingPreference;
+  prioritizeAccessible: boolean;
+  simpleMode: boolean;
   activePlan: TripPlan | null;
   resolvingWalkStreets?: boolean;
   liveCorridas: Record<string, CorridaRecord>;
@@ -68,7 +81,9 @@ interface TripPlannerPanelProps {
   onSelectDest: (stopIdx: number | null) => void;
   onSwapOriginDest: () => void;
   onChangePreference: (pref: RoutingPreference) => void;
+  onChangePrioritizeAccessible: (next: boolean) => void;
   onCalculateTrip: () => void;
+  onOpenGuidedTrip: () => void;
   onStartPick: (target: 'origin' | 'dest' | 'location') => void;
   onRequestGps: () => void;
   onFocusStop: (stopIdx: number) => void;
@@ -82,13 +97,13 @@ interface TripPlannerPanelProps {
 }
 
 const QUICK_LANDMARKS: Array<{ label: string; stopCode: string }> = [
-  { label: 'Terminal Zacatecas', stopCode: 'TERM-HG' },
+  { label: 'Hospital General / Term. Zacatecas', stopCode: 'TERM-HG' },
   { label: 'Terminal Guadalupe Siglo XXI', stopCode: 'TERM-GPE' },
+  { label: 'Plaza Bicentenario', stopCode: 'EX-24' },
+  { label: 'Ciudad Admva.', stopCode: 'PR-0297' },
   { label: 'Parque Industrial', stopCode: 'SU-PIN' },
   { label: 'Aeropuerto (ZCL)', stopCode: 'SU-AERO' },
-  { label: 'Plaza Bicentenario', stopCode: 'EX-24' },
   { label: 'La Feria / UAZ', stopCode: 'EX-27' },
-  { label: 'Ciudad Admva.', stopCode: 'PR-0297' },
   { label: 'Sauceda de la Borda', stopCode: 'EX-13' },
 ];
 
@@ -96,6 +111,8 @@ export function TripPlannerPanel({
   originStopIdx,
   destStopIdx,
   preference,
+  prioritizeAccessible,
+  simpleMode,
   activePlan,
   resolvingWalkStreets = false,
   liveCorridas,
@@ -109,7 +126,9 @@ export function TripPlannerPanel({
   onSelectDest,
   onSwapOriginDest,
   onChangePreference,
+  onChangePrioritizeAccessible,
   onCalculateTrip,
+  onOpenGuidedTrip,
   onStartPick,
   onRequestGps,
   onFocusStop,
@@ -277,17 +296,19 @@ export function TripPlannerPanel({
               Busca por colonia, terminal, ruta o parada · Servicio gratuito ($0).
             </p>
           </div>
-          <span
-            className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border whitespace-nowrap shrink-0 ${
-              crowdInfo.level === 'alta'
-                ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-700'
-                : crowdInfo.level === 'media'
-                  ? 'bg-[#F4F7F7] dark:bg-[#132635] text-[#0B1F2E] dark:text-slate-200 border-[#DCE6E6] dark:border-[#243B4B]'
-                  : 'bg-emerald-50 dark:bg-emerald-950/60 text-[#00736B] dark:text-teal-300 border-emerald-200 dark:border-teal-800'
-            }`}
-          >
-            {crowdInfo.label}
-          </span>
+          {!simpleMode && (
+            <span
+              className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border whitespace-nowrap shrink-0 ${
+                crowdInfo.level === 'alta'
+                  ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-700'
+                  : crowdInfo.level === 'media'
+                    ? 'bg-[#F4F7F7] dark:bg-[#132635] text-[#0B1F2E] dark:text-slate-200 border-[#DCE6E6] dark:border-[#243B4B]'
+                    : 'bg-emerald-50 dark:bg-emerald-950/60 text-[#00736B] dark:text-teal-300 border-emerald-200 dark:border-teal-800'
+              }`}
+            >
+              {crowdInfo.label}
+            </span>
+          )}
         </div>
 
         {/* Unified Origin & Destination Card */}
@@ -620,29 +641,57 @@ export function TripPlannerPanel({
         )}
 
         {/* Routing Preference & Free Service Notice */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-0.5 items-end">
-          <div>
-            <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-              Preferencia de ruta
+        <div className="space-y-2 pt-0.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
+            <div>
+              <label
+                htmlFor="routing-preference-select"
+                className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
+              >
+                Preferencia de ruta
+              </label>
+              <select
+                id="routing-preference-select"
+                value={preference}
+                onChange={(e) => onChangePreference(e.target.value as RoutingPreference)}
+                className={`w-full px-3 text-xs border border-[#DCE6E6] dark:border-[#1E3240] rounded-xl bg-white dark:bg-[#0B1722] text-[#0B1F2E] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00736B]/25 ${
+                  simpleMode ? 'min-h-[48px] text-sm font-medium border-2' : 'py-2'
+                }`}
+              >
+                <option value="balanced">Equilibrado (ideal)</option>
+                <option value="least_walking">Menos caminata (paso tranquilo)</option>
+                <option value="fewest_transfers">Menos transbordos</option>
+                <option value="fastest">Más rápido (Troncal)</option>
+              </select>
+            </div>
+            <div className="border border-emerald-200/80 dark:border-teal-800/70 bg-emerald-50/70 dark:bg-teal-950/40 rounded-xl px-3 py-2">
+              <div className="text-[10px] font-semibold text-[#00736B] dark:text-teal-300 uppercase tracking-wide">
+                Costo del servicio
+              </div>
+              <div className="text-xs font-bold text-[#0B1F2E] dark:text-teal-100">
+                Gratis ($0.00 MXN)
+              </div>
+            </div>
+          </div>
+
+          <label
+            className={`flex items-center gap-2.5 px-3 rounded-xl border cursor-pointer select-none transition-colors min-h-[44px] ${
+              prioritizeAccessible
+                ? 'bg-emerald-50 dark:bg-teal-950/40 border-[#00736B] dark:border-teal-400 text-[#0B1F2E] dark:text-teal-100'
+                : 'bg-[#F8FAFA] dark:bg-[#10202D] border-[#DCE6E6] dark:border-[#1E3240] text-[#0B1F2E] dark:text-slate-200 hover:border-[#00736B]/50'
+            }`}
+          >
+            <input
+              type="checkbox"
+              checked={prioritizeAccessible}
+              onChange={(e) => onChangePrioritizeAccessible(e.target.checked)}
+              className="w-4 h-4 rounded border-[#DCE6E6] accent-[#00736B] shrink-0"
+            />
+            <Accessibility className="w-4 h-4 text-[#00736B] dark:text-teal-300 shrink-0" />
+            <span className="text-xs font-semibold leading-snug">
+              Priorizar paraderos con rampa y terminales oficiales
             </span>
-            <select
-              value={preference}
-              onChange={(e) => onChangePreference(e.target.value as RoutingPreference)}
-              className="w-full px-3 py-2 text-xs border border-[#DCE6E6] dark:border-[#1E3240] rounded-xl bg-white dark:bg-[#0B1722] text-[#0B1F2E] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00736B]/25"
-            >
-              <option value="balanced">Equilibrado (ideal)</option>
-              <option value="fewest_transfers">Menos transbordos</option>
-              <option value="fastest">Más rápido (Troncal)</option>
-            </select>
-          </div>
-          <div className="border border-emerald-200/80 dark:border-teal-800/70 bg-emerald-50/70 dark:bg-teal-950/40 rounded-xl px-3 py-2">
-            <div className="text-[10px] font-semibold text-[#00736B] dark:text-teal-300 uppercase tracking-wide">
-              Costo del servicio
-            </div>
-            <div className="text-xs font-bold text-[#0B1F2E] dark:text-teal-100">
-              Gratis ($0.00 MXN)
-            </div>
-          </div>
+          </label>
         </div>
 
         {/* Primary Calculate CTA */}
@@ -650,7 +699,9 @@ export function TripPlannerPanel({
           type="button"
           onClick={onCalculateTrip}
           disabled={originStopIdx === null || destStopIdx === null || originStopIdx === destStopIdx}
-          className="w-full py-2.5 px-4 rounded-xl bg-[#00736B] hover:bg-[#005F58] dark:bg-[#00736B] dark:hover:bg-[#008C82] text-white text-sm font-semibold shadow-sm disabled:bg-[#DCE6E6] dark:disabled:bg-[#1E3240] disabled:text-slate-500 dark:disabled:text-slate-400 disabled:shadow-none disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer transition-colors"
+          className={`w-full px-4 rounded-xl bg-[#00736B] hover:bg-[#005F58] dark:bg-[#00736B] dark:hover:bg-[#008C82] text-white font-semibold shadow-sm disabled:bg-[#DCE6E6] dark:disabled:bg-[#1E3240] disabled:text-slate-500 dark:disabled:text-slate-400 disabled:shadow-none disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+            simpleMode ? 'min-h-[52px] text-base font-bold' : 'min-h-[46px] py-2.5 text-sm'
+          }`}
         >
           <RouteIcon className="w-4 h-4" />
           Calcular mejor ruta
@@ -744,7 +795,9 @@ export function TripPlannerPanel({
                 onClick={(e) =>
                   applyQuickLandmark(lm.stopCode, e.shiftKey ? 'origin' : 'dest')
                 }
-                className="px-2.5 py-1.5 rounded-xl border border-[#E2EAEA] dark:border-[#1E3240] bg-[#F4F7F7] dark:bg-[#10202D] hover:bg-[#E6EEEE] dark:hover:bg-[#172C3D] hover:border-[#00736B]/40 text-[11px] font-medium text-[#0B1F2E] dark:text-white cursor-pointer max-w-full text-left sm:whitespace-nowrap transition-colors"
+                className={`px-3 py-1.5 rounded-xl border border-[#E2EAEA] dark:border-[#1E3240] bg-[#F4F7F7] dark:bg-[#10202D] hover:bg-[#E6EEEE] dark:hover:bg-[#172C3D] hover:border-[#00736B]/40 font-medium text-[#0B1F2E] dark:text-white cursor-pointer max-w-full text-left transition-colors ${
+                  simpleMode ? 'min-h-[44px] text-xs font-semibold' : 'text-[11px] sm:whitespace-nowrap'
+                }`}
               >
                 {lm.label}
               </button>
@@ -774,18 +827,31 @@ export function TripPlannerPanel({
                 {PLATABUS_NETWORK.stops[activePlan.originStopIdx].name} →{' '}
                 {PLATABUS_NETWORK.stops[activePlan.destStopIdx].name}
               </p>
-              <p className="text-[11px] font-medium text-[#00736B] dark:text-teal-400 mt-0.5">
-                {activePlan.segments.some((s) => s.type === 'walk')
-                  ? 'Camión con flechas de sentido · Caminata en líneas punteadas (sin flechas) · Paradas numeradas'
-                  : 'Trazado animado en el mapa con flechas de sentido y paradas numeradas (1, 2, 3…)'}
-              </p>
+              {!simpleMode && (
+                <p className="text-[11px] font-medium text-[#00736B] dark:text-teal-400 mt-0.5">
+                  {activePlan.segments.some((s) => s.type === 'walk')
+                    ? 'Camión con flechas de sentido · Caminata en líneas punteadas (sin flechas) · Paradas numeradas'
+                    : 'Trazado animado en el mapa con flechas de sentido y paradas numeradas (1, 2, 3…)'}
+                </p>
+              )}
             </div>
-            <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
+
+            {/* Primary Giant Guided Step-by-Step CTA */}
+            <button
+              type="button"
+              onClick={onOpenGuidedTrip}
+              className="w-full min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#0B1F2E] hover:bg-[#143046] dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-sm font-bold inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-colors"
+            >
+              <ListChecks className="w-4 h-4 shrink-0" />
+              Ver guía paso a paso grande
+            </button>
+
+            <div className="flex flex-wrap items-center gap-1.5 w-full">
               {onViewMap && (
                 <button
                   type="button"
                   onClick={onViewMap}
-                  className="lg:hidden px-3 py-1.5 rounded-xl border border-[#00736B]/40 dark:border-teal-500 bg-emerald-50 dark:bg-teal-950/60 text-[#00736B] dark:text-teal-200 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  className="lg:hidden min-h-[44px] px-3 py-1.5 rounded-xl border border-[#00736B]/40 dark:border-teal-500 bg-emerald-50 dark:bg-teal-950/60 text-[#00736B] dark:text-teal-200 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                 >
                   <MapPin className="w-3.5 h-3.5" />
                   Ver mapa
@@ -802,7 +868,7 @@ export function TripPlannerPanel({
                       )
                 }
                 aria-label={isReadingTrip ? 'Detener audio del viaje' : 'Escuchar ruta calculada'}
-                className={`px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                className={`min-h-[44px] px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
                   isReadingTrip
                     ? 'bg-[#00736B] text-white border-[#00736B]'
                     : 'border-[#DCE6E6] dark:border-[#1E3240] bg-[#F4F7F7] dark:bg-[#10202D] text-[#0B1F2E] dark:text-white hover:bg-[#E6EEEE] dark:hover:bg-[#172C3D]'
@@ -815,10 +881,19 @@ export function TripPlannerPanel({
                 )}
                 {isReadingTrip ? 'Detener' : 'Escuchar ruta'}
               </button>
+              <a
+                href={buildWhatsAppTripUrl(activePlan, PLATABUS_NETWORK.stops, liveCorridas)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs transition-colors"
+              >
+                <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                Enviar por WhatsApp
+              </a>
               <button
                 type="button"
                 onClick={handleCopyTrip}
-                className="px-3 py-1.5 rounded-xl border border-[#DCE6E6] dark:border-[#1E3240] bg-white dark:bg-[#10202D] hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] text-xs font-medium text-[#0B1F2E] dark:text-white inline-flex items-center gap-1 cursor-pointer transition-colors"
+                className="min-h-[44px] px-3 py-1.5 rounded-xl border border-[#DCE6E6] dark:border-[#1E3240] bg-white dark:bg-[#10202D] hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] text-xs font-medium text-[#0B1F2E] dark:text-white inline-flex items-center gap-1 cursor-pointer transition-colors"
               >
                 {copied ? (
                   <Check className="w-3.5 h-3.5 text-[#00736B] dark:text-teal-400" />
@@ -834,13 +909,23 @@ export function TripPlannerPanel({
                 )}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-3 py-1.5 rounded-xl bg-[#00736B] hover:bg-[#005F58] text-white text-xs font-semibold inline-flex items-center gap-1 shadow-sm transition-colors"
+                className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#00736B] hover:bg-[#005F58] text-white text-xs font-semibold inline-flex items-center gap-1 shadow-sm transition-colors"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
                 Google Maps
               </a>
             </div>
           </div>
+
+          {activePlan.usedNonAccessibleFallback && (
+            <div className="text-xs text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-700 rounded-xl px-3 py-2 flex items-start gap-2">
+              <Accessibility className="w-4 h-4 text-amber-700 dark:text-amber-300 shrink-0 mt-0.5" />
+              <span>
+                No hay parada con rampa muy cerca de uno de tus puntos; te mostramos la
+                opción más corta disponible.
+              </span>
+            </div>
+          )}
 
           {resolvingWalkStreets && (
             <div className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-700 rounded-xl px-3 py-2">
@@ -888,26 +973,30 @@ export function TripPlannerPanel({
                 Caminata: {formatDistance(activePlan.totalWalkMeters)}
               </div>
             </div>
-            <div className="border border-emerald-200/80 dark:border-teal-800 bg-emerald-50/55 dark:bg-teal-950/40 rounded-xl p-2.5">
-              <div className="text-[11px] text-slate-600 dark:text-slate-300">Costo del viaje</div>
-              <div className="text-base font-bold text-[#00736B] dark:text-teal-300 font-mono-num whitespace-nowrap">
-                Gratis ($0)
-              </div>
-              <div className="text-[10px] text-[#00736B] dark:text-teal-300 font-medium">
-                Ahorras ~${fareInfo.savingsMxn} vs taxi
-              </div>
-            </div>
-            <div className="border border-[#E2EAEA] dark:border-[#1E3240] bg-[#F8FAFA] dark:bg-[#10202D] rounded-xl p-2.5">
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                <Leaf className="w-3 h-3 text-[#00736B] dark:text-teal-400" /> CO₂ evitado
-              </div>
-              <div className="text-base font-bold text-[#00736B] dark:text-teal-300 font-mono-num whitespace-nowrap">
-                {fareInfo.co2SavedGrams >= 1000
-                  ? `${(fareInfo.co2SavedGrams / 1000).toFixed(2)} kg`
-                  : `${fareInfo.co2SavedGrams} g`}
-              </div>
-              <div className="text-[10px] text-slate-500 dark:text-slate-400">vs viaje en auto</div>
-            </div>
+            {!simpleMode && (
+              <>
+                <div className="border border-emerald-200/80 dark:border-teal-800 bg-emerald-50/55 dark:bg-teal-950/40 rounded-xl p-2.5">
+                  <div className="text-[11px] text-slate-600 dark:text-slate-300">Costo del viaje</div>
+                  <div className="text-base font-bold text-[#00736B] dark:text-teal-300 font-mono-num whitespace-nowrap">
+                    Gratis ($0)
+                  </div>
+                  <div className="text-[10px] text-[#00736B] dark:text-teal-300 font-medium">
+                    Ahorras ~${fareInfo.savingsMxn} vs taxi
+                  </div>
+                </div>
+                <div className="border border-[#E2EAEA] dark:border-[#1E3240] bg-[#F8FAFA] dark:bg-[#10202D] rounded-xl p-2.5">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                    <Leaf className="w-3 h-3 text-[#00736B] dark:text-teal-400" /> CO₂ evitado
+                  </div>
+                  <div className="text-base font-bold text-[#00736B] dark:text-teal-300 font-mono-num whitespace-nowrap">
+                    {fareInfo.co2SavedGrams >= 1000
+                      ? `${(fareInfo.co2SavedGrams / 1000).toFixed(2)} kg`
+                      : `${fareInfo.co2SavedGrams} g`}
+                  </div>
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400">vs viaje en auto</div>
+                </div>
+              </>
+            )}
           </div>
 
           <div className="space-y-2.5">
@@ -1005,6 +1094,9 @@ export function TripPlannerPanel({
 
               const fromS = PLATABUS_NETWORK.stops[seg.fromStopIdx];
               const toS = PLATABUS_NETWORK.stops[seg.toStopIdx];
+              const fromAccess = getStopAccessibilityLabel(fromS);
+              const toAccess = getStopAccessibilityLabel(toS);
+              const colorName = getRouteColorName(seg.routeCode, seg.category);
               const corrida = liveCorridas[seg.routeCode];
               const meta = ROUTE_BY_CODE[seg.routeCode];
               const freq = corrida?.frequencyMinutes ?? meta?.defaultFrequencyMin ?? 15;
@@ -1017,20 +1109,20 @@ export function TripPlannerPanel({
                   className="border border-[#E2EAEA] dark:border-[#1E3240] bg-white dark:bg-[#10202D] rounded-xl p-3 space-y-2 shadow-2xs"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
                       <span
-                        className="px-2 py-0.5 rounded-lg text-white border border-black/10 dark:border-slate-400/50 text-xs font-bold whitespace-nowrap shrink-0"
+                        className="px-2.5 py-1 rounded-lg text-white border border-black/10 dark:border-slate-400/50 text-xs font-bold whitespace-nowrap shrink-0"
                         style={{ backgroundColor: seg.color }}
                       >
-                        {seg.routeCode}
+                        {colorName} · {seg.routeCode}
                       </span>
-                      <div>
-                        <div className="text-sm font-bold text-[#0B1F2E] dark:text-white">
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-[#0B1F2E] dark:text-white leading-snug">
                           {displayRouteName}
                         </div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                          {categoryLabel(seg.category)} · Trazado {seg.variant} · Cada {freq}{' '}
-                          min (próximo en ~{nextWait} min)
+                          {categoryLabel(seg.category)} · Cada {freq} min (próximo en ~{nextWait}{' '}
+                          min)
                         </div>
                       </div>
                     </div>
@@ -1039,14 +1131,26 @@ export function TripPlannerPanel({
                     </span>
                   </div>
 
-                  <div className="text-xs text-slate-700 dark:text-slate-200 space-y-0.5 pl-1">
+                  <div className="text-xs text-slate-700 dark:text-slate-200 space-y-1 pl-1">
                     <div>
                       <span className="font-semibold text-[#0B1F2E] dark:text-white">Aborda en:</span>{' '}
                       {fromS.name} ({fromS.code})
+                      {fromAccess && (
+                        <span className="ml-1.5 inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#00736B] dark:text-teal-300">
+                          <Accessibility className="w-3 h-3 shrink-0" />
+                          {fromS.isTerminal ? 'Terminal oficial' : 'Con rampa'}
+                        </span>
+                      )}
                     </div>
                     <div>
                       <span className="font-semibold text-[#0B1F2E] dark:text-white">Baja en:</span>{' '}
                       {toS.name} ({toS.code})
+                      {toAccess && (
+                        <span className="ml-1.5 inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#00736B] dark:text-teal-300">
+                          <Accessibility className="w-3 h-3 shrink-0" />
+                          {toS.isTerminal ? 'Terminal oficial' : 'Con rampa'}
+                        </span>
+                      )}
                     </div>
                   </div>
 
@@ -1160,6 +1264,24 @@ export function TripPlannerPanel({
           </button>
         </div>
       )}
+      {/* Quick Help & Citizen Support Card */}
+      <div className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-xs font-bold text-[#0B1F2E] dark:text-white">
+            ¿Necesitas ayuda o dejaste un objeto?
+          </div>
+          <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
+            Atención ciudadana PlataBús · Movilidad Zacatecas (servicio gratuito).
+          </p>
+        </div>
+        <a
+          href={SUPPORT_PHONE_HREF}
+          className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#00736B]/40 dark:border-teal-400 bg-emerald-50 dark:bg-teal-950/50 hover:bg-emerald-100 dark:hover:bg-teal-900/60 text-[#00736B] dark:text-teal-200 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+        >
+          <Phone className="w-4 h-4 shrink-0" />
+          Llamar {SUPPORT_PHONE_DISPLAY}
+        </a>
+      </div>
     </div>
   );
 }

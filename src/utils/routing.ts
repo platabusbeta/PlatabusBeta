@@ -111,19 +111,33 @@ interface RawPathResult {
   endWalk: number;
 }
 
+function isStopAccessible(stopIdx: number): boolean {
+  const s = stops[stopIdx];
+  return Boolean(s?.accessible || s?.isTerminal);
+}
+
 function runDijkstra(
   originStopIdx: number,
   destStopIdx: number,
   preference: RoutingPreference,
-  includeNearby: boolean
+  includeNearby: boolean,
+  prioritizeAccessible = false
 ): RawPathResult | null {
   const starts = getAccessNodes(originStopIdx, includeNearby);
   const ends = getAccessNodes(destStopIdx, includeNearby);
   if (starts.length === 0 || ends.length === 0) return null;
 
-  const walkWeight = preference === 'fastest' ? 2.2 : 3;
+  const walkWeight =
+    preference === 'least_walking' ? 6.5 : preference === 'fastest' ? 2.2 : 3;
   const transferPenalty =
-    preference === 'fewest_transfers' ? 3500 : preference === 'fastest' ? 750 : 1200;
+    preference === 'fewest_transfers'
+      ? 3500
+      : preference === 'least_walking'
+        ? 1600
+        : preference === 'fastest'
+          ? 750
+          : 1200;
+  const nonAccessiblePenalty = prioritizeAccessible ? 1400 : 0;
 
   const N = nodes.length * 2;
   const dist = new Float64Array(N).fill(Infinity);
@@ -142,7 +156,9 @@ function runDijkstra(
 
   for (const x of starts) {
     const v = x.n * 2;
-    const cost = walkWeight * x.dist;
+    const stopIdx = nodes[x.n][0];
+    const accessPenalty = isStopAccessible(stopIdx) ? 0 : nonAccessiblePenalty;
+    const cost = walkWeight * x.dist + accessPenalty;
     if (cost < dist[v]) {
       dist[v] = cost;
       startWalk[v] = x.dist;
@@ -193,7 +209,9 @@ function runDijkstra(
 
     const endDist = targets.get(u);
     if (endDist !== undefined) {
-      const totalCost = dist[u] + walkWeight * endDist;
+      const endStopIdx = nodes[u >> 1][0];
+      const endAccessPenalty = isStopAccessible(endStopIdx) ? 0 : nonAccessiblePenalty;
+      const totalCost = dist[u] + walkWeight * endDist + endAccessPenalty;
       if (totalCost < best) {
         best = totalCost;
         goal = u;
@@ -215,8 +233,13 @@ function runDijkstra(
               ? 0.82
               : 1
           : 1;
+      const transferAccessPenalty =
+        isWalk && nonAccessiblePenalty > 0
+          ? (isStopAccessible(nodes[e[0]][0]) ? 0 : nonAccessiblePenalty * 0.5) +
+            (isStopAccessible(nodes[e[1]][0]) ? 0 : nonAccessiblePenalty * 0.5)
+          : 0;
       const edgeCost = isWalk
-        ? transferPenalty + walkWeight * e[2]
+        ? transferPenalty + walkWeight * e[2] + transferAccessPenalty
         : Math.max(0.1, e[2] * speedFactor);
       const nextCost = dist[u] + edgeCost;
       if (nextCost < dist[v]) {
@@ -228,7 +251,9 @@ function runDijkstra(
   }
 
   if (goal < 0) {
-    return includeNearby ? null : runDijkstra(originStopIdx, destStopIdx, preference, true);
+    return includeNearby
+      ? null
+      : runDijkstra(originStopIdx, destStopIdx, preference, true, prioritizeAccessible);
   }
 
   const path: [number, number, number, number][] = [];
@@ -247,11 +272,16 @@ function runDijkstra(
   };
 }
 
+export interface PlanTripOptions {
+  prioritizeAccessible?: boolean;
+}
+
 export function planTrip(
   originStopIdx: number,
   destStopIdx: number,
   preference: RoutingPreference = 'balanced',
-  liveCorridas: Record<string, CorridaRecord> = {}
+  liveCorridas: Record<string, CorridaRecord> = {},
+  options: PlanTripOptions = {}
 ): TripPlan | null {
   if (
     originStopIdx < 0 ||
@@ -263,11 +293,13 @@ export function planTrip(
     return null;
   }
 
-  const raw = runDijkstra(originStopIdx, destStopIdx, preference, false);
+  const prioritizeAccessible = Boolean(options.prioritizeAccessible);
+  const raw = runDijkstra(originStopIdx, destStopIdx, preference, false, prioritizeAccessible);
   if (!raw) return null;
 
   const segments: TripSegment[] = [];
-  const walkSpeedMPerMin = 75; // ~4.5 km/h
+  // Comfortable pace (~3 km/h) when least_walking is selected, otherwise ~4.5 km/h
+  const walkSpeedMPerMin = preference === 'least_walking' ? 50 : 75;
 
   if (nodes[raw.first][0] !== originStopIdx) {
     const firstStopIdx = nodes[raw.first][0];
@@ -397,6 +429,12 @@ export function planTrip(
   const estimatedWaitMin = rides.reduce((sum, r) => sum + r.estimatedWaitMin, 0);
   const estimatedWalkMin = walks.reduce((sum, w) => sum + w.estimatedWalkMin, 0);
 
+  const usedNonAccessibleFallback =
+    prioritizeAccessible &&
+    rides.some(
+      (r) => !isStopAccessible(r.fromStopIdx) || !isStopAccessible(r.toStopIdx)
+    );
+
   return {
     originStopIdx,
     destStopIdx,
@@ -408,6 +446,8 @@ export function planTrip(
     estimatedWaitMin,
     estimatedWalkMin,
     totalEstimatedMin: estimatedRideMin + estimatedWaitMin + estimatedWalkMin,
+    walkSpeedMPerMin,
+    usedNonAccessibleFallback,
   };
 }
 
