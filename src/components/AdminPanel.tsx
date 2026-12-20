@@ -167,6 +167,123 @@ const CORRIDA_NOTE_PRESETS = [
   ['Desvío por obra', 'Desvío temporal por obra vial; consultar paraderos alternos.'],
 ] as const;
 
+type BannerFeedbackState = {
+  type: 'ok' | 'warn' | 'err';
+  text: string;
+  driveFileId?: string;
+  needsDriveAuth?: boolean;
+};
+
+function normalizeBannerLinkUrl(
+  raw: string
+): { ok: true; value: string } | { ok: false; error: string } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: true, value: '' };
+  if (/^http:\/\//i.test(trimmed)) {
+    return {
+      ok: false,
+      error: 'El enlace opcional debe usar https:// (no http://).',
+    };
+  }
+  const candidate = /^https:\/\//i.test(trimmed)
+    ? trimmed
+    : !/\s/.test(trimmed) && trimmed.includes('.')
+      ? `https://${trimmed}`
+      : trimmed;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'https:') {
+      return { ok: false, error: 'El enlace opcional debe comenzar con https://.' };
+    }
+    if (candidate.length > 500) {
+      return { ok: false, error: 'El enlace no puede superar 500 caracteres.' };
+    }
+    return { ok: true, value: candidate };
+  } catch {
+    return {
+      ok: false,
+      error: 'El enlace opcional no es válido. Ejemplo: https://ejemplo.com',
+    };
+  }
+}
+
+function formatDrivePopupError(err: unknown): string {
+  if (err && typeof err === 'object' && 'code' in err) {
+    const code = String((err as { code?: unknown }).code ?? '');
+    if (code === 'auth/popup-blocked') {
+      return 'El navegador bloqueó la ventana de Google. Permite ventanas emergentes e intenta de nuevo.';
+    }
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      return 'Se cerró la ventana de Google antes de completar el permiso de Drive.';
+    }
+    if (code === 'auth/unauthorized-domain') {
+      return 'Este dominio no está autorizado en Firebase Authentication para iniciar sesión con Google.';
+    }
+  }
+  return err instanceof Error ? err.message : 'No se pudo conectar con Google Drive.';
+}
+
+function AdminBannerThumb({ banner }: { banner: BannerRecord }) {
+  const candidates = useMemo(() => {
+    const fallbacks = banner.driveFileId ? buildDriveImageUrls(banner.driveFileId) : [];
+    const list = [banner.imageUrl, ...fallbacks].filter(
+      (url): url is string => Boolean(url && url.startsWith('https://'))
+    );
+    return Array.from(new Set(list));
+  }, [banner.imageUrl, banner.driveFileId]);
+
+  const [idx, setIdx] = useState(0);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setIdx(0);
+    setFailed(false);
+  }, [candidates]);
+
+  const currentSrc = candidates[idx];
+  if (failed || !currentSrc) {
+    return (
+      <div className="rounded-xl border border-amber-200 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 px-3 py-3 text-[11px] text-amber-900 dark:text-amber-200 space-y-1">
+        <div className="font-semibold">
+          Imagen no accesible públicamente desde Google Drive.
+        </div>
+        <div>
+          Ábrela en Drive y cambia el acceso a &ldquo;Cualquier persona con el enlace&rdquo; (Lector) para que sea visible aquí y en el sitio público.
+        </div>
+        {banner.driveFileId && (
+          <a
+            href={`https://drive.google.com/file/d/${encodeURIComponent(banner.driveFileId)}/view`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 font-semibold underline"
+          >
+            Abrir en Google Drive
+            <ExternalLink className="w-3 h-3" />
+          </a>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-xl overflow-hidden border border-[#E2EAEA] dark:border-[#1E3240] bg-[#F4F7F7] dark:bg-[#07121A]">
+      <img
+        src={currentSrc}
+        alt={banner.altText || banner.title}
+        referrerPolicy="no-referrer"
+        onError={() => {
+          if (idx + 1 < candidates.length) {
+            setIdx((prev) => prev + 1);
+          } else {
+            setFailed(true);
+          }
+        }}
+        className="block w-full h-auto max-h-40 object-contain mx-auto"
+      />
+    </div>
+  );
+}
+
 export function AdminPanel({
   user,
   isAdmin,
@@ -235,6 +352,8 @@ export function AdminPanel({
   const [bannerFile, setBannerFile] = useState<File | null>(null);
   const [bannerPreviewUrl, setBannerPreviewUrl] = useState<string | null>(null);
   const [uploadingBanner, setUploadingBanner] = useState(false);
+  const [bannerUploadStep, setBannerUploadStep] = useState<string | null>(null);
+  const [bannerFeedback, setBannerFeedback] = useState<BannerFeedbackState | null>(null);
   const [connectingDrive, setConnectingDrive] = useState(false);
   const [driveConnected, setDriveConnected] = useState<boolean>(() =>
     Boolean(getDriveAccessToken())
@@ -788,26 +907,26 @@ export function AdminPanel({
     if (!onConnectGoogleDrive) return;
     setConnectingDrive(true);
     setFeedback(null);
+    setBannerFeedback(null);
     try {
       await onConnectGoogleDrive();
       const hasToken = Boolean(getDriveAccessToken());
       setDriveConnected(hasToken);
-      setFeedback(
-        hasToken
-          ? {
-              type: 'ok',
-              text: 'Google Drive conectado. Ya puedes subir o eliminar banners en la carpeta "PlataBús Banners".',
-            }
-          : {
-              type: 'err',
-              text: 'No se recibió permiso de Google Drive. Intenta nuevamente y acepta el acceso a archivos.',
-            }
-      );
+      if (hasToken) {
+        const msg =
+          'Google Drive conectado. Ya puedes subir o eliminar banners en la carpeta "PlataBús Banners".';
+        setFeedback({ type: 'ok', text: msg });
+        setBannerFeedback({ type: 'ok', text: msg });
+      } else {
+        const msg =
+          'No se recibió permiso de Google Drive. Vuelve a intentar y marca la casilla de acceso a archivos.';
+        setFeedback({ type: 'err', text: msg });
+        setBannerFeedback({ type: 'err', text: msg, needsDriveAuth: true });
+      }
     } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'No se pudo conectar con Google Drive.',
-      });
+      const msg = formatDrivePopupError(err);
+      setFeedback({ type: 'err', text: msg });
+      setBannerFeedback({ type: 'err', text: msg, needsDriveAuth: true });
     } finally {
       setConnectingDrive(false);
     }
@@ -817,6 +936,7 @@ export function AdminPanel({
     if (bannerPreviewUrl) {
       URL.revokeObjectURL(bannerPreviewUrl);
     }
+    setBannerFeedback(null);
     if (!file) {
       setBannerFile(null);
       setBannerPreviewUrl(null);
@@ -832,81 +952,101 @@ export function AdminPanel({
   const handleUploadBannerSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!bannerFile) {
-      setFeedback({
-        type: 'err',
-        text: 'Selecciona una imagen de tu dispositivo para subir el banner.',
-      });
+      const msg = 'Selecciona una imagen de tu dispositivo para subir el banner.';
+      setFeedback({ type: 'err', text: msg });
+      setBannerFeedback({ type: 'err', text: msg });
       return;
     }
     const cleanTitle = bannerTitle.trim();
     if (cleanTitle.length < 2) {
-      setFeedback({
-        type: 'err',
-        text: 'Escribe un título de al menos 2 caracteres para el banner.',
-      });
+      const msg = 'Escribe un título de al menos 2 caracteres para el banner.';
+      setFeedback({ type: 'err', text: msg });
+      setBannerFeedback({ type: 'err', text: msg });
+      return;
+    }
+    const linkCheck = normalizeBannerLinkUrl(bannerLinkUrl);
+    if (!linkCheck.ok) {
+      setFeedback({ type: 'err', text: linkCheck.error });
+      setBannerFeedback({ type: 'err', text: linkCheck.error });
       return;
     }
     const token = getDriveAccessToken();
     if (!token) {
       setDriveConnected(false);
-      setFeedback({
-        type: 'err',
-        text: 'Primero haz clic en "Conectar Google Drive" para guardar el banner en tu cuenta.',
-      });
+      const msg =
+        'Primero conecta tu cuenta de Google Drive para subir y guardar el banner.';
+      setFeedback({ type: 'err', text: msg });
+      setBannerFeedback({ type: 'err', text: msg, needsDriveAuth: true });
       return;
     }
 
+    const clampedOrder = Number.isFinite(bannerOrder)
+      ? Math.max(0, Math.min(1000, Math.round(bannerOrder)))
+      : banners.length;
+
     setUploadingBanner(true);
     setFeedback(null);
+    setBannerFeedback(null);
+    setBannerUploadStep('1/2 Subiendo imagen a Google Drive...');
     try {
       const uploaded = await uploadBannerToDrive(bannerFile, token, cleanTitle);
+      setBannerUploadStep('2/2 Publicando en el sitio...');
       await createBannerRecord({
         title: cleanTitle,
         driveFileId: uploaded.fileId,
         imageUrl: uploaded.imageUrl,
-        altText: bannerAltText.trim() || cleanTitle,
-        linkUrl: bannerLinkUrl.trim(),
+        altText: (bannerAltText.trim() || cleanTitle).slice(0, 200),
+        linkUrl: linkCheck.value,
         active: true,
-        displayOrder: Number.isFinite(bannerOrder) ? bannerOrder : banners.length,
+        displayOrder: clampedOrder,
       });
       handlePickBannerFile(null);
       if (bannerFileInputRef.current) bannerFileInputRef.current.value = '';
       setBannerTitle('');
       setBannerAltText('');
       setBannerLinkUrl('');
-      setBannerOrder(banners.length + 1);
-      setFeedback({
-        type: 'ok',
-        text: 'Banner subido a Google Drive y publicado debajo de los avisos en vivo.',
-      });
+      setBannerOrder(Math.min(1000, banners.length + 1));
+
+      if (uploaded.shareWarning) {
+        setFeedback({ type: 'ok', text: 'Banner subido y publicado (requiere revisar permiso público en Drive).' });
+        setBannerFeedback({
+          type: 'warn',
+          text: `Banner guardado y publicado. ${uploaded.shareWarning}`,
+          driveFileId: uploaded.fileId,
+        });
+      } else {
+        const msg = 'Banner subido a Google Drive y publicado debajo de los avisos en vivo.';
+        setFeedback({ type: 'ok', text: msg });
+        setBannerFeedback({ type: 'ok', text: msg, driveFileId: uploaded.fileId });
+      }
     } catch (err) {
-      if (err instanceof DriveAuthError) {
+      const isAuthErr = err instanceof DriveAuthError;
+      if (isAuthErr) {
         setDriveConnected(false);
       }
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'No se pudo subir el banner.',
-      });
+      const msg = err instanceof Error ? err.message : 'No se pudo subir el banner.';
+      setFeedback({ type: 'err', text: msg });
+      setBannerFeedback({ type: 'err', text: msg, needsDriveAuth: isAuthErr });
     } finally {
       setUploadingBanner(false);
+      setBannerUploadStep(null);
     }
   };
 
   const handleToggleBannerActive = async (banner: BannerRecord) => {
     setFeedback(null);
+    setBannerFeedback(null);
     try {
       await updateBannerRecord(banner.id, { active: !banner.active });
-      setFeedback({
-        type: 'ok',
-        text: banner.active
-          ? `Banner "${banner.title}" ocultado del sitio público.`
-          : `Banner "${banner.title}" visible nuevamente en el sitio público.`,
-      });
+      const msg = banner.active
+        ? `Banner "${banner.title}" ocultado del sitio público.`
+        : `Banner "${banner.title}" visible nuevamente en el sitio público.`;
+      setFeedback({ type: 'ok', text: msg });
+      setBannerFeedback({ type: 'ok', text: msg });
     } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'No se pudo actualizar el estado del banner.',
-      });
+      const msg = err instanceof Error ? err.message : 'No se pudo actualizar el estado del banner.';
+      setFeedback({ type: 'err', text: msg });
+      setBannerFeedback({ type: 'err', text: msg });
     }
   };
 
@@ -918,43 +1058,56 @@ export function AdminPanel({
     const nextCurrentOrder = neighbor.displayOrder === current.displayOrder ? targetIdx : neighbor.displayOrder;
     const nextNeighborOrder = neighbor.displayOrder === current.displayOrder ? index : current.displayOrder;
     setFeedback(null);
+    setBannerFeedback(null);
     try {
       await Promise.all([
         updateBannerRecord(current.id, { displayOrder: nextCurrentOrder }),
         updateBannerRecord(neighbor.id, { displayOrder: nextNeighborOrder }),
       ]);
     } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'No se pudo reordenar el banner.',
-      });
+      const msg = err instanceof Error ? err.message : 'No se pudo reordenar el banner.';
+      setFeedback({ type: 'err', text: msg });
+      setBannerFeedback({ type: 'err', text: msg });
     }
   };
 
   const handleSaveBannerEdit = async (bannerId: string) => {
     setFeedback(null);
+    setBannerFeedback(null);
+    const cleanTitle = editBannerTitle.trim();
+    if (cleanTitle.length < 2) {
+      const msg = 'El título debe tener al menos 2 caracteres.';
+      setFeedback({ type: 'err', text: msg });
+      setBannerFeedback({ type: 'err', text: msg });
+      return;
+    }
+    const linkCheck = normalizeBannerLinkUrl(editBannerLink);
+    if (!linkCheck.ok) {
+      setFeedback({ type: 'err', text: linkCheck.error });
+      setBannerFeedback({ type: 'err', text: linkCheck.error });
+      return;
+    }
     try {
       await updateBannerRecord(bannerId, {
-        title: editBannerTitle.trim(),
-        altText: editBannerTitle.trim(),
-        linkUrl: editBannerLink.trim(),
+        title: cleanTitle,
+        altText: cleanTitle.slice(0, 200),
+        linkUrl: linkCheck.value,
       });
       setEditingBannerId(null);
-      setFeedback({
-        type: 'ok',
-        text: 'Datos del banner actualizados.',
-      });
+      const msg = 'Datos del banner actualizados.';
+      setFeedback({ type: 'ok', text: msg });
+      setBannerFeedback({ type: 'ok', text: msg });
     } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'No se pudieron guardar los cambios.',
-      });
+      const msg = err instanceof Error ? err.message : 'No se pudieron guardar los cambios.';
+      setFeedback({ type: 'err', text: msg });
+      setBannerFeedback({ type: 'err', text: msg });
     }
   };
 
   const handleConfirmDeleteBanner = async (banner: BannerRecord) => {
     setDeletingBannerId(banner.id);
     setFeedback(null);
+    setBannerFeedback(null);
     let driveRemoved = false;
     let driveNote = '';
     const token = getDriveAccessToken();
@@ -975,17 +1128,15 @@ export function AdminPanel({
       }
       await deleteBannerRecord(banner.id);
       setConfirmDeleteBannerId(null);
-      setFeedback({
-        type: 'ok',
-        text: driveRemoved
-          ? `Banner "${banner.title}" eliminado del sitio y de Google Drive.`
-          : `Banner "${banner.title}" eliminado del sitio${driveNote}`,
-      });
+      const msg = driveRemoved
+        ? `Banner "${banner.title}" eliminado del sitio y de Google Drive.`
+        : `Banner "${banner.title}" eliminado del sitio${driveNote}`;
+      setFeedback({ type: 'ok', text: msg });
+      setBannerFeedback({ type: 'ok', text: msg });
     } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'No se pudo eliminar el banner.',
-      });
+      const msg = err instanceof Error ? err.message : 'No se pudo eliminar el banner.';
+      setFeedback({ type: 'err', text: msg });
+      setBannerFeedback({ type: 'err', text: msg });
     } finally {
       setDeletingBannerId(null);
     }
@@ -1005,7 +1156,7 @@ export function AdminPanel({
             {user.email}
           </div>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={handleExportOperationalReport}
@@ -1066,29 +1217,29 @@ export function AdminPanel({
         )}
 
         <div className="grid grid-cols-3 border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl divide-x divide-[#E2EAEA] dark:divide-[#1E3240] overflow-hidden bg-[#F4F7F7]/60 dark:bg-[#10202D]/40">
-          <div className="px-3 py-2.5">
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+          <div className="px-2 sm:px-3 py-2.5 min-w-0">
+            <div className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate">
               Vistas totales
             </div>
-            <div className="text-xl font-bold text-[#0B1F2E] dark:text-white font-mono-num leading-tight mt-0.5">
+            <div className="text-lg sm:text-xl font-bold text-[#0B1F2E] dark:text-white font-mono-num leading-tight mt-0.5 truncate">
               {(siteViewStats?.totalViews ?? 0).toLocaleString('es-MX')}
             </div>
           </div>
 
-          <div className="px-3 py-2.5">
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+          <div className="px-2 sm:px-3 py-2.5 min-w-0">
+            <div className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate">
               Vistas hoy
             </div>
-            <div className="text-xl font-bold text-emerald-700 dark:text-emerald-400 font-mono-num leading-tight mt-0.5">
+            <div className="text-lg sm:text-xl font-bold text-emerald-700 dark:text-emerald-400 font-mono-num leading-tight mt-0.5 truncate">
               {(siteViewStats?.todayViews ?? 0).toLocaleString('es-MX')}
             </div>
           </div>
 
-          <div className="px-3 py-2.5">
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+          <div className="px-2 sm:px-3 py-2.5 min-w-0">
+            <div className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate">
               Vistas Admin
             </div>
-            <div className="text-xl font-bold text-[#0B1F2E] dark:text-white font-mono-num leading-tight mt-0.5">
+            <div className="text-lg sm:text-xl font-bold text-[#0B1F2E] dark:text-white font-mono-num leading-tight mt-0.5 truncate">
               {(siteViewStats?.adminViews ?? 0).toLocaleString('es-MX')}
             </div>
           </div>
@@ -1142,7 +1293,7 @@ export function AdminPanel({
       </div>
 
       {/* Internal Admin Sub-Navigation */}
-      <div className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-1.5 grid grid-cols-2 sm:grid-cols-5 gap-1">
+      <div className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-1.5 flex flex-wrap gap-1">
         {(
           [
             ['resumen', `Resumen (${stats.totalRoutes})`],
@@ -1156,7 +1307,7 @@ export function AdminPanel({
             key={key}
             type="button"
             onClick={() => setSection(key)}
-            className={`py-2 px-2 rounded-xl text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+            className={`flex-1 min-w-[96px] py-2 px-2.5 rounded-xl text-xs font-semibold text-center cursor-pointer transition-colors whitespace-nowrap ${
               section === key
                 ? 'bg-[#00736B] text-white'
                 : 'text-slate-700 dark:text-slate-200 hover:bg-[#EDF2F2] dark:hover:bg-[#132635]'
@@ -1365,9 +1516,9 @@ export function AdminPanel({
                 return (
                   <div
                     key={r.code}
-                    className="border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl p-2.5 flex items-center justify-between gap-2 text-xs"
+                    className="border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
                   >
-                    <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="min-w-0 flex-1 basis-[170px] space-y-0.5">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span
                           className="px-1.5 py-0.5 rounded text-white border border-black/15 dark:border-zinc-400/70 text-[11px] font-bold shrink-0"
@@ -1514,7 +1665,7 @@ export function AdminPanel({
               <label className="text-xs font-semibold text-slate-700 dark:text-slate-200">
                 Frecuencia de paso (min)
               </label>
-              <div className="flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-1">
                 {[5, 8, 10, 12, 15, 20, 30].map((preset) => (
                   <button
                     key={preset}
@@ -1638,7 +1789,7 @@ export function AdminPanel({
             <button
               type="submit"
               disabled={savingCorrida}
-              className="flex-1 py-2 px-4 rounded-xl bg-[#00736B] text-white text-xs font-semibold hover:bg-[#005F58] dark:hover:bg-[#008C82] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="flex-1 min-w-[140px] py-2 px-4 rounded-xl bg-[#00736B] text-white text-xs font-semibold hover:bg-[#005F58] dark:hover:bg-[#008C82] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <Save className="w-4 h-4" />
               {savingCorrida ? 'Guardando...' : 'Guardar en vivo'}
@@ -2096,7 +2247,11 @@ export function AdminPanel({
               </div>
             )}
 
-            <form onSubmit={(e) => void handleUploadBannerSubmit(e)} className="space-y-2.5 pt-1">
+            <form
+              noValidate
+              onSubmit={(e) => void handleUploadBannerSubmit(e)}
+              className="space-y-2.5 pt-1"
+            >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
@@ -2118,7 +2273,8 @@ export function AdminPanel({
                     Enlace opcional (https://...)
                   </label>
                   <input
-                    type="url"
+                    type="text"
+                    inputMode="url"
                     maxLength={500}
                     value={bannerLinkUrl}
                     onChange={(e) => setBannerLinkUrl(e.target.value)}
@@ -2136,7 +2292,7 @@ export function AdminPanel({
                   <input
                     ref={bannerFileInputRef}
                     type="file"
-                    accept="image/*"
+                    accept="image/*,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.svg"
                     onChange={(e) => handlePickBannerFile(e.target.files?.[0] ?? null)}
                     className="w-full text-xs text-slate-700 dark:text-slate-200 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:bg-[#EDF2F2] dark:file:bg-[#10202D] file:text-[#0B1F2E] dark:file:text-white file:font-semibold file:cursor-pointer border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl p-1 bg-white dark:bg-[#07121A]"
                   />
@@ -2150,7 +2306,7 @@ export function AdminPanel({
                     min={0}
                     max={1000}
                     value={bannerOrder}
-                    onChange={(e) => setBannerOrder(Number(e.target.value))}
+                    onChange={(e) => setBannerOrder(Math.max(0, Number(e.target.value) || 0))}
                     className="w-full px-3 py-1.5 text-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl bg-white dark:bg-[#07121A] text-[#0B1F2E] dark:text-white"
                   />
                 </div>
@@ -2158,7 +2314,7 @@ export function AdminPanel({
 
               {bannerPreviewUrl && (
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                     <span>Vista previa (respeta proporción original)</span>
                     <button
                       type="button"
@@ -2181,13 +2337,54 @@ export function AdminPanel({
                 </div>
               )}
 
+              {bannerFeedback && (
+                <div
+                  role={bannerFeedback.type === 'err' ? 'alert' : 'status'}
+                  className={`rounded-xl border px-3 py-2 text-xs space-y-2 ${
+                    bannerFeedback.type === 'ok'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200'
+                      : bannerFeedback.type === 'warn'
+                        ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-700 text-amber-900 dark:text-amber-200'
+                        : 'bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-700 text-rose-900 dark:text-rose-200'
+                  }`}
+                >
+                  <div>{bannerFeedback.text}</div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {bannerFeedback.needsDriveAuth && onConnectGoogleDrive && (
+                      <button
+                        type="button"
+                        disabled={connectingDrive}
+                        onClick={() => void handleConnectDriveClick()}
+                        className="px-2.5 py-1 rounded-lg bg-[#00736B] hover:bg-[#005F58] text-white font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                      >
+                        <UploadCloud className="w-3.5 h-3.5" />
+                        {connectingDrive ? 'Conectando...' : 'Conectar Google Drive'}
+                      </button>
+                    )}
+                    {bannerFeedback.driveFileId && (
+                      <a
+                        href={`https://drive.google.com/file/d/${encodeURIComponent(bannerFeedback.driveFileId)}/view`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-semibold underline"
+                      >
+                        Abrir en Google Drive
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              )}
+
               <button
                 type="submit"
-                disabled={uploadingBanner || !bannerFile || !driveConnected}
+                disabled={uploadingBanner || !bannerFile}
                 className="w-full py-2 px-4 rounded-xl bg-[#00736B] hover:bg-[#005F58] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 <UploadCloud className="w-4 h-4" />
-                {uploadingBanner ? 'Subiendo a Google Drive...' : 'Subir y publicar banner'}
+                {uploadingBanner
+                  ? bannerUploadStep || 'Subiendo a Google Drive...'
+                  : 'Subir y publicar banner'}
               </button>
             </form>
           </div>
@@ -2203,21 +2400,13 @@ export function AdminPanel({
             ) : (
               <div className="space-y-2.5">
                 {banners.map((b, idx) => {
-                  const fallbackUrls = buildDriveImageUrls(b.driveFileId);
                   const isEditing = editingBannerId === b.id;
                   return (
                     <div
                       key={b.id}
                       className="border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl p-3 space-y-2 text-xs"
                     >
-                      <div className="rounded-xl overflow-hidden border border-[#E2EAEA] dark:border-[#1E3240] bg-[#F4F7F7] dark:bg-[#07121A]">
-                        <img
-                          src={b.imageUrl || fallbackUrls[0]}
-                          alt={b.altText || b.title}
-                          referrerPolicy="no-referrer"
-                          className="block w-full h-auto max-h-40 object-contain mx-auto"
-                        />
-                      </div>
+                      <AdminBannerThumb banner={b} />
 
                       {isEditing ? (
                         <div className="space-y-2">
@@ -2512,7 +2701,7 @@ export function AdminPanel({
                           ))}
                         </div>
 
-                        <div className="flex items-center gap-1">
+                        <div className="flex flex-wrap items-center gap-1">
                           <button
                             type="button"
                             onClick={() => handleConvertSuggestionToAlert(s)}

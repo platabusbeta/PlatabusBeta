@@ -661,13 +661,13 @@ export default function App() {
     <div className="min-h-screen bg-[#F4F7F7] dark:bg-[#07121A] text-[#0B1F2E] dark:text-white flex flex-col">
       {/* 3-Zone Top Header Bar */}
       <header className="bg-white/95 dark:bg-[#0B1B26]/95 backdrop-blur-sm border-b border-[#E2EAEA] dark:border-[#1E3240] sticky top-0 z-40">
-        <div className="max-w-[1480px] mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-4">
+        <div className="max-w-[1480px] mx-auto px-2.5 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-4">
           {/* Left: Clean Brand Wordmark Only */}
           <button
             type="button"
             onClick={() => setActiveTab('planner')}
             aria-label="PlataBús"
-            className="shrink-0 flex items-center h-7 sm:h-8 overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00736B]/40 rounded-lg"
+            className="min-w-0 shrink flex items-center h-7 sm:h-8 overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00736B]/40 rounded-lg"
           >
             <h1 className="sr-only">PlataBús</h1>
             <img
@@ -730,14 +730,14 @@ export default function App() {
           </nav>
 
           {/* Right: Accessibility Voice Mode, Contrast Blanco/Negro & Maps */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             <button
               type="button"
               onClick={handleToggleVoiceMode}
               aria-pressed={voiceMode}
               aria-label="Modo Voz para escuchar sin leer"
               title="Activar o desactivar lectura por voz"
-              className={`px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              className={`px-2 sm:px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                 voiceMode
                   ? 'bg-[#00736B] text-white border-[#00736B] hover:bg-[#005F58]'
                   : 'bg-white dark:bg-[#10202D] text-[#0B1F2E] dark:text-white border-[#DCE6E6] dark:border-[#1E3240] hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D]'
@@ -753,7 +753,7 @@ export default function App() {
               aria-pressed={themeMode === 'negro'}
               aria-label={`Cambiar contraste, modo actual ${themeMode === 'negro' ? 'Negro' : 'Blanco'}`}
               title="Alternar contraste Blanco / Negro"
-              className={`px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              className={`px-2 sm:px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                 themeMode === 'negro'
                   ? 'bg-[#10202D] text-teal-200 border-[#2A475A] hover:bg-[#172C3D]'
                   : 'bg-white text-[#0B1F2E] border-[#DCE6E6] hover:bg-[#F4F7F7]'
@@ -770,7 +770,7 @@ export default function App() {
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Abrir Google Maps"
-              className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#00736B] hover:bg-[#005F58] text-white border border-[#00736B] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs transition-colors"
+              className="px-2 sm:px-3 py-1.5 rounded-xl bg-[#00736B] hover:bg-[#005F58] text-white border border-[#00736B] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs transition-colors"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Google Maps</span>
@@ -796,7 +796,7 @@ export default function App() {
                 setActiveTab(id);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className={`px-3 py-1.5 rounded-xl text-[11px] font-semibold whitespace-nowrap text-center cursor-pointer transition-colors ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] font-semibold whitespace-nowrap text-center cursor-pointer transition-colors ${
                 activeTab === id
                   ? 'bg-[#00736B] text-white shadow-2xs'
                   : 'bg-[#F4F7F7] dark:bg-[#10202D] text-[#0B1F2E] dark:text-slate-200 hover:bg-[#E6EEEE]'
@@ -892,14 +892,14 @@ export default function App() {
                 <CheckCircle2 className="w-4 h-4 text-[#00736B] dark:text-teal-400 shrink-0" />
               )}
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-                <h2 className="text-xs sm:text-[13px] font-semibold text-[#0B1F2E] dark:text-white whitespace-nowrap">
+                <h2 className="text-xs sm:text-[13px] font-semibold text-[#0B1F2E] dark:text-white sm:whitespace-nowrap">
                   {activeAnnouncements.length > 0
                     ? hasCriticalAlert
                       ? 'Alerta en vivo del servicio'
                       : 'Avisos en Vivo del Servicio'
                     : 'Servicio operando con normalidad'}
                 </h2>
-                <span className="text-xs text-slate-500 dark:text-slate-300 truncate">
+                <span className="text-xs text-slate-500 dark:text-slate-300 truncate max-w-full">
                   {activeAnnouncements.length > 0
                     ? `· ${activeAnnouncements.length} aviso${activeAnnouncements.length === 1 ? '' : 's'} vigente${activeAnnouncements.length === 1 ? '' : 's'}${!alertsExpanded && activeAnnouncements[0] ? ` — ${activeAnnouncements[0].title}` : ''}`
                     : '· 30 rutas y 2 terminales · Gratuito ($0 MXN)'}
@@ -907,7 +907,7 @@ export default function App() {
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+            <div className="flex items-center gap-1.5 flex-wrap w-full sm:w-auto">
               {activeAnnouncements.length > 0 && (
                 <button
                   type="button"
@@ -1325,7 +1325,7 @@ export default function App() {
             onToggleFavoriteStop={handleToggleFavoriteStop}
             favoriteStopCodes={favoriteStopCodes}
             floatingControls={
-              <div className="bg-white/95 dark:bg-[#0D1B26]/95 backdrop-blur-md border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-md px-2.5 py-1.5 flex flex-nowrap overflow-x-auto lg:flex-wrap lg:overflow-visible items-center gap-x-2.5 gap-y-1.5 max-w-[calc(100vw-6.5rem)] lg:max-w-full">
+              <div className="bg-white/95 dark:bg-[#0D1B26]/95 backdrop-blur-md border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-md px-2.5 py-1.5 flex flex-nowrap overflow-x-auto lg:flex-wrap lg:overflow-visible items-center gap-x-2.5 gap-y-1.5 max-w-full">
                 <div className="flex flex-nowrap lg:flex-wrap items-center gap-1.5 shrink-0">
                   <button
                     type="button"
@@ -1567,9 +1567,9 @@ export default function App() {
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
+                <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto min-w-0 max-w-full">
                   {previewRouteTracesCount > 1 && (
-                    <div className="inline-flex rounded-xl border border-[#DCE6E6] dark:border-[#1E3240] overflow-hidden">
+                    <div className="inline-flex rounded-xl border border-[#DCE6E6] dark:border-[#1E3240] overflow-hidden shrink-0">
                       {(['all', 1, 2] as const).map((v) => (
                         <button
                           key={String(v)}

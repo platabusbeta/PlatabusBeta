@@ -9,6 +9,7 @@
     background-color: #f4f7f7;
     color: #0b1f2e;
     -webkit-font-smoothing: antialiased;
+    overflow-x: clip;
   }
 
   html.dark,

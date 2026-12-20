@@ -170,11 +170,11 @@ export function DynamicHighlightsBar({
         <button
           type="button"
           onClick={onExploreAllRoutes}
-          className="text-left px-5 py-4 hover:bg-[#F4F7F7] dark:hover:bg-[#132635]/70 transition-colors cursor-pointer group"
+          className="text-left px-3.5 sm:px-5 py-3.5 sm:py-4 hover:bg-[#F4F7F7] dark:hover:bg-[#132635]/70 transition-colors cursor-pointer group"
         >
           <div className="text-xs text-slate-500 dark:text-slate-400">Rutas activas</div>
-          <div className="mt-1 flex items-baseline justify-between gap-2">
-            <span className="text-2xl font-bold tracking-tight text-[#0B1F2E] dark:text-white font-mono-num">
+          <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+            <span className="text-xl sm:text-2xl font-bold tracking-tight text-[#0B1F2E] dark:text-white font-mono-num">
               {totalRoutes}
             </span>
             <span className="text-xs text-slate-500 dark:text-slate-400 group-hover:text-[#0B1F2E] dark:group-hover:text-white inline-flex items-center gap-0.5 transition-colors">
@@ -186,11 +186,11 @@ export function DynamicHighlightsBar({
         <button
           type="button"
           onClick={onOpenColonias}
-          className="text-left px-5 py-4 hover:bg-[#F4F7F7] dark:hover:bg-[#132635]/70 transition-colors cursor-pointer group"
+          className="text-left px-3.5 sm:px-5 py-3.5 sm:py-4 hover:bg-[#F4F7F7] dark:hover:bg-[#132635]/70 transition-colors cursor-pointer group"
         >
           <div className="text-xs text-slate-500 dark:text-slate-400">Paradas mapeadas</div>
-          <div className="mt-1 flex items-baseline justify-between gap-2">
-            <span className="text-2xl font-bold tracking-tight text-[#0B1F2E] dark:text-white font-mono-num">
+          <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+            <span className="text-xl sm:text-2xl font-bold tracking-tight text-[#0B1F2E] dark:text-white font-mono-num">
               {totalStops.toLocaleString('es-MX')}
             </span>
             <span className="text-xs text-slate-500 dark:text-slate-400 group-hover:text-[#0B1F2E] dark:group-hover:text-white inline-flex items-center gap-0.5 transition-colors">
@@ -202,11 +202,11 @@ export function DynamicHighlightsBar({
         <button
           type="button"
           onClick={() => onQuickTrip('TERM-HG', 'TERM-GPE')}
-          className="text-left px-5 py-4 hover:bg-[#F4F7F7] dark:hover:bg-[#132635]/70 transition-colors cursor-pointer group"
+          className="text-left px-3.5 sm:px-5 py-3.5 sm:py-4 hover:bg-[#F4F7F7] dark:hover:bg-[#132635]/70 transition-colors cursor-pointer group"
         >
           <div className="text-xs text-slate-500 dark:text-slate-400">Terminales principales</div>
-          <div className="mt-1 flex items-baseline justify-between gap-2">
-            <span className="text-2xl font-bold tracking-tight text-[#0B1F2E] dark:text-white font-mono-num">
+          <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+            <span className="text-xl sm:text-2xl font-bold tracking-tight text-[#0B1F2E] dark:text-white font-mono-num">
               2
             </span>
             <span className="text-xs text-slate-500 dark:text-slate-400 group-hover:text-[#0B1F2E] dark:group-hover:text-white inline-flex items-center gap-0.5 transition-colors">
@@ -218,11 +218,11 @@ export function DynamicHighlightsBar({
         <button
           type="button"
           onClick={onOpenTutorial}
-          className="text-left px-5 py-4 hover:bg-[#F4F7F7] dark:hover:bg-[#132635]/70 transition-colors cursor-pointer group"
+          className="text-left px-3.5 sm:px-5 py-3.5 sm:py-4 hover:bg-[#F4F7F7] dark:hover:bg-[#132635]/70 transition-colors cursor-pointer group"
         >
           <div className="text-xs text-slate-500 dark:text-slate-400">Costo del servicio</div>
-          <div className="mt-1 flex items-baseline justify-between gap-2">
-            <span className="text-2xl font-bold tracking-tight text-emerald-700 dark:text-emerald-400 font-mono-num">
+          <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+            <span className="text-xl sm:text-2xl font-bold tracking-tight text-emerald-700 dark:text-emerald-400 font-mono-num">
               $0 MXN
             </span>
             <span className="text-xs text-slate-500 dark:text-slate-400 group-hover:text-[#0B1F2E] dark:group-hover:text-white inline-flex items-center gap-0.5 transition-colors">
@@ -332,7 +332,7 @@ export function DynamicHighlightsBar({
             </p>
           </div>
 
-          <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#EDF2F2] dark:border-[#1E3240]/80">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#EDF2F2] dark:border-[#1E3240]/80">
             <div className="flex items-center gap-1.5" role="tablist" aria-label="Elegir dato">
               {facts.map((f, i) => (
                 <button

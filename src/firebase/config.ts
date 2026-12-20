@@ -20,7 +20,7 @@ export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 SCOPES.forEach((scope) => googleProvider.addScope(scope));
 googleProvider.setCustomParameters({
-  prompt: 'select_account',
+  prompt: 'select_account consent',
 });
 
 // In-memory cache ONLY (never localStorage or sessionStorage)

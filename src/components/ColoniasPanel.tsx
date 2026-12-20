@@ -177,8 +177,8 @@ export function ColoniasPanel({
                   : 'border-[#E2EAEA] dark:border-[#1E3240]'
               }`}
             >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0 flex-1 basis-[170px]">
                   <h3 className="text-sm font-bold text-[#0B1F2E] dark:text-white">{col.name}</h3>
                   <div className="text-[11px] font-medium text-slate-500 dark:text-slate-300">
                     {col.municipality}
@@ -191,7 +191,7 @@ export function ColoniasPanel({
                     )}
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => {

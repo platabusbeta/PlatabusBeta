@@ -2,10 +2,27 @@ const DRIVE_FOLDER_NAME = 'PlataBús Banners';
 const DRIVE_FILES_API = 'https://www.googleapis.com/drive/v3/files';
 const DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3/files';
 
+const EXTENSION_MIME_MAP: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.bmp': 'image/bmp',
+  '.avif': 'image/avif',
+  '.svg': 'image/svg+xml',
+  '.tif': 'image/tiff',
+  '.tiff': 'image/tiff',
+  '.heic': 'image/heic',
+  '.heif': 'image/heif',
+};
+
 export interface DriveUploadResult {
   fileId: string;
   imageUrl: string;
   fileName: string;
+  sharedPublicly: boolean;
+  shareWarning?: string;
 }
 
 export function buildDriveImageUrls(fileId: string): string[] {
@@ -21,16 +38,133 @@ export function buildPrimaryDriveImageUrl(fileId: string): string {
   return buildDriveImageUrls(fileId)[0];
 }
 
+export function inferImageMimeType(file: Pick<File, 'name' | 'type'>): string | null {
+  const rawType = (file.type || '').trim().toLowerCase();
+  if (rawType.startsWith('image/')) {
+    return rawType;
+  }
+  const match = (file.name || '').toLowerCase().match(/\.[a-z0-9]+$/);
+  if (match && EXTENSION_MIME_MAP[match[0]]) {
+    return EXTENSION_MIME_MAP[match[0]];
+  }
+  return null;
+}
+
+/**
+ * Builds an RFC 2387 `multipart/related` request body required by Google Drive API v3
+ * (`uploadType=multipart`). Using `FormData` sends `multipart/form-data`, which Drive rejects
+ * or misparses.
+ */
+export function buildDriveMultipartBody(
+  metadata: { name: string; mimeType: string; parents?: string[] },
+  fileBlob: Blob,
+  mimeType: string,
+  boundary = `platabus_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
+): { contentType: string; body: Blob } {
+  const metaPart =
+    `--${boundary}\r\n` +
+    `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
+    `${JSON.stringify(metadata)}\r\n` +
+    `--${boundary}\r\n` +
+    `Content-Type: ${mimeType}\r\n\r\n`;
+  const closingPart = `\r\n--${boundary}--`;
+  return {
+    contentType: `multipart/related; boundary=${boundary}`,
+    body: new Blob([metaPart, fileBlob, closingPart], {
+      type: `multipart/related; boundary=${boundary}`,
+    }),
+  };
+}
+
 export class DriveAuthError extends Error {
-  constructor(message = 'Tu sesión de Google Drive expiró. Vuelve a conectar Google Drive para continuar.') {
+  constructor(
+    message = 'Tu sesión de Google Drive expiró o no tiene permisos. Haz clic en "Conectar Google Drive" y acepta el acceso a archivos.'
+  ) {
     super(message);
     this.name = 'DriveAuthError';
   }
 }
 
+interface ParsedDriveError {
+  message: string;
+  reasons: string[];
+}
+
+export function parseDriveApiError(rawText: string, status: number): ParsedDriveError {
+  let message = '';
+  const reasons: string[] = [];
+  if (rawText) {
+    try {
+      const json = JSON.parse(rawText) as {
+        error?: {
+          message?: string;
+          status?: string;
+          errors?: Array<{ reason?: string; message?: string }>;
+          details?: Array<{ reason?: string }>;
+        };
+      };
+      if (json.error?.message) message = json.error.message;
+      if (json.error?.status) reasons.push(json.error.status);
+      for (const e of json.error?.errors ?? []) {
+        if (e.reason) reasons.push(e.reason);
+      }
+      for (const d of json.error?.details ?? []) {
+        if (d.reason) reasons.push(d.reason);
+      }
+    } catch {
+      message = rawText.slice(0, 180);
+    }
+  }
+  return {
+    message: message || `Error HTTP ${status} de Google Drive`,
+    reasons,
+  };
+}
+
+function throwForDriveResponse(status: number, rawText: string, actionLabel: string): never {
+  const parsed = parseDriveApiError(rawText, status);
+  const reasonsLower = parsed.reasons.map((r) => r.toLowerCase());
+  const msgLower = parsed.message.toLowerCase();
+
+  if (status === 401) {
+    throw new DriveAuthError();
+  }
+  if (
+    status === 403 &&
+    (reasonsLower.includes('access_token_scope_insufficient') ||
+      reasonsLower.includes('insufficientpermissions') ||
+      msgLower.includes('insufficient authentication scopes') ||
+      msgLower.includes('insufficient permission'))
+  ) {
+    throw new DriveAuthError(
+      'Falta el permiso de Google Drive en tu sesión. Haz clic en "Conectar Google Drive" y marca la casilla de permiso para archivos.'
+    );
+  }
+  if (
+    status === 403 &&
+    (reasonsLower.includes('accessnotconfigured') ||
+      reasonsLower.includes('service_disabled') ||
+      msgLower.includes('google drive api has not been used') ||
+      msgLower.includes('is disabled'))
+  ) {
+    throw new Error(
+      'La API de Google Drive no está habilitada todavía en el proyecto de Google Cloud. Actívala en la consola de Google Cloud y vuelve a intentar.'
+    );
+  }
+  if (
+    status === 403 &&
+    (reasonsLower.includes('storagequotaexceeded') || msgLower.includes('storage quota'))
+  ) {
+    throw new Error('Tu cuenta de Google Drive no tiene espacio disponible para subir la imagen.');
+  }
+
+  throw new Error(`${actionLabel} (${status}): ${parsed.message}`);
+}
+
 async function ensureDriveFolder(accessToken: string): Promise<string | null> {
+  const escapedName = DRIVE_FOLDER_NAME.replace(/'/g, "\\'");
   const query = encodeURIComponent(
-    `name = '${DRIVE_FOLDER_NAME}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`
+    `name = '${escapedName}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`
   );
   const searchRes = await fetch(
     `${DRIVE_FILES_API}?q=${query}&fields=files(id,name)&pageSize=1`,
@@ -38,12 +172,17 @@ async function ensureDriveFolder(accessToken: string): Promise<string | null> {
       headers: { Authorization: `Bearer ${accessToken}` },
     }
   );
-  if (searchRes.status === 401) throw new DriveAuthError();
-  if (searchRes.ok) {
-    const data = (await searchRes.json()) as { files?: Array<{ id: string }> };
-    if (data.files && data.files.length > 0) {
-      return data.files[0].id;
+  if (!searchRes.ok) {
+    const errText = await searchRes.text().catch(() => '');
+    if (searchRes.status === 401 || searchRes.status === 403) {
+      throwForDriveResponse(searchRes.status, errText, 'No se pudo acceder a Google Drive');
     }
+    return null;
+  }
+
+  const data = (await searchRes.json()) as { files?: Array<{ id: string }> };
+  if (data.files && data.files.length > 0) {
+    return data.files[0].id;
   }
 
   const createRes = await fetch(DRIVE_FILES_API, {
@@ -57,8 +196,17 @@ async function ensureDriveFolder(accessToken: string): Promise<string | null> {
       mimeType: 'application/vnd.google-apps.folder',
     }),
   });
-  if (createRes.status === 401) throw new DriveAuthError();
-  if (!createRes.ok) return null;
+  if (!createRes.ok) {
+    const errText = await createRes.text().catch(() => '');
+    if (createRes.status === 401 || createRes.status === 403) {
+      throwForDriveResponse(
+        createRes.status,
+        errText,
+        'No se pudo crear la carpeta en Google Drive'
+      );
+    }
+    return null;
+  }
   const folder = (await createRes.json()) as { id?: string };
   return folder.id ?? null;
 }
@@ -68,12 +216,18 @@ export async function uploadBannerToDrive(
   accessToken: string,
   bannerTitle?: string
 ): Promise<DriveUploadResult> {
-  if (!file.type.startsWith('image/')) {
-    throw new Error('Selecciona un archivo de imagen válido (PNG, JPG, WebP, GIF, etc.).');
+  const mimeType = inferImageMimeType(file);
+  if (!mimeType) {
+    throw new Error(
+      'Selecciona una imagen válida (PNG, JPG, WebP, GIF, BMP, AVIF o SVG).'
+    );
   }
   const MAX_BYTES = 15 * 1024 * 1024;
   if (file.size > MAX_BYTES) {
     throw new Error('La imagen supera el límite de 15 MB.');
+  }
+  if (file.size === 0) {
+    throw new Error('El archivo seleccionado está vacío.');
   }
 
   const folderId = await ensureDriveFolder(accessToken);
@@ -86,52 +240,69 @@ export async function uploadBannerToDrive(
 
   const metadata: { name: string; mimeType: string; parents?: string[] } = {
     name: safeName,
-    mimeType: file.type,
+    mimeType,
   };
   if (folderId) {
     metadata.parents = [folderId];
   }
 
-  const form = new FormData();
-  form.append(
-    'metadata',
-    new Blob([JSON.stringify(metadata)], { type: 'application/json' })
-  );
-  form.append('file', file);
-
+  const { contentType, body } = buildDriveMultipartBody(metadata, file, mimeType);
   const uploadRes = await fetch(
     `${DRIVE_UPLOAD_API}?uploadType=multipart&fields=id,name,mimeType`,
     {
       method: 'POST',
-      headers: { Authorization: `Bearer ${accessToken}` },
-      body: form,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': contentType,
+      },
+      body,
     }
   );
-  if (uploadRes.status === 401) throw new DriveAuthError();
   if (!uploadRes.ok) {
     const errText = await uploadRes.text().catch(() => '');
-    throw new Error(`Error al subir la imagen a Google Drive (${uploadRes.status}): ${errText.slice(0, 140)}`);
+    throwForDriveResponse(uploadRes.status, errText, 'Error al subir la imagen a Google Drive');
   }
-  const uploaded = (await uploadRes.json()) as { id: string; name: string };
+  const uploaded = (await uploadRes.json()) as { id?: string; name?: string };
+  if (!uploaded.id) {
+    throw new Error('Google Drive no devolvió el identificador del archivo subido.');
+  }
 
-  // Make the banner readable by anyone with the link so public visitors can see it
-  const permRes = await fetch(`${DRIVE_FILES_API}/${encodeURIComponent(uploaded.id)}/permissions`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      role: 'reader',
-      type: 'anyone',
-    }),
-  });
-  if (permRes.status === 401) throw new DriveAuthError();
+  // Try making the banner readable by anyone with the link so public visitors can view it
+  let sharedPublicly = false;
+  let shareWarning: string | undefined;
+  const permRes = await fetch(
+    `${DRIVE_FILES_API}/${encodeURIComponent(uploaded.id)}/permissions`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        role: 'reader',
+        type: 'anyone',
+      }),
+    }
+  );
+
+  if (permRes.ok) {
+    sharedPublicly = true;
+  } else if (permRes.status === 401) {
+    throw new DriveAuthError();
+  } else {
+    const permErrText = await permRes.text().catch(() => '');
+    const parsed = parseDriveApiError(permErrText, permRes.status);
+    shareWarning =
+      `Tu cuenta de Google Drive restringió compartir el archivo públicamente (${parsed.message}). ` +
+      'Ábrelo en Drive con el ícono de enlace y cambia el acceso a "Cualquier persona con el enlace" (Lector) si deseas que todos los visitantes lo vean.';
+  }
 
   return {
     fileId: uploaded.id,
     imageUrl: buildPrimaryDriveImageUrl(uploaded.id),
-    fileName: uploaded.name,
+    fileName: uploaded.name || safeName,
+    sharedPublicly,
+    shareWarning,
   };
 }
 
@@ -143,7 +314,13 @@ export async function deleteBannerFromDrive(
     method: 'DELETE',
     headers: { Authorization: `Bearer ${accessToken}` },
   });
-  if (res.status === 401) throw new DriveAuthError();
   if (res.status === 404) return true;
-  return res.ok;
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    if (res.status === 401 || res.status === 403) {
+      throwForDriveResponse(res.status, errText, 'No se pudo eliminar el archivo de Google Drive');
+    }
+    return false;
+  }
+  return true;
 }

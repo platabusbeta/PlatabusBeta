@@ -12,10 +12,16 @@ function BannerImage({ banner }: { banner: BannerRecord }) {
     new Set([banner.imageUrl, ...buildDriveImageUrls(banner.driveFileId)].filter(Boolean))
   );
   const [idx, setIdx] = useState(0);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     setIdx(0);
+    setFailed(false);
   }, [banner.id, banner.imageUrl, banner.driveFileId]);
+
+  if (failed) {
+    return null;
+  }
 
   const src = candidates[idx] ?? banner.imageUrl;
 
@@ -28,6 +34,8 @@ function BannerImage({ banner }: { banner: BannerRecord }) {
       onError={() => {
         if (idx < candidates.length - 1) {
           setIdx((prev) => prev + 1);
+        } else {
+          setFailed(true);
         }
       }}
       className="block w-full h-auto object-contain bg-white dark:bg-[#0D1B26]"

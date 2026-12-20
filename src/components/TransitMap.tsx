@@ -891,7 +891,7 @@ export function TransitMap({
     >
       {/* Map top overlay controls */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-white/95 dark:bg-[#0D1B26]/95 backdrop-blur-sm border-b border-[#E2EAEA] dark:border-[#1E3240] z-20">
-        <div className="flex items-center gap-1.5 overflow-x-auto">
+        <div className="flex items-center gap-1.5 overflow-x-auto min-w-0 max-w-full">
           <Layers className="w-4 h-4 text-[#00736B] dark:text-teal-400 shrink-0" />
           {(Object.keys(BASEMAPS) as BasemapId[]).map((id) => (
             <button
@@ -909,7 +909,7 @@ export function TransitMap({
           ))}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 max-w-full">
           {pickTarget && (
             <button
               type="button"
@@ -993,8 +993,8 @@ export function TransitMap({
       {/* Map canvas with optional floating layer controls */}
       <div className="relative flex-1 flex flex-col min-h-0">
         {floatingControls && (
-          <div className="absolute top-3 left-14 right-3 z-20 pointer-events-none flex justify-start">
-            <div className="pointer-events-auto max-w-full">
+          <div className="absolute top-3 left-12 right-2 sm:left-14 sm:right-3 z-20 pointer-events-none flex justify-start">
+            <div className="pointer-events-auto max-w-full min-w-0">
               {floatingControls}
             </div>
           </div>
