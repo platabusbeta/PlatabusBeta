@@ -2,11 +2,11 @@ import { RouteMeta } from '../types/transit';
 
 export const MAX_AFFECTED_ROUTES = 30;
 
-export type RouteFilterGroup = 'all' | 'troncal' | 'alimentadora' | 'auxiliares' | 'aeropuerto';
-export type RouteBatchPreset = 'all' | 'troncal' | 'alimentadora' | 'auxiliares' | 'aeropuerto' | 'clear';
+export type RouteFilterGroup = 'all' | 'troncal' | 'alimentadora' | 'auxiliares' | 'aeropuerto' | 'suburbana';
+export type RouteBatchPreset = 'all' | 'troncal' | 'alimentadora' | 'auxiliares' | 'aeropuerto' | 'suburbana' | 'clear';
 
 export interface FleetUnitGuide {
-  id: 'troncal' | 'alimentadora' | 'centro' | 'aeropuerto';
+  id: 'troncal' | 'alimentadora' | 'centro' | 'aeropuerto' | 'suburbana';
   title: string;
   badge: string;
   colorHex: string;
@@ -82,6 +82,22 @@ export const FLEET_UNIT_GUIDE: FleetUnitGuide[] = [
       'Sale de Terminal Zacatecas por Carretera Federal 45, realiza parada oficial en Parque Industrial de Calera (Sumar I) y continúa al Aeropuerto Internacional (ZCL). Trazado color negro en el mapa.',
     routeCodesHint: 'Ruta negra en el mapa: SU01 (Terminal Zacatecas ↔ Parque Industrial ↔ Aeropuerto).',
   },
+  {
+    id: 'suburbana',
+    title: 'Camiones Suburbanos · Trancoso y Tacoaleche',
+    badge: 'SU02 (Azul) · SU03 (Morado)',
+    colorHex: '#2563EB',
+    imageUrl: '/assets/aistudio/image__3__71bb6646.png',
+    imageAlt: 'Autobús suburbano PlataBús para las rutas intermunicipales SU02 Trancoso y SU03 Tacoaleche',
+    visualCues: [
+      'SU02 (Azul): Trancoso ↔ 11ª Zona Militar ↔ 5 de Mayo (Gorditas Doña Julia) ↔ Calle Telégrafos.',
+      'SU03 (Morado): Tacoaleche / Zóquite / Santa Mónica (Carretera 175) ↔ 11ª Zona Militar ↔ Telégrafos.',
+      'Separadas de la ruta ejecutiva negra SU01 Aeropuerto.',
+    ],
+    serviceScope:
+      'Servicios intermunicipales de ida y vuelta hacia Guadalupe. SU03 enlaza también con El Bordo de Buenavista, Santa Rita, El Lampotal, San José de la Era y Pozo de Gamboa.',
+    routeCodesHint: 'Azul: SU02 (Trancoso) · Morado: SU03 (Tacoaleche).',
+  },
 ];
 
 export function normalizeRouteFilterText(raw: string): string {
@@ -103,6 +119,7 @@ export function filterCatalogRoutes(
     if (group === 'alimentadora' && r.category !== 'alimentadora') return false;
     if (group === 'auxiliares' && r.htmlGroup !== 'Auxiliares') return false;
     if (group === 'aeropuerto' && r.category !== 'aeropuerto') return false;
+    if (group === 'suburbana' && r.category !== 'suburbana') return false;
     if (!q) return true;
     return (
       normalizeRouteFilterText(r.code).includes(q) ||

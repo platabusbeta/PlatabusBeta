@@ -1,4 +1,4 @@
-import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
+import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import {
   AlertCircle,
   AlertTriangle,
@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BannerStrip } from './components/BannerStrip';
 import { ColoniasPanel } from './components/ColoniasPanel';
 import { DynamicHighlightsBar } from './components/DynamicHighlightsBar';
 import { RoutesAndAlertsPanel } from './components/RoutesAndAlertsPanel';
@@ -29,18 +30,25 @@ import { TransitMap } from './components/TransitMap';
 import { TripPlannerPanel } from './components/TripPlannerPanel';
 import { TutorialPanel } from './components/TutorialPanel';
 import { PLATABUS_NETWORK, ROUTE_BY_CODE, ROUTE_CATALOG } from './data/platabusNetwork';
-import { ADMIN_EMAIL, auth, googleProvider } from './firebase/config';
+import {
+  ADMIN_EMAIL,
+  auth,
+  clearDriveAccessToken,
+  signInWithGoogleDrive,
+} from './firebase/config';
 import {
   recordAdminPanelView,
   recordPublicSiteView,
   refreshSiteViewsSnapshot,
   subscribeToAnnouncements,
+  subscribeToBanners,
   subscribeToCorridas,
   subscribeToSiteViews,
   subscribeToSuggestions,
 } from './firebase/transitService';
 import {
   AnnouncementRecord,
+  BannerRecord,
   CorridaRecord,
   MapFocusTarget,
   RouteCategory,
@@ -107,11 +115,12 @@ export default function App() {
   const voiceModeRef = useRef(voiceMode);
   voiceModeRef.current = voiceMode;
 
-  // Map filters (3 route categories: Alimentadoras/Auxiliares Rosa, Troncales Verde & Aeropuerto Negro)
+  // Map filters (4 route categories: Alimentadoras/Auxiliares Rosa, Troncales Verde, Aeropuerto Negro & Suburbanas Azul)
   const [visibleCategories, setVisibleCategories] = useState<Record<RouteCategory, boolean>>({
     alimentadora: true,
     troncal: true,
     aeropuerto: true,
+    suburbana: true,
   });
   const [showExistingStops, setShowExistingStops] = useState(true);
   const [showProposedStops, setShowProposedStops] = useState(true);
@@ -174,6 +183,7 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [liveCorridas, setLiveCorridas] = useState<Record<string, CorridaRecord>>({});
   const [announcements, setAnnouncements] = useState<AnnouncementRecord[]>([]);
+  const [banners, setBanners] = useState<BannerRecord[]>([]);
   const [suggestions, setSuggestions] = useState<SuggestionRecord[]>([]);
   const [siteViewStats, setSiteViewStats] = useState<SiteViewStats | null>(null);
   const [siteViewError, setSiteViewError] = useState<string | null>(null);
@@ -239,6 +249,11 @@ export default function App() {
       (items) => setAnnouncements(items),
       () => {}
     );
+    const unsubBanners = subscribeToBanners(
+      isAdmin,
+      (items) => setBanners(items),
+      () => {}
+    );
     const unsubSuggestions = isAdmin
       ? subscribeToSuggestions(
           (items) => setSuggestions(items),
@@ -261,6 +276,7 @@ export default function App() {
     return () => {
       unsubCorridas();
       unsubAlerts();
+      unsubBanners();
       unsubSuggestions();
       unsubSiteViews();
     };
@@ -291,6 +307,11 @@ export default function App() {
   const activeAnnouncements = useMemo(
     () => announcements.filter((a) => a.active),
     [announcements]
+  );
+
+  const activeBanners = useMemo(
+    () => banners.filter((b) => b.active),
+    [banners]
   );
 
   const categoryCounts = useMemo(() => getRouteCategoryCounts(), []);
@@ -550,10 +571,11 @@ export default function App() {
   };
 
   const handleSignInGoogle = async () => {
-    await signInWithPopup(auth, googleProvider);
+    await signInWithGoogleDrive();
   };
 
   const handleSignOut = async () => {
+    clearDriveAccessToken();
     await signOut(auth);
     handleExitAdminToPublic();
   };
@@ -880,7 +902,7 @@ export default function App() {
                 <span className="text-xs text-slate-500 dark:text-slate-300 truncate">
                   {activeAnnouncements.length > 0
                     ? `· ${activeAnnouncements.length} aviso${activeAnnouncements.length === 1 ? '' : 's'} vigente${activeAnnouncements.length === 1 ? '' : 's'}${!alertsExpanded && activeAnnouncements[0] ? ` — ${activeAnnouncements[0].title}` : ''}`
-                    : '· 28 rutas y 2 terminales · Gratuito ($0 MXN)'}
+                    : '· 30 rutas y 2 terminales · Gratuito ($0 MXN)'}
                 </span>
               </div>
             </div>
@@ -1112,6 +1134,9 @@ export default function App() {
         )}
       </section>
 
+      {/* Google Drive-hosted Banners (any size / natural aspect ratio) */}
+      <BannerStrip banners={activeBanners} />
+
       {/* Main Content Workspace */}
       <main className="flex-1 max-w-[1480px] w-full mx-auto px-3 sm:px-6 py-3.5 grid grid-cols-1 lg:grid-cols-[440px_1fr] gap-5 items-start">
         {/* Left Workspace Column */}
@@ -1250,6 +1275,7 @@ export default function App() {
                 isAdmin={isAdmin}
                 liveCorridas={liveCorridas}
                 announcements={announcements}
+                banners={banners}
                 suggestions={suggestions}
                 siteViewStats={siteViewStats}
                 siteViewError={siteViewError}
@@ -1265,6 +1291,7 @@ export default function App() {
                   }
                 }}
                 onSignInGoogle={handleSignInGoogle}
+                onConnectGoogleDrive={handleSignInGoogle}
                 onSignOut={handleSignOut}
                 onBackToPublic={handleExitAdminToPublic}
               />
@@ -1338,6 +1365,19 @@ export default function App() {
                   >
                     Aeropuerto ({categoryCounts.aeropuerto})
                   </button>
+
+                  <button
+                    type="button"
+                    onClick={() => toggleCategory('suburbana')}
+                    aria-pressed={visibleCategories.suburbana}
+                    className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer border transition-colors whitespace-nowrap shrink-0 ${
+                      visibleCategories.suburbana
+                        ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                        : 'bg-[#F4F7F7] dark:bg-[#10202D] text-[#0B1F2E] dark:text-slate-300 border-[#DCE6E6] dark:border-[#1E3240]'
+                    }`}
+                  >
+                    Suburbanas ({categoryCounts.suburbana})
+                  </button>
                 </div>
 
                 <div className="w-px h-4 bg-[#E2EAEA] dark:bg-[#1E3240] shrink-0" />
@@ -1405,6 +1445,7 @@ export default function App() {
                     ['alimentadora', 'Alimentadoras (25)'],
                     ['troncal', 'Troncales (2)'],
                     ['aeropuerto', 'Aeropuerto (1)'],
+                    ['suburbana', 'Suburbanas (2)'],
                     ['auxiliares', 'Auxiliares (2)'],
                     ['all', `Todas (${ROUTE_CATALOG.length})`],
                   ] as const

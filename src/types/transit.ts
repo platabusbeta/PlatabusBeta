@@ -1,4 +1,4 @@
-export type RouteCategory = 'alimentadora' | 'troncal' | 'aeropuerto';
+export type RouteCategory = 'alimentadora' | 'troncal' | 'aeropuerto' | 'suburbana';
 
 export type CorridaStatus = 'normal' | 'demora' | 'desvio' | 'suspendida';
 
@@ -108,10 +108,24 @@ export interface SuggestionRecord {
   updatedAt: string;
 }
 
+export interface BannerRecord {
+  id: string;
+  title: string;
+  driveFileId: string;
+  imageUrl: string;
+  altText: string;
+  linkUrl: string;
+  active: boolean;
+  displayOrder: number;
+  createdByUid: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ColoniaEntry {
   id: string;
   name: string;
-  municipality: 'Zacatecas' | 'Guadalupe' | 'Morelos' | 'Calera';
+  municipality: 'Zacatecas' | 'Guadalupe' | 'Morelos' | 'Calera' | 'Trancoso';
   center: [number, number];
   routes: string[];
   notes: string;

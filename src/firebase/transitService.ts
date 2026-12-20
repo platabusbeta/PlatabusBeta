@@ -21,6 +21,7 @@ import { ROUTE_CATALOG } from '../data/platabusNetwork';
 import {
   AnnouncementRecord,
   AnnouncementSeverity,
+  BannerRecord,
   CorridaRecord,
   CorridaStatus,
   RouteCategory,
@@ -119,11 +120,13 @@ export function subscribeToCorridas(
         }
         const rawCat = String(raw.category ?? 'alimentadora');
         const category: RouteCategory =
-          rawCat === 'aeropuerto'
-            ? 'aeropuerto'
-            : rawCat === 'troncal'
-              ? 'troncal'
-              : 'alimentadora';
+          rawCat === 'suburbana'
+            ? 'suburbana'
+            : rawCat === 'aeropuerto'
+              ? 'aeropuerto'
+              : rawCat === 'troncal'
+                ? 'troncal'
+                : 'alimentadora';
         next[d.id] = {
           routeCode: code,
           routeName: String(raw.routeName ?? ''),
@@ -850,5 +853,135 @@ export function subscribeToSiteViews(
     unsubStats();
     unsubDaily();
   };
+}
+
+export function subscribeToBanners(
+  includeInactive: boolean,
+  onData: (items: BannerRecord[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const colRef = collection(db, 'banners');
+  const q = includeInactive
+    ? query(colRef, limit(50))
+    : query(colRef, where('active', '==', true), limit(20));
+
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: BannerRecord[] = snap.docs.map((d) => {
+        const raw = d.data();
+        return {
+          id: d.id,
+          title: String(raw.title ?? ''),
+          driveFileId: String(raw.driveFileId ?? ''),
+          imageUrl: String(raw.imageUrl ?? ''),
+          altText: String(raw.altText ?? ''),
+          linkUrl: String(raw.linkUrl ?? ''),
+          active: Boolean(raw.active),
+          displayOrder: Number(raw.displayOrder ?? 0),
+          createdByUid: String(raw.createdByUid ?? ''),
+          createdAt: toIsoString(raw.createdAt),
+          updatedAt: toIsoString(raw.updatedAt),
+        };
+      });
+      items.sort((a, b) => {
+        if (a.displayOrder !== b.displayOrder) return a.displayOrder - b.displayOrder;
+        return b.createdAt.localeCompare(a.createdAt);
+      });
+      onData(items);
+    },
+    (error) => {
+      if (onError) onError(error);
+      try {
+        handleFirestoreError(error, OperationType.LIST, 'banners');
+      } catch {
+        // Logged via handleFirestoreError
+      }
+    }
+  );
+}
+
+export async function createBannerRecord(input: {
+  title: string;
+  driveFileId: string;
+  imageUrl: string;
+  altText?: string;
+  linkUrl?: string;
+  active?: boolean;
+  displayOrder?: number;
+}): Promise<string> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Sesión requerida para agregar banners.');
+  const cleanTitle = input.title.trim().slice(0, 120);
+  if (cleanTitle.length < 2) {
+    throw new Error('Escribe un título de al menos 2 caracteres.');
+  }
+  const cleanFileId = input.driveFileId.trim();
+  if (!/^[a-zA-Z0-9_\-]{5,128}$/.test(cleanFileId)) {
+    throw new Error('ID de archivo de Google Drive inválido.');
+  }
+  const cleanImageUrl = input.imageUrl.trim().slice(0, 500);
+  if (!/^https:\/\/.+/.test(cleanImageUrl)) {
+    throw new Error('URL de imagen inválida.');
+  }
+  const cleanLinkUrl = (input.linkUrl ?? '').trim().slice(0, 500);
+  if (cleanLinkUrl && !/^https:\/\/.+/.test(cleanLinkUrl)) {
+    throw new Error('El enlace opcional debe comenzar con https://');
+  }
+
+  const ref = doc(collection(db, 'banners'));
+  try {
+    await setDoc(ref, {
+      title: cleanTitle,
+      driveFileId: cleanFileId,
+      imageUrl: cleanImageUrl,
+      altText: (input.altText ?? cleanTitle).trim().slice(0, 200),
+      linkUrl: cleanLinkUrl,
+      active: input.active ?? true,
+      displayOrder: Math.max(0, Math.min(1000, Math.round(input.displayOrder ?? 0))),
+      createdByUid: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return ref.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `banners/${ref.id}`);
+  }
+}
+
+export async function updateBannerRecord(
+  id: string,
+  patch: Partial<Pick<BannerRecord, 'title' | 'altText' | 'linkUrl' | 'active' | 'displayOrder'>>
+): Promise<void> {
+  const cleanPatch: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+  if (patch.title !== undefined) cleanPatch.title = patch.title.trim().slice(0, 120);
+  if (patch.altText !== undefined) cleanPatch.altText = patch.altText.trim().slice(0, 200);
+  if (patch.linkUrl !== undefined) {
+    const cleanLink = patch.linkUrl.trim().slice(0, 500);
+    if (cleanLink && !/^https:\/\/.+/.test(cleanLink)) {
+      throw new Error('El enlace debe comenzar con https://');
+    }
+    cleanPatch.linkUrl = cleanLink;
+  }
+  if (patch.active !== undefined) cleanPatch.active = Boolean(patch.active);
+  if (patch.displayOrder !== undefined) {
+    cleanPatch.displayOrder = Math.max(0, Math.min(1000, Math.round(patch.displayOrder)));
+  }
+
+  try {
+    await updateDoc(doc(db, 'banners', id), cleanPatch);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `banners/${id}`);
+  }
+}
+
+export async function deleteBannerRecord(id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'banners', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `banners/${id}`);
+  }
 }
 

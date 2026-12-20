@@ -45,6 +45,14 @@ test('buildRouteSpeechText and buildAnnouncementsSpeechText produce clear audio 
   assert.ok(su01Text.includes('S U 1'));
   assert.ok(su01Text.includes('negro de aeropuerto'));
 
+  const su02Text = buildRouteSpeechText(ROUTE_BY_CODE['SU02']);
+  assert.ok(su02Text.includes('S U 2'));
+  assert.ok(su02Text.includes('azul suburbano'));
+
+  const su03Text = buildRouteSpeechText(ROUTE_BY_CODE['SU03']);
+  assert.ok(su03Text.includes('S U 3'));
+  assert.ok(su03Text.includes('morado suburbano'));
+
   const emptyAlertsText = buildAnnouncementsSpeechText([]);
   assert.ok(emptyAlertsText.includes('normalidad'));
 

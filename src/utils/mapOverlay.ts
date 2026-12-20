@@ -160,12 +160,17 @@ export function selectKeyNumberedStopsForTrip(
     } else {
       const rSeg = seg as TripRideSegment;
       pushMarker(rSeg.fromStopIdx, 'transfer', rSeg.color, rSeg.routeCode);
-      // For SU01 highlight Parque Industrial as a key intermediate stop, or add midpoint on long urban rides
-      const suPinIdx = rSeg.intermediateStopIndices.find(
-        (idx) => stops[idx]?.code === 'SU-PIN'
+      // For SU01/SU02/SU03 highlight Parque Industrial, Tacoaleche, or 5 de Mayo (Gorditas Doña Julia) / 11ª Zona Militar
+      const keySuburbanIdx = rSeg.intermediateStopIndices.find(
+        (idx) =>
+          stops[idx]?.code === 'SU-PIN' ||
+          stops[idx]?.code === 'SU-TAC-TAC' ||
+          stops[idx]?.code === 'SU-TR-5MY' ||
+          stops[idx]?.code === 'SU-TAC-5MY' ||
+          stops[idx]?.code === 'SU-TR-Z11'
       );
-      if (suPinIdx !== undefined) {
-        pushMarker(suPinIdx, 'waypoint', rSeg.color, rSeg.routeCode);
+      if (keySuburbanIdx !== undefined) {
+        pushMarker(keySuburbanIdx, 'waypoint', rSeg.color, rSeg.routeCode);
       } else if (rSeg.intermediateStopIndices.length >= 8) {
         const midStopIdx =
           rSeg.intermediateStopIndices[Math.floor(rSeg.intermediateStopIndices.length / 2)];

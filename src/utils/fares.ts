@@ -79,5 +79,6 @@ export function getNextBusWaitEstimate(
 export function categoryLabel(category: RouteCategory): string {
   if (category === 'troncal') return 'Troncal';
   if (category === 'aeropuerto') return 'Aeropuerto';
+  if (category === 'suburbana') return 'Suburbana';
   return 'Alimentadora';
 }

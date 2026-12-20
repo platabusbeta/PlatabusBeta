@@ -49,7 +49,7 @@ const FAQ_ITEMS: { id: string; q: string; a: string }[] = [
   {
     id: 'faq-costo',
     q: '¿Cuánto cuesta el pasaje y el transbordo entre rutas?',
-    a: 'Actualmente el servicio PlataBús opera de manera gratuita ($0.00 MXN) en las 28 rutas Troncales, Alimentadoras, Auxiliares y Aeropuerto (SU01). Puedes bajar de una alimentadora rosa y subir a la troncal verde o enlace SU01 sin pagar doble.',
+    a: 'Actualmente el servicio PlataBús opera de manera gratuita ($0.00 MXN) en las 30 rutas Troncales, Alimentadoras, Auxiliares y Suburbanas (SU01 Aeropuerto, SU02 Trancoso y SU03 Tacoaleche). Puedes bajar de una alimentadora rosa y subir a la troncal verde o enlace suburbano sin pagar doble.',
   },
   {
     id: 'faq-alimentadora',
@@ -162,7 +162,10 @@ function FleetPhotoCard({
           </p>
         </div>
 
-        {(unit.id === 'troncal' || unit.id === 'alimentadora' || unit.id === 'aeropuerto') &&
+        {(unit.id === 'troncal' ||
+          unit.id === 'alimentadora' ||
+          unit.id === 'aeropuerto' ||
+          unit.id === 'suburbana') &&
           onExploreCategory && (
             <button
               type="button"
@@ -172,8 +175,16 @@ function FleetPhotoCard({
                     ? 'troncal'
                     : unit.id === 'aeropuerto'
                       ? 'aeropuerto'
-                      : 'alimentadora',
-                  unit.id === 'troncal' ? 'TR1' : unit.id === 'aeropuerto' ? 'SU01' : 'AL11'
+                      : unit.id === 'suburbana'
+                        ? 'suburbana'
+                        : 'alimentadora',
+                  unit.id === 'troncal'
+                    ? 'TR1'
+                    : unit.id === 'aeropuerto'
+                      ? 'SU01'
+                      : unit.id === 'suburbana'
+                        ? 'SU02'
+                        : 'AL11'
                 )
               }
               className="w-full mt-1 py-1.5 px-3 rounded-xl text-white border border-black/15 dark:border-zinc-500 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-95 transition-opacity"
@@ -183,8 +194,10 @@ function FleetPhotoCard({
               {unit.id === 'troncal'
                 ? 'Ver Troncales (TR1 · TR2) en mapa'
                 : unit.id === 'aeropuerto'
-                  ? 'Ver Ruta Aeropuerto (SU01) en mapa'
-                  : 'Ver Alimentadoras (AL01–AL25) en mapa'}
+                  ? 'Ver Ruta Aeropuerto (SU01)'
+                  : unit.id === 'suburbana'
+                    ? 'Ver Suburbanas (SU02 · SU03)'
+                    : 'Ver Alimentadoras (AL01–AL25) en mapa'}
             </button>
           )}
       </div>
@@ -333,12 +346,36 @@ export function TutorialPanel({
 
               <div className="border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl p-2.5 flex items-start gap-2.5">
                 <span className="w-7 h-7 rounded-full bg-[#111827] border border-[#DCE6E6] dark:border-zinc-400 text-white font-extrabold flex items-center justify-center shrink-0 text-[10px]">
-                  SU
+                  SU1
                 </span>
                 <div>
-                  <div className="font-bold text-[#0B1F2E] dark:text-white">Línea negra animada</div>
+                  <div className="font-bold text-[#0B1F2E] dark:text-white">Línea negra (Aeropuerto)</div>
                   <div className="text-slate-600 dark:text-slate-300">
-                    Ruta SU01: Terminal Zacatecas ↔ Parque Industrial ↔ Aeropuerto.
+                    SU01: Terminal Zacatecas ↔ Parque Industrial ↔ Aeropuerto.
+                  </div>
+                </div>
+              </div>
+
+              <div className="border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl p-2.5 flex items-start gap-2.5">
+                <span className="w-7 h-7 rounded-full bg-[#2563EB] text-white font-extrabold flex items-center justify-center shrink-0 text-[10px]">
+                  SU2
+                </span>
+                <div>
+                  <div className="font-bold text-[#0B1F2E] dark:text-white">Línea azul (Suburbana)</div>
+                  <div className="text-slate-600 dark:text-slate-300">
+                    SU02: Rotonda de Trancoso ↔ 11ª Zona Militar ↔ Telégrafos.
+                  </div>
+                </div>
+              </div>
+
+              <div className="border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl p-2.5 flex items-start gap-2.5">
+                <span className="w-7 h-7 rounded-full bg-[#7C3AED] text-white font-extrabold flex items-center justify-center shrink-0 text-[10px]">
+                  SU3
+                </span>
+                <div>
+                  <div className="font-bold text-[#0B1F2E] dark:text-white">Línea morada (Suburbana)</div>
+                  <div className="text-slate-600 dark:text-slate-300">
+                    SU03: El Bordo / Tacoaleche ↔ Zóquite ↔ Santa Mónica ↔ Telégrafos.
                   </div>
                 </div>
               </div>
@@ -502,7 +539,7 @@ export function TutorialPanel({
                 Acceso gratuito en toda la red ($0.00 MXN)
               </div>
               <div className="text-emerald-900 dark:text-emerald-300">
-                Actualmente el servicio PlataBús es <b>completamente gratuito</b> en sus 28 rutas Troncales, Alimentadoras, Auxiliares y Aeropuerto (SU01), incluyendo transbordos entre líneas.
+                Actualmente el servicio PlataBús es <b>completamente gratuito</b> en sus 30 rutas Troncales, Alimentadoras, Auxiliares y Suburbanas (SU01 Aeropuerto, SU02 Trancoso y SU03 Tacoaleche), incluyendo transbordos entre líneas.
               </div>
             </div>
             <div className="bg-[#F4F7F7] dark:bg-[#10202D] border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl p-2.5 flex items-start gap-2">

@@ -54,7 +54,7 @@ service cloud.firestore {
         ])
         && data.routeCode is string && data.routeCode.size() >= 2 && data.routeCode.size() <= 20 && data.routeCode.matches('^[a-zA-Z0-9_\\-]+$')
         && data.routeName is string && data.routeName.size() >= 2 && data.routeName.size() <= 120
-        && data.category in ['alimentadora', 'troncal', 'aeropuerto']
+        && data.category in ['alimentadora', 'troncal', 'aeropuerto', 'suburbana']
         && (data.frequencyMinutes is int || data.frequencyMinutes is float) && data.frequencyMinutes >= 1 && data.frequencyMinutes <= 180
         && data.firstRun is string && data.firstRun.size() == 5 && data.firstRun.matches('^([01]\\d|2[0-3]):[0-5]\\d$')
         && data.lastRun is string && data.lastRun.size() == 5 && data.lastRun.matches('^([01]\\d|2[0-3]):[0-5]\\d$')
@@ -154,6 +154,43 @@ service cloud.firestore {
         && data.count is int
         && data.count >= 1
         && data.count <= 100000000
+        && data.updatedAt == request.time;
+    }
+
+    function isValidBanner(data) {
+      return data.keys().hasAll([
+          'title',
+          'driveFileId',
+          'imageUrl',
+          'altText',
+          'linkUrl',
+          'active',
+          'displayOrder',
+          'createdByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title',
+          'driveFileId',
+          'imageUrl',
+          'altText',
+          'linkUrl',
+          'active',
+          'displayOrder',
+          'createdByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.driveFileId is string && data.driveFileId.size() >= 5 && data.driveFileId.size() <= 128 && data.driveFileId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.imageUrl is string && data.imageUrl.size() >= 10 && data.imageUrl.size() <= 500 && data.imageUrl.matches('^https://.+')
+        && data.altText is string && data.altText.size() <= 200
+        && data.linkUrl is string && data.linkUrl.size() <= 500 && (data.linkUrl == '' || data.linkUrl.matches('^https://.+'))
+        && data.active is bool
+        && (data.displayOrder is int || data.displayOrder is float) && data.displayOrder >= 0 && data.displayOrder <= 1000
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
         && data.updatedAt == request.time;
     }
 
@@ -274,6 +311,30 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['count', 'updatedAt'])
         && incoming().count == existing().count + 1;
       allow delete: if isAdmin() && isValidId(dateId);
+    }
+
+    match /banners/{bannerId} {
+      allow get: if isValidId(bannerId) && (resource.data.active == true || isAdmin());
+      allow list: if resource.data.active == true || isAdmin();
+      allow create: if isAdmin()
+        && isValidId(bannerId)
+        && isValidBanner(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(bannerId)
+        && isValidBanner(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'altText',
+          'linkUrl',
+          'active',
+          'displayOrder',
+          'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(bannerId);
     }
   }
 }

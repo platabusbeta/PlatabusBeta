@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CATEGORY_COLORS,
+  getRouteColor,
   PLATABUS_NETWORK,
   ROUTE_BY_CODE,
 } from '../data/platabusNetwork';
@@ -35,10 +35,10 @@ const NETWORK_BOUNDS: L.LatLngBoundsExpression = [
   [22.794, -102.470],
 ];
 
-// Pan/zoom boundary covering Zacatecas–Guadalupe, Morelos, Parque Industrial Calera and Aeropuerto (ZCL)
+// Pan/zoom boundary covering Zacatecas–Guadalupe, Morelos, Parque Industrial Calera, Aeropuerto (ZCL), and Trancoso
 const SERVICE_AREA_MAX_BOUNDS: L.LatLngBoundsExpression = [
   [22.670, -102.740],
-  [22.960, -102.440],
+  [22.960, -102.320],
 ];
 
 interface TransitMapProps {
@@ -104,11 +104,15 @@ function buildStopPopupElement(
 
   const typeText = stop.isTerminal
     ? 'Terminal Oficial PlataBús'
-    : stop.code.startsWith('SU-')
-      ? 'Parada Ruta Aeropuerto (negro)'
-      : stop.official
-        ? 'Parada oficial'
-        : 'Parada alimentadora (rosa)';
+    : stop.code.startsWith('SU-TAC-')
+      ? 'Parada Suburbana Tacoaleche (morado)'
+      : stop.code.startsWith('SU-TR-')
+        ? 'Parada Suburbana Trancoso (azul)'
+        : stop.code.startsWith('SU-')
+          ? 'Parada Ruta Aeropuerto (negro)'
+          : stop.official
+            ? 'Parada oficial'
+            : 'Parada alimentadora (rosa)';
 
   popupNode.innerHTML = `
     <div>
@@ -428,10 +432,12 @@ export function TransitMap({
       const matchesVariant =
         selectedVariant === 'all' || trace.variant === selectedVariant;
 
+      const routeColor = getRouteColor(trace.code, trace.category);
+
       if (selectedRouteCode && !isFocused) {
         if (!activePlan && visibleCategories[trace.category]) {
           L.polyline(trace.line, {
-            color: CATEGORY_COLORS[trace.category],
+            color: routeColor,
             weight: 2,
             opacity: 0.14,
           }).addTo(layer);
@@ -442,7 +448,7 @@ export function TransitMap({
       if (activePlan && !selectedRouteCode) {
         if (visibleCategories[trace.category]) {
           L.polyline(trace.line, {
-            color: CATEGORY_COLORS[trace.category],
+            color: routeColor,
             weight: 2,
             opacity: 0.12,
           }).addTo(layer);
@@ -453,7 +459,7 @@ export function TransitMap({
       if (!selectedRouteCode && !visibleCategories[trace.category]) return;
       if (isFocused && !matchesVariant) return;
 
-      const baseColor = CATEGORY_COLORS[trace.category];
+      const baseColor = routeColor;
 
       if (isFocused) {
         // Outer white halo
@@ -499,7 +505,7 @@ export function TransitMap({
 
         focusTraceBounds.push(trace.line);
       } else {
-        if (trace.category === 'aeropuerto') {
+        if (trace.category === 'aeropuerto' || trace.category === 'suburbana') {
           L.polyline(trace.line, {
             color: '#FFFFFF',
             weight: 6.5,
@@ -509,8 +515,16 @@ export function TransitMap({
         }
         const line = L.polyline(trace.line, {
           color: baseColor,
-          weight: trace.category === 'troncal' ? 4.5 : trace.category === 'aeropuerto' ? 4 : 3,
-          opacity: trace.category === 'aeropuerto' ? 0.94 : 0.82,
+          weight:
+            trace.category === 'troncal'
+              ? 4.5
+              : trace.category === 'aeropuerto' || trace.category === 'suburbana'
+                ? 4
+                : 3,
+          opacity:
+            trace.category === 'aeropuerto' || trace.category === 'suburbana'
+              ? 0.94
+              : 0.82,
         }).addTo(layer);
 
         line.bindTooltip(
@@ -1003,7 +1017,15 @@ export function TransitMap({
           </span>
           <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1F2E] dark:text-slate-100 whitespace-nowrap">
             <span className="w-4 h-1.5 rounded-full bg-[#111827] border border-white ring-1 ring-slate-400 inline-block" />
-            Aeropuerto / P. Industrial (Negro)
+            Aeropuerto (Negro)
+          </span>
+          <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1F2E] dark:text-slate-100 whitespace-nowrap">
+            <span className="w-4 h-1.5 rounded-full bg-[#2563EB] inline-block" />
+            Trancoso (Azul)
+          </span>
+          <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1F2E] dark:text-slate-100 whitespace-nowrap">
+            <span className="w-4 h-1.5 rounded-full bg-[#7C3AED] inline-block" />
+            Tacoaleche (Morado)
           </span>
           <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1F2E] dark:text-slate-100 whitespace-nowrap">
             <span className="w-4 h-4 rounded-md bg-[#0B1F2E] dark:bg-teal-500 text-white text-[10px] font-extrabold inline-flex items-center justify-center">

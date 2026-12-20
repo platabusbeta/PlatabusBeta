@@ -21,7 +21,7 @@
         "category": {
           "type": "string",
           "description": "Clasificación de la ruta en el sistema PlataBús.",
-          "enum": ["alimentadora", "troncal", "aeropuerto"]
+          "enum": ["alimentadora", "troncal", "aeropuerto", "suburbana"]
         },
         "frequencyMinutes": {
           "type": "number",
@@ -248,6 +248,79 @@
         }
       },
       "required": ["date", "count", "updatedAt"]
+    },
+    "Banner": {
+      "title": "Banner",
+      "description": "Banner informativo o promocional cuya imagen se almacena en Google Drive y se muestra debajo de los avisos en vivo.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Título interno o descriptivo del banner.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "driveFileId": {
+          "type": "string",
+          "description": "ID del archivo de imagen guardado en Google Drive.",
+          "minLength": 5,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "URL pública https para mostrar la imagen del banner.",
+          "minLength": 10,
+          "maxLength": 500,
+          "pattern": "^https://.+"
+        },
+        "altText": {
+          "type": "string",
+          "description": "Texto alternativo accesible para lectores de pantalla.",
+          "maxLength": 200
+        },
+        "linkUrl": {
+          "type": "string",
+          "description": "Enlace externo opcional https al tocar el banner.",
+          "maxLength": 500
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Indica si el banner está visible al público."
+        },
+        "displayOrder": {
+          "type": "number",
+          "description": "Orden de aparición del banner."
+        },
+        "createdByUid": {
+          "type": "string",
+          "description": "UID del administrador que creó el banner.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca temporal de creación."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca temporal de última actualización."
+        }
+      },
+      "required": [
+        "title",
+        "driveFileId",
+        "imageUrl",
+        "altText",
+        "linkUrl",
+        "active",
+        "displayOrder",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -270,6 +343,10 @@
     "/dailyViews/{dateId}": {
       "schema": { "$ref": "#/entities/DailyView" },
       "description": "Conteo diario de visitas al portal por día (YYYY-MM-DD)."
+    },
+    "/banners/{bannerId}": {
+      "schema": { "$ref": "#/entities/Banner" },
+      "description": "Banners promocionales/informativos con imágenes alojadas en Google Drive."
     }
   }
 }

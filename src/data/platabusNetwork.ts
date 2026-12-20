@@ -3,6 +3,16 @@ import {
   SU01_STOPS_CONFIG,
   SU01_VUELTA_LINE,
 } from './airportRoute';
+import {
+  SU02_IDA_LINE,
+  SU02_STOPS_CONFIG,
+  SU02_VUELTA_LINE,
+} from './trancosoRoute';
+import {
+  SU03_IDA_LINE,
+  SU03_STOPS_CONFIG,
+  SU03_VUELTA_LINE,
+} from './tacoalecheRoute';
 import { COLONIAS_DIRECTORY } from './colonias';
 import rawNetworkJson from './networkRaw.json';
 import {
@@ -18,7 +28,17 @@ export const CATEGORY_COLORS: Record<RouteCategory, string> = {
   alimentadora: '#DB2777', // Rosa
   troncal: '#16A34A', // Verde
   aeropuerto: '#111827', // Negro
+  suburbana: '#2563EB', // Azul (Trancoso SU02; Tacoaleche SU03 usa #7C3AED)
 };
+
+export const ROUTE_COLOR_OVERRIDES: Record<string, string> = {
+  SU02: '#2563EB', // Azul · Trancoso
+  SU03: '#7C3AED', // Morado · Tacoaleche
+};
+
+export function getRouteColor(code: string, category: RouteCategory): string {
+  return ROUTE_COLOR_OVERRIDES[code] ?? CATEGORY_COLORS[category];
+}
 
 export const CATEGORY_LABELS: Record<
   RouteCategory,
@@ -38,6 +58,11 @@ export const CATEGORY_LABELS: Record<
     title: 'Aeropuerto (SU01)',
     subtitle: 'Trayecto ejecutivo entre Terminal Zacatecas, Parque Industrial y Aeropuerto.',
     badgeText: 'Negro · Aeropuerto',
+  },
+  suburbana: {
+    title: 'Suburbanas (SU02 · SU03)',
+    subtitle: 'Rutas intermunicipales de ida y vuelta: Trancoso (azul) y Tacoaleche (morado).',
+    badgeText: 'Azul / Morado · Suburbanas',
   },
 };
 
@@ -702,6 +727,332 @@ function buildNetwork(): NetworkData {
     if (n !== null) createdTerminalNodes.push(n);
   });
 
+  // Add SU02 (Suburbana: Rotonda de Trancoso <-> Mex-45 <-> 11ª Zona Militar <-> Calle Telégrafos, Guadalupe)
+  const su02V1Idx = traces.length;
+  traces.push({
+    code: 'SU02',
+    name: 'SU02 · Trancoso – 11ª Zona Militar – Telégrafos',
+    variant: 1,
+    line: SU02_IDA_LINE.map((p) => [p[0], p[1]] as [number, number]),
+    group: 'Suburbana',
+    category: 'suburbana',
+  });
+
+  const su02V2Idx = traces.length;
+  traces.push({
+    code: 'SU02',
+    name: 'SU02 · Trancoso – 11ª Zona Militar – Telégrafos',
+    variant: 2,
+    line: SU02_VUELTA_LINE.map((p) => [p[0], p[1]] as [number, number]),
+    group: 'Suburbana',
+    category: 'suburbana',
+  });
+
+  const trIda = SU02_STOPS_CONFIG.idaIndices;
+  const trVuelta = SU02_STOPS_CONFIG.vueltaIndices;
+
+  const suTrRotIdx = addSuStop(
+    'SU-TR-ROT',
+    'Rotonda de Trancoso (Retorno en glorieta)',
+    [SU02_IDA_LINE[trIda.rotondaTrancoso][0], SU02_IDA_LINE[trIda.rotondaTrancoso][1]],
+    [su02V1Idx, su02V2Idx],
+    'Trancoso · Glorieta · 2da. de Insurgentes'
+  );
+  const suTrAccIdx = addSuStop(
+    'SU-TR-ACC',
+    'Acceso a Trancoso / 2da. de Insurgentes',
+    [SU02_IDA_LINE[trIda.accesoTrancoso][0], SU02_IDA_LINE[trIda.accesoTrancoso][1]],
+    [su02V1Idx, su02V2Idx],
+    'Trancoso · Acceso Carretera 45'
+  );
+  const suTrC45Idx = addSuStop(
+    'SU-TR-C45',
+    'Carretera Federal 45 (Trancoso – Guadalupe)',
+    [SU02_IDA_LINE[trIda.carretera45][0], SU02_IDA_LINE[trIda.carretera45][1]],
+    [su02V1Idx, su02V2Idx],
+    'Carretera Federal 45 · Trancoso – Guadalupe'
+  );
+  const suTrZ11Idx = addSuStop(
+    'SU-TR-Z11',
+    'Av. Secretaría de la Defensa Nacional (11ª Zona Militar)',
+    [SU02_IDA_LINE[trIda.zonaMilitar][0], SU02_IDA_LINE[trIda.zonaMilitar][1]],
+    [su02V1Idx, su02V2Idx],
+    '11ª Zona Militar · Av. SDN · Guadalupe'
+  );
+  const suTrFanIdx = addSuStop(
+    'SU-TR-FAN',
+    'Calle Felipe Ángeles / Telégrafos (Guadalupe)',
+    [SU02_IDA_LINE[trIda.felipeAngeles][0], SU02_IDA_LINE[trIda.felipeAngeles][1]],
+    [su02V1Idx, su02V2Idx],
+    'Calle Felipe Ángeles · Calle Telégrafos · Guadalupe'
+  );
+  const suTr5myIdx = addSuStop(
+    'SU-TR-5MY',
+    'Calle 5 de Mayo esq. del Consuelo (Gorditas Doña Julia)',
+    [SU02_IDA_LINE[trIda.cincoMayoConsuelo][0], SU02_IDA_LINE[trIda.cincoMayoConsuelo][1]],
+    [su02V1Idx],
+    'Gorditas Doña Julia · 5 de Mayo · Calle del Consuelo · Guadalupe'
+  );
+  const suTrTelIdx = addSuStop(
+    'SU-TR-TEL',
+    'Calle Telégrafos (Fin de recorrido en Guadalupe)',
+    [SU02_IDA_LINE[trIda.telegrafos][0], SU02_IDA_LINE[trIda.telegrafos][1]],
+    [su02V1Idx, su02V2Idx],
+    'Calle Telégrafos · Calle del Consuelo · Guadalupe'
+  );
+
+  // Ida ride nodes & edges: Rotonda de Trancoso -> Acceso -> Mex-45 -> 11ª Zona Militar -> Felipe Ángeles -> 5 de Mayo / Consuelo -> Telégrafos
+  const trIdaNodeSeq = [
+    addSuNode(suTrRotIdx, su02V1Idx, trIda.rotondaTrancoso, 0),
+    addSuNode(suTrAccIdx, su02V1Idx, trIda.accesoTrancoso, 0),
+    addSuNode(suTrC45Idx, su02V1Idx, trIda.carretera45, 0),
+    addSuNode(suTrZ11Idx, su02V1Idx, trIda.zonaMilitar, 0),
+    addSuNode(suTrFanIdx, su02V1Idx, trIda.felipeAngeles, 0),
+    addSuNode(suTr5myIdx, su02V1Idx, trIda.cincoMayoConsuelo, 0),
+    addSuNode(suTrTelIdx, su02V1Idx, SU02_IDA_LINE.length - 2, 1),
+  ];
+  for (let i = 0; i < trIdaNodeSeq.length - 1; i++) {
+    const a = trIdaNodeSeq[i];
+    const b = trIdaNodeSeq[i + 1];
+    const endSeg = nodes[b][3] === 1 ? nodes[b][2] + 1 : nodes[b][2];
+    const dist = polylineDistMeters(traces[su02V1Idx].line, nodes[a][2], endSeg);
+    edges.push([a, b, dist, 0]);
+  }
+
+  // Vuelta ride nodes & edges: Telégrafos -> Felipe Ángeles -> 11ª Zona Militar -> Mex-45 -> Acceso -> Rotonda de Trancoso
+  const trVueltaNodeSeq = [
+    addSuNode(suTrTelIdx, su02V2Idx, trVuelta.telegrafos, 0),
+    addSuNode(suTrFanIdx, su02V2Idx, trVuelta.felipeAngeles, 0),
+    addSuNode(suTrZ11Idx, su02V2Idx, trVuelta.zonaMilitar, 0),
+    addSuNode(suTrC45Idx, su02V2Idx, trVuelta.carretera45, 0),
+    addSuNode(suTrAccIdx, su02V2Idx, trVuelta.accesoTrancoso, 0),
+    addSuNode(suTrRotIdx, su02V2Idx, SU02_VUELTA_LINE.length - 2, 1),
+  ];
+  for (let i = 0; i < trVueltaNodeSeq.length - 1; i++) {
+    const a = trVueltaNodeSeq[i];
+    const b = trVueltaNodeSeq[i + 1];
+    const endSeg = nodes[b][3] === 1 ? nodes[b][2] + 1 : nodes[b][2];
+    const dist = polylineDistMeters(traces[su02V2Idx].line, nodes[a][2], endSeg);
+    edges.push([a, b, dist, 0]);
+  }
+
+  // Allow transferring between SU02 Ida and Vuelta at Rotonda de Trancoso, Calle Telégrafos, and 11ª Zona Militar
+  const su02TransferPairs: Array<[number, number, number]> = [
+    [trIdaNodeSeq[0], trVueltaNodeSeq[5], 10], // Rotonda de Trancoso
+    [trIdaNodeSeq[6], trVueltaNodeSeq[0], 10], // Calle Telégrafos
+    [trIdaNodeSeq[3], trVueltaNodeSeq[2], 15], // 11ª Zona Militar
+    [trIdaNodeSeq[4], trVueltaNodeSeq[1], 15], // Calle Felipe Ángeles
+  ];
+  for (const [na, nb, d] of su02TransferPairs) {
+    edges.push([na, nb, d, 1]);
+    edges.push([nb, na, d, 1]);
+  }
+
+  // Wire nearby walking transfer connections (<= 300m) from SU02 Guadalupe stops to existing urban stops
+  const su02GuadalupeNodes = [
+    trIdaNodeSeq[3],
+    trIdaNodeSeq[4],
+    trIdaNodeSeq[5],
+    trIdaNodeSeq[6],
+    trVueltaNodeSeq[0],
+    trVueltaNodeSeq[1],
+    trVueltaNodeSeq[2],
+  ];
+  for (const gNodeIdx of su02GuadalupeNodes) {
+    const sIdx = nodes[gNodeIdx][0];
+    const sPos = stops[sIdx].ll;
+    stops.forEach((otherStop, otherIdx) => {
+      if (otherIdx === sIdx) return;
+      const d = haversineMeters(sPos, otherStop.ll);
+      if (d <= 300) {
+        const otherNodes = nodesByStop.get(otherIdx) ?? [];
+        for (const on of otherNodes) {
+          const otherTraceCode = traces[nodes[on][1]]?.code;
+          if (otherTraceCode !== 'SU02') {
+            edges.push([gNodeIdx, on, Math.max(15, Math.round(d)), 1]);
+            edges.push([on, gNodeIdx, Math.max(15, Math.round(d)), 1]);
+          }
+        }
+      }
+    });
+  }
+
+  // Add SU03 (Suburbana: El Bordo / Santa Rita – El Lampotal – San José de la Era – Tacoaleche – Zóquite – Santa Mónica – 11ª Zona Militar – Telégrafos)
+  const su03V1Idx = traces.length;
+  traces.push({
+    code: 'SU03',
+    name: 'SU03 · Tacoaleche – Zóquite – Santa Mónica – Telégrafos',
+    variant: 1,
+    line: SU03_IDA_LINE.map((p) => [p[0], p[1]] as [number, number]),
+    group: 'Suburbana',
+    category: 'suburbana',
+  });
+
+  const su03V2Idx = traces.length;
+  traces.push({
+    code: 'SU03',
+    name: 'SU03 · Tacoaleche – Zóquite – Santa Mónica – Telégrafos',
+    variant: 2,
+    line: SU03_VUELTA_LINE.map((p) => [p[0], p[1]] as [number, number]),
+    group: 'Suburbana',
+    category: 'suburbana',
+  });
+
+  const tacIda = SU03_STOPS_CONFIG.idaIndices;
+  const tacVuelta = SU03_STOPS_CONFIG.vueltaIndices;
+
+  const suTacBorIdx = addSuStop(
+    'SU-TAC-BOR',
+    'El Bordo de Buenavista / Santa Rita (Enlace Pozo de Gamboa)',
+    [SU03_IDA_LINE[tacIda.elBordo][0], SU03_IDA_LINE[tacIda.elBordo][1]],
+    [su03V1Idx, su03V2Idx],
+    'El Bordo de Buenavista · Santa Rita · Pozo de Gamboa'
+  );
+  const suTacLamIdx = addSuStop(
+    'SU-TAC-LAM',
+    'El Lampotal (Corredor Tacoaleche)',
+    [SU03_IDA_LINE[tacIda.elLampotal][0], SU03_IDA_LINE[tacIda.elLampotal][1]],
+    [su03V1Idx, su03V2Idx],
+    'El Lampotal · Vetagrande · Corredor Estatal 175'
+  );
+  const suTacSjeIdx = addSuStop(
+    'SU-TAC-SJE',
+    'San José de la Era (Corredor Tacoaleche)',
+    [SU03_IDA_LINE[tacIda.sanJoseEra][0], SU03_IDA_LINE[tacIda.sanJoseEra][1]],
+    [su03V1Idx, su03V2Idx],
+    'San José de la Era · Vetagrande'
+  );
+  const suTacTacIdx = addSuStop(
+    'SU-TAC-TAC',
+    'Tacoaleche (Carretera Estatal 175)',
+    [SU03_IDA_LINE[tacIda.tacoaleche][0], SU03_IDA_LINE[tacIda.tacoaleche][1]],
+    [su03V1Idx, su03V2Idx],
+    'Tacoaleche · Guadalupe · Carretera Estatal 175'
+  );
+  const suTacZoqIdx = addSuStop(
+    'SU-TAC-ZOQ',
+    'Zóquite (Carretera Estatal 175)',
+    [SU03_IDA_LINE[tacIda.zoquite][0], SU03_IDA_LINE[tacIda.zoquite][1]],
+    [su03V1Idx, su03V2Idx],
+    'Zóquite · Guadalupe · Carretera Estatal 175'
+  );
+  const suTacStmIdx = addSuStop(
+    'SU-TAC-STM',
+    'Santa Mónica (Carretera Estatal 175)',
+    [SU03_IDA_LINE[tacIda.santaMonica][0], SU03_IDA_LINE[tacIda.santaMonica][1]],
+    [su03V1Idx, su03V2Idx],
+    'Santa Mónica · Guadalupe · Carretera Estatal 175'
+  );
+  const suTacZ11Idx = addSuStop(
+    'SU-TAC-Z11',
+    'Av. Secretaría de la Defensa Nacional (11ª Zona Militar · Tacoaleche)',
+    [SU03_IDA_LINE[tacIda.zonaMilitar][0], SU03_IDA_LINE[tacIda.zonaMilitar][1]],
+    [su03V1Idx, su03V2Idx],
+    '11ª Zona Militar · Av. SDN · Guadalupe'
+  );
+  const suTacFanIdx = addSuStop(
+    'SU-TAC-FAN',
+    'Calle Felipe Ángeles (Guadalupe · Tacoaleche)',
+    [SU03_IDA_LINE[tacIda.felipeAngeles][0], SU03_IDA_LINE[tacIda.felipeAngeles][1]],
+    [su03V1Idx, su03V2Idx],
+    'Calle Felipe Ángeles · Guadalupe'
+  );
+  const suTac5myIdx = addSuStop(
+    'SU-TAC-5MY',
+    'Calle 5 de Mayo esq. del Consuelo (Gorditas Doña Julia · Tacoaleche)',
+    [SU03_IDA_LINE[tacIda.cincoMayoConsuelo][0], SU03_IDA_LINE[tacIda.cincoMayoConsuelo][1]],
+    [su03V1Idx],
+    'Gorditas Doña Julia · 5 de Mayo · Calle del Consuelo · Guadalupe'
+  );
+  const suTacTelIdx = addSuStop(
+    'SU-TAC-TEL',
+    'Calle Telégrafos (Fin de recorrido · Tacoaleche)',
+    [SU03_IDA_LINE[tacIda.telegrafos][0], SU03_IDA_LINE[tacIda.telegrafos][1]],
+    [su03V1Idx, su03V2Idx],
+    'Calle Telégrafos · Guadalupe'
+  );
+
+  const tacIdaNodeSeq = [
+    addSuNode(suTacBorIdx, su03V1Idx, tacIda.elBordo, 0),
+    addSuNode(suTacLamIdx, su03V1Idx, tacIda.elLampotal, 0),
+    addSuNode(suTacSjeIdx, su03V1Idx, tacIda.sanJoseEra, 0),
+    addSuNode(suTacTacIdx, su03V1Idx, tacIda.tacoaleche, 0),
+    addSuNode(suTacZoqIdx, su03V1Idx, tacIda.zoquite, 0),
+    addSuNode(suTacStmIdx, su03V1Idx, tacIda.santaMonica, 0),
+    addSuNode(suTacZ11Idx, su03V1Idx, tacIda.zonaMilitar, 0),
+    addSuNode(suTacFanIdx, su03V1Idx, tacIda.felipeAngeles, 0),
+    addSuNode(suTac5myIdx, su03V1Idx, tacIda.cincoMayoConsuelo, 0),
+    addSuNode(suTacTelIdx, su03V1Idx, SU03_IDA_LINE.length - 2, 1),
+  ];
+  for (let i = 0; i < tacIdaNodeSeq.length - 1; i++) {
+    const a = tacIdaNodeSeq[i];
+    const b = tacIdaNodeSeq[i + 1];
+    const endSeg = nodes[b][3] === 1 ? nodes[b][2] + 1 : nodes[b][2];
+    const dist = polylineDistMeters(traces[su03V1Idx].line, nodes[a][2], endSeg);
+    edges.push([a, b, dist, 0]);
+  }
+
+  const tacVueltaNodeSeq = [
+    addSuNode(suTacTelIdx, su03V2Idx, tacVuelta.telegrafos, 0),
+    addSuNode(suTacFanIdx, su03V2Idx, tacVuelta.felipeAngeles, 0),
+    addSuNode(suTacZ11Idx, su03V2Idx, tacVuelta.zonaMilitar, 0),
+    addSuNode(suTacStmIdx, su03V2Idx, tacVuelta.santaMonica, 0),
+    addSuNode(suTacZoqIdx, su03V2Idx, tacVuelta.zoquite, 0),
+    addSuNode(suTacTacIdx, su03V2Idx, tacVuelta.tacoaleche, 0),
+    addSuNode(suTacSjeIdx, su03V2Idx, tacVuelta.sanJoseEra, 0),
+    addSuNode(suTacLamIdx, su03V2Idx, tacVuelta.elLampotal, 0),
+    addSuNode(suTacBorIdx, su03V2Idx, SU03_VUELTA_LINE.length - 2, 1),
+  ];
+  for (let i = 0; i < tacVueltaNodeSeq.length - 1; i++) {
+    const a = tacVueltaNodeSeq[i];
+    const b = tacVueltaNodeSeq[i + 1];
+    const endSeg = nodes[b][3] === 1 ? nodes[b][2] + 1 : nodes[b][2];
+    const dist = polylineDistMeters(traces[su03V2Idx].line, nodes[a][2], endSeg);
+    edges.push([a, b, dist, 0]);
+  }
+
+  const su03TransferPairs: Array<[number, number, number]> = [
+    [tacIdaNodeSeq[0], tacVueltaNodeSeq[8], 10], // El Bordo
+    [tacIdaNodeSeq[3], tacVueltaNodeSeq[5], 15], // Tacoaleche
+    [tacIdaNodeSeq[4], tacVueltaNodeSeq[4], 15], // Zóquite
+    [tacIdaNodeSeq[5], tacVueltaNodeSeq[3], 15], // Santa Mónica
+    [tacIdaNodeSeq[6], tacVueltaNodeSeq[2], 15], // 11ª Zona Militar
+    [tacIdaNodeSeq[7], tacVueltaNodeSeq[1], 15], // Felipe Ángeles
+    [tacIdaNodeSeq[9], tacVueltaNodeSeq[0], 10], // Telégrafos
+  ];
+  for (const [na, nb, d] of su03TransferPairs) {
+    edges.push([na, nb, d, 1]);
+    edges.push([nb, na, d, 1]);
+  }
+
+  const su03GuadalupeNodes = [
+    tacIdaNodeSeq[6],
+    tacIdaNodeSeq[7],
+    tacIdaNodeSeq[8],
+    tacIdaNodeSeq[9],
+    tacVueltaNodeSeq[0],
+    tacVueltaNodeSeq[1],
+    tacVueltaNodeSeq[2],
+  ];
+  for (const gNodeIdx of su03GuadalupeNodes) {
+    const sIdx = nodes[gNodeIdx][0];
+    const sPos = stops[sIdx].ll;
+    stops.forEach((otherStop, otherIdx) => {
+      if (otherIdx === sIdx) return;
+      const d = haversineMeters(sPos, otherStop.ll);
+      if (d <= 300) {
+        const otherNodes = nodesByStop.get(otherIdx) ?? [];
+        for (const on of otherNodes) {
+          const otherTraceCode = traces[nodes[on][1]]?.code;
+          if (otherTraceCode !== 'SU03') {
+            edges.push([gNodeIdx, on, Math.max(15, Math.round(d)), 1]);
+            edges.push([on, gNodeIdx, Math.max(15, Math.round(d)), 1]);
+          }
+        }
+      }
+    });
+  }
+
   // Wire nearby walking transfer connections (<= 260m) between terminal nodes and adjacent route stops
   for (const tNodeIdx of createdTerminalNodes) {
     const sIdx = nodes[tNodeIdx][0];
@@ -1007,6 +1358,40 @@ const ROUTE_DETAILS: Record<
       'Aeropuerto Internacional de Zacatecas (ZCL)',
     ],
   },
+  SU02: {
+    defaultFrequencyMin: 30,
+    firstRun: '05:30',
+    lastRun: '21:30',
+    corridorSummary:
+      'Camión suburbano de ida y vuelta desde Trancoso (con retorno en rotonda). Trayecto de ida (ingreso a Guadalupe): entrando por la Av. Secretaría de la Defensa Nacional (11ª Zona Militar), continuando calle Felipe Ángeles, calle 5 de Mayo intersección con calle del Consuelo (Gorditas Doña Julia), continuando hasta llegar a la calle Telégrafos, punto donde concluye el recorrido. Trayecto de regreso: retornando directamente por calle Telégrafos, calle Felipe Ángeles, Av. Secretaría de la Defensa Nacional (11ª Zona Militar), retomando ruta habitual por Carretera 45 hasta el municipio de Trancoso.',
+    colonias: [
+      'Trancoso (Rotonda / Acceso)',
+      'Carretera Federal 45 (Trancoso – Guadalupe)',
+      'Av. Secretaría de la Defensa Nacional (11ª Zona Militar)',
+      'Calle Felipe Ángeles',
+      'Calle 5 de Mayo / Calle del Consuelo (Gorditas Doña Julia)',
+      'Calle Telégrafos (Guadalupe)',
+    ],
+  },
+  SU03: {
+    defaultFrequencyMin: 35,
+    firstRun: '05:30',
+    lastRun: '21:15',
+    corridorSummary:
+      'Camión suburbano de ida y vuelta por la Carretera Estatal 175. Trayecto de ida: enlaza con el corredor de Pozo de Gamboa, Santa Rita, El Bordo de Buenavista, El Lampotal y San José de la Era; sale de Tacoaleche, pasa por Zóquite y Santa Mónica, ingresa a Guadalupe por av. Secretaría de la Defensa Nacional (11.ª Zona Militar), calle Felipe Ángeles, calle 5 de Mayo intersección con calle Del Consuelo (Gorditas Doña Julia) y finaliza en calle Telégrafos. Trayecto de regreso: sale de calle Telégrafos, sigue por calle Felipe Ángeles y la 11.ª Zona Militar (av. Secretaría de la Defensa Nacional), retoma salida hacia Santa Mónica, Zóquite y Tacoaleche hasta las comunidades del mismo corredor.',
+    colonias: [
+      'El Bordo de Buenavista / Santa Rita (enlace Pozo de Gamboa)',
+      'El Lampotal',
+      'San José de la Era',
+      'Tacoaleche',
+      'Zóquite',
+      'Santa Mónica',
+      'Av. Secretaría de la Defensa Nacional (11ª Zona Militar)',
+      'Calle Felipe Ángeles',
+      'Calle 5 de Mayo / Calle del Consuelo (Gorditas Doña Julia)',
+      'Calle Telégrafos (Guadalupe)',
+    ],
+  },
 };
 
 export const ROUTE_CATALOG: RouteMeta[] = (() => {
@@ -1029,7 +1414,7 @@ export const ROUTE_CATALOG: RouteMeta[] = (() => {
       name: t.name,
       category: t.category,
       htmlGroup: t.group,
-      color: CATEGORY_COLORS[t.category],
+      color: getRouteColor(t.code, t.category),
       traceIndices: [idx],
       defaultFrequencyMin: detail.defaultFrequencyMin,
       firstRun: detail.firstRun,
@@ -1037,7 +1422,13 @@ export const ROUTE_CATALOG: RouteMeta[] = (() => {
       corridorSummary: detail.corridorSummary,
       colonias: detail.colonias,
       avgSpeedKmh:
-        t.category === 'aeropuerto' ? 48 : t.category === 'troncal' ? 28 : 21,
+        t.category === 'aeropuerto'
+          ? 48
+          : t.category === 'suburbana'
+            ? 44
+            : t.category === 'troncal'
+              ? 28
+              : 21,
     });
   });
 
@@ -1045,6 +1436,7 @@ export const ROUTE_CATALOG: RouteMeta[] = (() => {
     troncal: 0,
     alimentadora: 1,
     aeropuerto: 2,
+    suburbana: 3,
   };
   return Array.from(map.values()).sort((a, b) => {
     const diff = order[a.category] - order[b.category];

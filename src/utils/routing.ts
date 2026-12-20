@@ -1,6 +1,6 @@
 import { COLONIAS_DIRECTORY } from '../data/colonias';
 import {
-  CATEGORY_COLORS,
+  getRouteColor,
   PLATABUS_NETWORK,
   ROUTE_BY_CODE,
 } from '../data/platabusNetwork';
@@ -211,7 +211,7 @@ function runDijkstra(
         preference === 'fastest' && !isWalk
           ? edgeCategory === 'troncal'
             ? 0.85
-            : edgeCategory === 'aeropuerto'
+            : edgeCategory === 'aeropuerto' || edgeCategory === 'suburbana'
               ? 0.82
               : 1
           : 1;
@@ -324,7 +324,7 @@ export function planTrip(
       routeCode: trace.code,
       routeName: trace.name,
       category: trace.category,
-      color: CATEGORY_COLORS[trace.category],
+      color: getRouteColor(trace.code, trace.category),
       variant: trace.variant,
       fromStopIdx: firstNode[0],
       toStopIdx: lastNode[0],
@@ -530,6 +530,7 @@ export function getRouteCategoryCounts(): Record<RouteCategory, number> {
     alimentadora: 0,
     troncal: 0,
     aeropuerto: 0,
+    suburbana: 0,
   };
   const seenCodes = new Set<string>();
   for (const t of traces) {

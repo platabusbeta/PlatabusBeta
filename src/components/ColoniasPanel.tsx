@@ -141,7 +141,7 @@ export function ColoniasPanel({
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-1.5">
-            {['Todas', 'Zacatecas', 'Guadalupe', 'Morelos', 'Calera'].map((m) => (
+            {['Todas', 'Zacatecas', 'Guadalupe', 'Morelos', 'Calera', 'Trancoso'].map((m) => (
               <button
                 key={m}
                 type="button"
