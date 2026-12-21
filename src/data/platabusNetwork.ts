@@ -28,12 +28,12 @@ export const CATEGORY_COLORS: Record<RouteCategory, string> = {
   alimentadora: '#DB2777', // Rosa
   troncal: '#16A34A', // Verde
   aeropuerto: '#111827', // Negro
-  suburbana: '#2563EB', // Azul (Trancoso SU02; Tacoaleche SU03 usa #7C3AED)
+  suburbana: '#2563EB', // Azul (Trancoso TRAN01; Tacoaleche TACO01 usa #EA580C naranja)
 };
 
 export const ROUTE_COLOR_OVERRIDES: Record<string, string> = {
-  SU02: '#2563EB', // Azul · Trancoso
-  SU03: '#7C3AED', // Morado · Tacoaleche
+  TRAN01: '#2563EB', // Azul · Trancoso
+  TACO01: '#EA580C', // Naranja · Tacoaleche
 };
 
 export function getRouteColor(code: string, category: RouteCategory): string {
@@ -60,9 +60,9 @@ export const CATEGORY_LABELS: Record<
     badgeText: 'Negro · Aeropuerto',
   },
   suburbana: {
-    title: 'Suburbanas (SU02 · SU03)',
-    subtitle: 'Rutas intermunicipales de ida y vuelta: Trancoso (azul) y Tacoaleche (morado).',
-    badgeText: 'Azul / Morado · Suburbanas',
+    title: 'Suburbanas (TRAN01 · TACO01)',
+    subtitle: 'Rutas intermunicipales de ida y vuelta: Trancoso (azul) y Tacoaleche (naranja).',
+    badgeText: 'Azul / Naranja · Suburbanas',
   },
 };
 
@@ -727,11 +727,11 @@ function buildNetwork(): NetworkData {
     if (n !== null) createdTerminalNodes.push(n);
   });
 
-  // Add SU02 (Suburbana: Rotonda de Trancoso <-> Mex-45 <-> 11ª Zona Militar <-> Calle Telégrafos, Guadalupe)
+  // Add TRAN01 (Suburbana: Rotonda de Trancoso <-> Mex-45 <-> 11ª Zona Militar <-> Calle Telégrafos, Guadalupe)
   const su02V1Idx = traces.length;
   traces.push({
-    code: 'SU02',
-    name: 'SU02 · Trancoso – 11ª Zona Militar – Telégrafos',
+    code: 'TRAN01',
+    name: 'TRAN01 · Trancoso – 11ª Zona Militar – Telégrafos',
     variant: 1,
     line: SU02_IDA_LINE.map((p) => [p[0], p[1]] as [number, number]),
     group: 'Suburbana',
@@ -740,8 +740,8 @@ function buildNetwork(): NetworkData {
 
   const su02V2Idx = traces.length;
   traces.push({
-    code: 'SU02',
-    name: 'SU02 · Trancoso – 11ª Zona Militar – Telégrafos',
+    code: 'TRAN01',
+    name: 'TRAN01 · Trancoso – 11ª Zona Militar – Telégrafos',
     variant: 2,
     line: SU02_VUELTA_LINE.map((p) => [p[0], p[1]] as [number, number]),
     group: 'Suburbana',
@@ -868,7 +868,7 @@ function buildNetwork(): NetworkData {
         const otherNodes = nodesByStop.get(otherIdx) ?? [];
         for (const on of otherNodes) {
           const otherTraceCode = traces[nodes[on][1]]?.code;
-          if (otherTraceCode !== 'SU02') {
+          if (otherTraceCode !== 'TRAN01') {
             edges.push([gNodeIdx, on, Math.max(15, Math.round(d)), 1]);
             edges.push([on, gNodeIdx, Math.max(15, Math.round(d)), 1]);
           }
@@ -877,11 +877,11 @@ function buildNetwork(): NetworkData {
     });
   }
 
-  // Add SU03 (Suburbana: El Bordo / Santa Rita – El Lampotal – San José de la Era – Tacoaleche – Zóquite – Santa Mónica – 11ª Zona Militar – Telégrafos)
+  // Add TACO01 (Suburbana: El Bordo / Santa Rita – El Lampotal – San José de la Era – Tacoaleche – Zóquite – Santa Mónica – 11ª Zona Militar – Telégrafos)
   const su03V1Idx = traces.length;
   traces.push({
-    code: 'SU03',
-    name: 'SU03 · Tacoaleche – Zóquite – Santa Mónica – Telégrafos',
+    code: 'TACO01',
+    name: 'TACO01 · Tacoaleche – Zóquite – Santa Mónica – Telégrafos',
     variant: 1,
     line: SU03_IDA_LINE.map((p) => [p[0], p[1]] as [number, number]),
     group: 'Suburbana',
@@ -890,8 +890,8 @@ function buildNetwork(): NetworkData {
 
   const su03V2Idx = traces.length;
   traces.push({
-    code: 'SU03',
-    name: 'SU03 · Tacoaleche – Zóquite – Santa Mónica – Telégrafos',
+    code: 'TACO01',
+    name: 'TACO01 · Tacoaleche – Zóquite – Santa Mónica – Telégrafos',
     variant: 2,
     line: SU03_VUELTA_LINE.map((p) => [p[0], p[1]] as [number, number]),
     group: 'Suburbana',
@@ -1044,7 +1044,7 @@ function buildNetwork(): NetworkData {
         const otherNodes = nodesByStop.get(otherIdx) ?? [];
         for (const on of otherNodes) {
           const otherTraceCode = traces[nodes[on][1]]?.code;
-          if (otherTraceCode !== 'SU03') {
+          if (otherTraceCode !== 'TACO01') {
             edges.push([gNodeIdx, on, Math.max(15, Math.round(d)), 1]);
             edges.push([on, gNodeIdx, Math.max(15, Math.round(d)), 1]);
           }
@@ -1358,7 +1358,7 @@ const ROUTE_DETAILS: Record<
       'Aeropuerto Internacional de Zacatecas (ZCL)',
     ],
   },
-  SU02: {
+  TRAN01: {
     defaultFrequencyMin: 30,
     firstRun: '05:30',
     lastRun: '21:30',
@@ -1373,7 +1373,7 @@ const ROUTE_DETAILS: Record<
       'Calle Telégrafos (Guadalupe)',
     ],
   },
-  SU03: {
+  TACO01: {
     defaultFrequencyMin: 35,
     firstRun: '05:30',
     lastRun: '21:15',

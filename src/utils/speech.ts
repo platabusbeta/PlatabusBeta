@@ -62,8 +62,8 @@ export function buildTripSpeechText(
           : seg.category === 'aeropuerto'
             ? 'negro de aeropuerto'
             : seg.category === 'suburbana'
-              ? seg.routeCode === 'SU03'
-                ? 'morado suburbano'
+              ? seg.routeCode === 'TACO01'
+                ? 'naranja suburbano'
                 : 'azul suburbano'
               : 'rosa alimentadora';
       const routeName = liveCorridas[seg.routeCode]?.routeName || seg.routeName;
@@ -105,8 +105,8 @@ export function buildSingleStepSpeechText(
       : seg.category === 'aeropuerto'
         ? 'negro de aeropuerto'
         : seg.category === 'suburbana'
-          ? seg.routeCode === 'SU03'
-            ? 'morado suburbano'
+          ? seg.routeCode === 'TACO01'
+            ? 'naranja suburbano'
             : 'azul suburbano'
           : 'rosa alimentadora';
   const routeName = liveCorridas[seg.routeCode]?.routeName || seg.routeName;
@@ -129,8 +129,8 @@ export function buildColoniaSpeechText(
         : meta?.category === 'aeropuerto'
           ? 'negro de aeropuerto'
           : meta?.category === 'suburbana'
-            ? code === 'SU03'
-              ? 'morado suburbano'
+            ? code === 'TACO01'
+              ? 'naranja suburbano'
               : 'azul suburbano'
             : 'rosa';
     return `${speakableCode(code)} color ${colorWord}, cada ${freq} minutos`;
@@ -154,8 +154,8 @@ export function buildRouteSpeechText(
       : route.category === 'aeropuerto'
         ? 'negro de aeropuerto'
         : route.category === 'suburbana'
-          ? route.code === 'SU03'
-            ? 'morado suburbano'
+          ? route.code === 'TACO01'
+            ? 'naranja suburbano'
             : 'azul suburbano'
           : 'rosa';
   const freq = live?.frequencyMinutes ?? route.defaultFrequencyMin;

@@ -107,7 +107,7 @@ export function getRouteColorName(routeCode: string, category: RouteCategory): s
   if (category === 'troncal') return 'Verde turquesa';
   if (category === 'aeropuerto') return 'Negro aeropuerto';
   if (category === 'suburbana') {
-    return routeCode === 'SU03' ? 'Morado suburbano' : 'Azul suburbano';
+    return routeCode === 'TACO01' ? 'Naranja suburbano' : 'Azul suburbano';
   }
   return 'Rosa';
 }

@@ -479,7 +479,7 @@ export function RoutesAndAlertsPanel({
                 type="text"
                 value={routeQuery}
                 onChange={(e) => setRouteQuery(e.target.value)}
-                placeholder="Buscar ruta por código, nombre o colonia (ej. TR1, AL07, SU01, SU02, SU03, Tacoaleche)..."
+                placeholder="Buscar ruta por código, nombre o colonia (ej. TR1, AL07, SU01, TRAN01, TACO01, Tacoaleche)..."
                 className="w-full pl-9 pr-3 py-2 text-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00736B]/30 dark:focus:ring-teal-400/40 bg-white dark:bg-[#07121A] text-[#0B1F2E] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500"
               />
             </div>

@@ -7,7 +7,6 @@ import {
   Megaphone,
   Minimize2,
   RotateCcw,
-  Store,
 } from 'lucide-react';
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -56,6 +55,7 @@ const SERVICE_AREA_MAX_BOUNDS: L.LatLngBoundsExpression = [
 
 interface TransitMapProps {
   visibleCategories: Record<RouteCategory, boolean>;
+  visibleSuburbanCodes?: Record<string, boolean>;
   showExistingStops: boolean;
   showProposedStops: boolean;
   accessibleOnly: boolean;
@@ -93,16 +93,16 @@ const BASEMAPS: Record<
     overlayUrl?: string;
   }
 > = {
-  street: {
-    label: 'Moderno',
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-    attribution: 'Tiles &copy; Esri',
-    maxNativeZoom: 19,
-  },
   osm: {
     label: 'Calles',
     url: 'https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png',
     attribution: '&copy; OpenStreetMap France',
+    maxNativeZoom: 19,
+  },
+  street: {
+    label: 'Moderno',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Tiles &copy; Esri',
     maxNativeZoom: 19,
   },
   osm_hot: {
@@ -212,9 +212,9 @@ function buildStopPopupElement(
   const typeText = stop.isTerminal
     ? 'Terminal Oficial PlataBús'
     : stop.code.startsWith('SU-TAC-')
-      ? 'Parada Suburbana Tacoaleche (morado)'
+      ? 'Parada Suburbana TACO01 Tacoaleche (naranja)'
       : stop.code.startsWith('SU-TR-')
-        ? 'Parada Suburbana Trancoso (azul)'
+        ? 'Parada Suburbana TRAN01 Trancoso (azul)'
         : stop.code.startsWith('SU-')
           ? 'Parada Ruta Aeropuerto (negro)'
           : stop.official
@@ -454,6 +454,7 @@ function createReportDivIcon(
 
 export function TransitMap({
   visibleCategories,
+  visibleSuburbanCodes,
   showExistingStops,
   showProposedStops,
   accessibleOnly,
@@ -496,9 +497,7 @@ export function TransitMap({
   const poiAbortRef = useRef<AbortController | null>(null);
   const poiTimerRef = useRef<number | null>(null);
 
-  const [basemap, setBasemap] = useState<BasemapId>('street');
-  const [showBusinesses, setShowBusinesses] = useState(true);
-  const [businessCount, setBusinessCount] = useState<number>(0);
+  const [basemap, setBasemap] = useState<BasemapId>('osm');
   const [currentZoom, setCurrentZoom] = useState<number>(12);
   const [isExpanded, setIsExpanded] = useState(false);
 
@@ -548,14 +547,11 @@ export function TransitMap({
       const fitted = map.getBoundsZoom(NETWORK_BOUNDS, false);
       const nextMinZoom = Math.max(10, Math.min(12, fitted));
       map.setMinZoom(nextMinZoom);
-      if (map.getZoom() < nextMinZoom) {
-        map.setZoom(nextMinZoom, { animate: false });
-      }
     };
     clampServiceMinZoom();
     setCurrentZoom(map.getZoom());
 
-    const cfg = BASEMAPS.street;
+    const cfg = BASEMAPS.osm;
     tileLayerRef.current = L.tileLayer(cfg.url, {
       attribution: cfg.attribution,
       maxNativeZoom: cfg.maxNativeZoom,
@@ -585,6 +581,11 @@ export function TransitMap({
       }
     });
 
+    const settleTimer = window.setTimeout(() => {
+      map.invalidateSize({ pan: false, animate: false });
+      clampServiceMinZoom();
+    }, 150);
+
     const observer = new ResizeObserver(() => {
       map.invalidateSize({ pan: false, animate: false });
       clampServiceMinZoom();
@@ -592,6 +593,7 @@ export function TransitMap({
     observer.observe(containerRef.current);
 
     return () => {
+      window.clearTimeout(settleTimer);
       observer.disconnect();
       poiAbortRef.current?.abort();
       if (poiTimerRef.current) window.clearTimeout(poiTimerRef.current);
@@ -639,9 +641,8 @@ export function TransitMap({
     if (!map || !layer) return;
 
     const loadPois = () => {
-      if (!showBusinesses || map.getZoom() < 15) {
+      if (map.getZoom() < 15) {
         layer.clearLayers();
-        setBusinessCount(0);
         return;
       }
       const b = map.getBounds();
@@ -660,7 +661,6 @@ export function TransitMap({
       ).then((pois) => {
         if (controller.signal.aborted) return;
         layer.clearLayers();
-        setBusinessCount(pois.length);
         const showLabels = map.getZoom() >= 16;
         pois.forEach((poi) => {
           const marker = L.circleMarker([poi.lat, poi.lng], {
@@ -705,7 +705,7 @@ export function TransitMap({
       map.off('zoomend', scheduleLoad);
       if (poiTimerRef.current) window.clearTimeout(poiTimerRef.current);
     };
-  }, [showBusinesses]);
+  }, []);
 
   // Update cursor when picking a point
   useEffect(() => {
@@ -821,8 +821,13 @@ export function TransitMap({
 
       const routeColor = getRouteColor(trace.code, trace.category);
 
+      const isTraceVisible =
+        trace.category === 'suburbana' && visibleSuburbanCodes
+          ? visibleSuburbanCodes[trace.code] !== false
+          : visibleCategories[trace.category];
+
       if (selectedRouteCode && !isFocused) {
-        if (!activePlan && visibleCategories[trace.category]) {
+        if (!activePlan && isTraceVisible) {
           L.polyline(trace.line, {
             color: routeColor,
             weight: 2,
@@ -833,7 +838,7 @@ export function TransitMap({
       }
 
       if (activePlan && !selectedRouteCode) {
-        if (visibleCategories[trace.category]) {
+        if (isTraceVisible) {
           L.polyline(trace.line, {
             color: routeColor,
             weight: 2,
@@ -843,7 +848,7 @@ export function TransitMap({
         return;
       }
 
-      if (!selectedRouteCode && !visibleCategories[trace.category]) return;
+      if (!selectedRouteCode && !isTraceVisible) return;
       if (isFocused && !matchesVariant) return;
 
       const baseColor = routeColor;
@@ -982,6 +987,7 @@ export function TransitMap({
     }
   }, [
     visibleCategories,
+    visibleSuburbanCodes,
     selectedRouteCode,
     selectedVariant,
     activePlan,
@@ -1027,7 +1033,10 @@ export function TransitMap({
           stop.traces.length === 0 ||
           stop.traces.some((ti) => {
             const tr = PLATABUS_NETWORK.traces[ti];
-            return tr && visibleCategories[tr.category];
+            if (!tr) return false;
+            return tr.category === 'suburbana' && visibleSuburbanCodes
+              ? visibleSuburbanCodes[tr.code] !== false
+              : visibleCategories[tr.category];
           });
         if (!hasVisibleTrace && !pickTarget) return;
       }
@@ -1083,6 +1092,7 @@ export function TransitMap({
     showProposedStops,
     accessibleOnly,
     visibleCategories,
+    visibleSuburbanCodes,
     selectedRouteCode,
     selectedVariant,
     originStopIdx,
@@ -1330,8 +1340,8 @@ export function TransitMap({
         basemap === 'satellite' ? 'map-basemap-satellite' : 'map-basemap-streets'
       } ${
         isExpanded
-          ? 'fixed inset-3 z-50 shadow-2xl'
-          : 'h-[500px] lg:h-[calc(100vh-146px)] min-h-[460px]'
+          ? 'fixed inset-2 sm:inset-3 z-50 shadow-2xl'
+          : 'min-h-[500px] sm:min-h-[560px] lg:h-[calc(100vh-146px)] lg:min-h-[480px]'
       }`}
     >
       {/* Map top overlay controls */}
@@ -1352,20 +1362,6 @@ export function TransitMap({
               {BASEMAPS[id].label}
             </button>
           ))}
-          <button
-            type="button"
-            onClick={() => setShowBusinesses((prev) => !prev)}
-            aria-pressed={showBusinesses}
-            title="Mostrar negocios, farmacias, escuelas y comercios reales de OpenStreetMap (visible al acercar)"
-            className={`px-2.5 py-1 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1 border transition-colors ${
-              showBusinesses
-                ? 'bg-sky-600 text-white border-sky-600'
-                : 'bg-[#F4F7F7] dark:bg-[#10202D] text-[#0B1F2E] dark:text-slate-200 border-[#DCE6E6] dark:border-[#1E3240]'
-            }`}
-          >
-            <Store className="w-3.5 h-3.5" />
-            Negocios{showBusinesses && businessCount > 0 ? ` (${businessCount})` : ''}
-          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 max-w-full">
@@ -1451,20 +1447,27 @@ export function TransitMap({
         </div>
       )}
 
-      {/* Map canvas with optional floating layer controls & Report Incident button */}
-      <div className="relative flex-1 flex flex-col min-h-0">
+      {/* On phones and tablets keep filter strip docked cleanly above canvas so it never blocks touch gestures */}
+      {floatingControls && (
+        <div className="lg:hidden px-2.5 py-2 bg-white/95 dark:bg-[#0D1B26]/95 border-b border-[#E2EAEA] dark:border-[#1E3240] z-20">
+          {floatingControls}
+        </div>
+      )}
+
+      {/* Map canvas with desktop floating layer controls & Report Incident button */}
+      <div className="relative flex-1 min-h-[380px] sm:min-h-[440px] lg:min-h-0">
         {floatingControls && (
-          <div className="absolute top-3 left-12 right-2 sm:left-14 sm:right-3 z-20 pointer-events-none flex justify-start">
+          <div className="hidden lg:flex absolute top-3 left-14 right-3 z-20 pointer-events-none justify-start">
             <div className="pointer-events-auto max-w-full min-w-0">
               {floatingControls}
             </div>
           </div>
         )}
 
-        {/* Discrete floating hint when businesses toggle is on at wide zoom */}
-        {showBusinesses && currentZoom < 15 && (
-          <div className="absolute bottom-3 left-3 z-20 pointer-events-none bg-white/90 dark:bg-[#0D1B26]/90 backdrop-blur-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl px-2.5 py-1 text-[10px] font-semibold text-slate-600 dark:text-slate-200 shadow-xs">
-            Acerca el mapa para ver negocios y comercios
+        {/* Discrete floating hint when zoomed out (businesses stay always enabled) */}
+        {currentZoom < 15 && (
+          <div className="absolute bottom-3 left-2.5 sm:left-3 z-20 pointer-events-none bg-white/90 dark:bg-[#0D1B26]/90 backdrop-blur-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl px-2 py-1 text-[10px] font-semibold text-slate-600 dark:text-slate-200 shadow-xs max-w-[55vw] sm:max-w-none truncate">
+            Acerca el mapa para ver negocios
           </div>
         )}
 
@@ -1473,19 +1476,20 @@ export function TransitMap({
           type="button"
           onClick={handleOpenQuickReport}
           aria-label="Reportar incidente ciudadano en el mapa"
-          className="absolute bottom-4 right-3 z-20 min-h-[42px] px-3.5 py-2 rounded-full bg-[#0B1F2E] hover:bg-[#00736B] dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-xs font-bold shadow-lg border-2 border-white/90 dark:border-white/40 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+          className="absolute bottom-3 sm:bottom-4 right-2.5 sm:right-3 z-20 min-h-[38px] sm:min-h-[42px] px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-full bg-[#0B1F2E] hover:bg-[#00736B] dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-[11px] sm:text-xs font-bold shadow-lg border-2 border-white/90 dark:border-white/40 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
         >
-          <Megaphone className="w-4 h-4 shrink-0" />
-          <span>Reportar incidente</span>
+          <Megaphone className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+          <span className="hidden sm:inline">Reportar incidente</span>
+          <span className="sm:hidden">Reportar</span>
         </button>
 
-        {/* Leaflet Canvas */}
-        <div ref={containerRef} className="w-full flex-1 z-10" />
+        {/* Leaflet Canvas (explicit absolute fill guarantees height on iOS/Android/tablet) */}
+        <div ref={containerRef} className="absolute inset-0 w-full h-full z-10" />
       </div>
 
-      {/* Bottom Legend Bar */}
-      <div className="bg-white/95 dark:bg-[#0D1B26]/95 backdrop-blur-sm border-t border-[#E2EAEA] dark:border-[#1E3240] px-3.5 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-xs z-20">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+      {/* Bottom Legend Bar (compact single scrollable row on phones/tablets) */}
+      <div className="bg-white/95 dark:bg-[#0D1B26]/95 backdrop-blur-sm border-t border-[#E2EAEA] dark:border-[#1E3240] px-3 py-2 flex flex-nowrap overflow-x-auto lg:flex-wrap lg:overflow-visible items-center justify-between gap-x-4 gap-y-1.5 text-[11px] sm:text-xs z-20">
+        <div className="flex flex-nowrap lg:flex-wrap items-center gap-x-3.5 sm:gap-x-4 gap-y-1 shrink-0">
           <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1F2E] dark:text-slate-100 whitespace-nowrap">
             <span className="w-4 h-1 rounded-full bg-[#DB2777] inline-block" />
             <span className="w-2.5 h-2.5 rounded-full bg-[#DB2777] border border-white ring-1 ring-[#DB2777] inline-block" />
@@ -1501,11 +1505,11 @@ export function TransitMap({
           </span>
           <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1F2E] dark:text-slate-100 whitespace-nowrap">
             <span className="w-4 h-1.5 rounded-full bg-[#2563EB] inline-block" />
-            Trancoso (Azul)
+            TRAN01 · Trancoso (Azul)
           </span>
           <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1F2E] dark:text-slate-100 whitespace-nowrap">
-            <span className="w-4 h-1.5 rounded-full bg-[#7C3AED] inline-block" />
-            Tacoaleche (Morado)
+            <span className="w-4 h-1.5 rounded-full bg-[#EA580C] inline-block" />
+            TACO01 · Tacoaleche (Naranja)
           </span>
           <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1F2E] dark:text-slate-100 whitespace-nowrap">
             <span className="w-4 h-4 rounded-md bg-[#0B1F2E] dark:bg-teal-500 text-white text-[10px] font-extrabold inline-flex items-center justify-center">
@@ -1513,12 +1517,10 @@ export function TransitMap({
             </span>
             Terminales oficiales
           </span>
-          {showBusinesses && (
-            <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1F2E] dark:text-slate-100 whitespace-nowrap">
-              <span className="w-2.5 h-2.5 rounded-full bg-sky-600 border border-white inline-block" />
-              Negocios / POIs
-            </span>
-          )}
+          <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1F2E] dark:text-slate-100 whitespace-nowrap">
+            <span className="w-2.5 h-2.5 rounded-full bg-sky-600 border border-white inline-block" />
+            Negocios / POIs
+          </span>
           {activePlan && activePlan.segments.some((s) => s.type === 'walk') && (
             <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1F2E] dark:text-slate-100 whitespace-nowrap">
               <span

@@ -16,21 +16,21 @@ import {
   searchStops,
 } from './routing.ts';
 
-test('preserves all 27 official HTML routes + adds SU01 Aeropuerto, SU02 Trancoso, and SU03 Tacoaleche (55 traces) while keeping Centro excluded', () => {
-  assert.ok(PLATABUS_NETWORK.stops.length >= 1140); // 1140 stops (incl. 62 official) + 2 Terminals + 8 SU01 + 7 SU02 + 10 SU03 stops
+test('preserves all 27 official HTML routes + adds SU01 Aeropuerto, TRAN01 Trancoso, and TACO01 Tacoaleche (55 traces) while keeping Centro excluded', () => {
+  assert.ok(PLATABUS_NETWORK.stops.length >= 1140); // 1140 stops (incl. 62 official) + 2 Terminals + 8 SU01 + 7 TRAN01 + 10 TACO01 stops
   assert.equal(PLATABUS_NETWORK.traces.length, 55);
 
   assert.ok(ROUTE_BY_CODE['TR1']);
   assert.ok(ROUTE_BY_CODE['TR2']);
   assert.ok(ROUTE_BY_CODE['SU01']);
-  assert.ok(ROUTE_BY_CODE['SU02']);
-  assert.ok(ROUTE_BY_CODE['SU03']);
+  assert.ok(ROUTE_BY_CODE['TRAN01']);
+  assert.ok(ROUTE_BY_CODE['TACO01']);
   assert.equal(ROUTE_BY_CODE['SU01'].category, 'aeropuerto');
   assert.equal(ROUTE_BY_CODE['SU01'].color, '#111827');
-  assert.equal(ROUTE_BY_CODE['SU02'].category, 'suburbana');
-  assert.equal(ROUTE_BY_CODE['SU02'].color, '#2563EB');
-  assert.equal(ROUTE_BY_CODE['SU03'].category, 'suburbana');
-  assert.equal(ROUTE_BY_CODE['SU03'].color, '#7C3AED');
+  assert.equal(ROUTE_BY_CODE['TRAN01'].category, 'suburbana');
+  assert.equal(ROUTE_BY_CODE['TRAN01'].color, '#2563EB');
+  assert.equal(ROUTE_BY_CODE['TACO01'].category, 'suburbana');
+  assert.equal(ROUTE_BY_CODE['TACO01'].color, '#EA580C');
   for (let i = 1; i <= 25; i++) {
     const code = `AL${String(i).padStart(2, '0')}`;
     assert.ok(ROUTE_BY_CODE[code], `Missing HTML route ${code}`);
@@ -185,8 +185,8 @@ test('enforces exact color coding and HTML Auxiliares group metadata', () => {
   assert.ok(troncales.every((r) => r.color === '#16A34A'));
   assert.ok(aeropuerto.every((r) => r.color === '#111827'));
   assert.equal(suburbanas.length, 2);
-  assert.equal(ROUTE_BY_CODE['SU02'].color, '#2563EB');
-  assert.equal(ROUTE_BY_CODE['SU03'].color, '#7C3AED');
+  assert.equal(ROUTE_BY_CODE['TRAN01'].color, '#2563EB');
+  assert.equal(ROUTE_BY_CODE['TACO01'].color, '#EA580C');
   assert.equal(ROUTE_BY_CODE['AL01'].htmlGroup, 'Auxiliares');
   assert.equal(ROUTE_BY_CODE['AL02'].htmlGroup, 'Auxiliares');
 });
@@ -254,8 +254,8 @@ test('routes SU01 from Terminal Zacatecas via Parque Industrial de Calera to Aer
   assert.ok(centroToAero.segments.some((s) => s.type === 'ride' && s.routeCode === 'SU01'));
 });
 
-test('routes SU02 suburban bus from Rotonda de Trancoso via 11ª Zona Militar and 5 de Mayo to Calle Telégrafos and back', () => {
-  const idaStops = getStopsForRoute('SU02', 1).map((x) => x.stop.code);
+test('routes TRAN01 suburban bus from Rotonda de Trancoso via 11ª Zona Militar and 5 de Mayo to Calle Telégrafos and back', () => {
+  const idaStops = getStopsForRoute('TRAN01', 1).map((x) => x.stop.code);
   assert.deepEqual(idaStops, [
     'SU-TR-ROT',
     'SU-TR-ACC',
@@ -266,7 +266,7 @@ test('routes SU02 suburban bus from Rotonda de Trancoso via 11ª Zona Militar an
     'SU-TR-TEL',
   ]);
 
-  const vueltaStops = getStopsForRoute('SU02', 2).map((x) => x.stop.code);
+  const vueltaStops = getStopsForRoute('TRAN01', 2).map((x) => x.stop.code);
   assert.deepEqual(vueltaStops, [
     'SU-TR-TEL',
     'SU-TR-FAN',
@@ -283,8 +283,8 @@ test('routes SU02 suburban bus from Rotonda de Trancoso via 11ª Zona Militar an
     }
     return meters / 1000;
   };
-  const idaTrace = PLATABUS_NETWORK.traces.find((t) => t.code === 'SU02' && t.variant === 1)!;
-  const vueltaTrace = PLATABUS_NETWORK.traces.find((t) => t.code === 'SU02' && t.variant === 2)!;
+  const idaTrace = PLATABUS_NETWORK.traces.find((t) => t.code === 'TRAN01' && t.variant === 1)!;
+  const vueltaTrace = PLATABUS_NETWORK.traces.find((t) => t.code === 'TRAN01' && t.variant === 2)!;
   assert.ok(calcTraceKm(idaTrace.line) > 15);
   assert.ok(calcTraceKm(vueltaTrace.line) > 15);
   // Return ends smoothly at the Trancoso roundabout turnaround
@@ -301,27 +301,27 @@ test('routes SU02 suburban bus from Rotonda de Trancoso via 11ª Zona Militar an
   const toJulia = planTrip(rotIdx, juliaIdx, 'balanced');
   assert.ok(toJulia);
   assert.equal(toJulia.transfers, 0);
-  assert.ok(toJulia.segments.some((s) => s.type === 'ride' && s.routeCode === 'SU02'));
+  assert.ok(toJulia.segments.some((s) => s.type === 'ride' && s.routeCode === 'TRAN01'));
 
   const toTel = planTrip(rotIdx, telIdx, 'balanced');
   assert.ok(toTel);
   assert.equal(toTel.transfers, 0);
-  const rideToTel = toTel.segments.find((s) => s.type === 'ride' && s.routeCode === 'SU02');
+  const rideToTel = toTel.segments.find((s) => s.type === 'ride' && s.routeCode === 'TRAN01');
   assert.ok(rideToTel && rideToTel.type === 'ride');
   assert.ok(rideToTel.intermediateStopIndices.includes(juliaIdx));
 
   const backToTrancoso = planTrip(telIdx, rotIdx, 'balanced');
   assert.ok(backToTrancoso);
   assert.equal(backToTrancoso.transfers, 0);
-  assert.ok(backToTrancoso.segments.some((s) => s.type === 'ride' && s.routeCode === 'SU02'));
+  assert.ok(backToTrancoso.segments.some((s) => s.type === 'ride' && s.routeCode === 'TRAN01'));
 
   const toTermGpe = planTrip(rotIdx, termGpeIdx, 'balanced');
   assert.ok(toTermGpe);
-  assert.ok(toTermGpe.segments.some((s) => s.type === 'ride' && s.routeCode === 'SU02'));
+  assert.ok(toTermGpe.segments.some((s) => s.type === 'ride' && s.routeCode === 'TRAN01'));
 });
 
-test('routes SU03 suburban bus from El Bordo / Tacoaleche corridor via Zóquite, Santa Mónica and Guadalupe circuit to Calle Telégrafos and back', () => {
-  const idaStops = getStopsForRoute('SU03', 1).map((x) => x.stop.code);
+test('routes TACO01 suburban bus from El Bordo / Tacoaleche corridor via Zóquite, Santa Mónica and Guadalupe circuit to Calle Telégrafos and back', () => {
+  const idaStops = getStopsForRoute('TACO01', 1).map((x) => x.stop.code);
   assert.deepEqual(idaStops, [
     'SU-TAC-BOR',
     'SU-TAC-LAM',
@@ -335,7 +335,7 @@ test('routes SU03 suburban bus from El Bordo / Tacoaleche corridor via Zóquite,
     'SU-TAC-TEL',
   ]);
 
-  const vueltaStops = getStopsForRoute('SU03', 2).map((x) => x.stop.code);
+  const vueltaStops = getStopsForRoute('TACO01', 2).map((x) => x.stop.code);
   assert.deepEqual(vueltaStops, [
     'SU-TAC-TEL',
     'SU-TAC-FAN',
@@ -355,8 +355,8 @@ test('routes SU03 suburban bus from El Bordo / Tacoaleche corridor via Zóquite,
     }
     return meters / 1000;
   };
-  const idaTrace = PLATABUS_NETWORK.traces.find((t) => t.code === 'SU03' && t.variant === 1)!;
-  const vueltaTrace = PLATABUS_NETWORK.traces.find((t) => t.code === 'SU03' && t.variant === 2)!;
+  const idaTrace = PLATABUS_NETWORK.traces.find((t) => t.code === 'TACO01' && t.variant === 1)!;
+  const vueltaTrace = PLATABUS_NETWORK.traces.find((t) => t.code === 'TACO01' && t.variant === 2)!;
   assert.ok(calcTraceKm(idaTrace.line) > 25);
   assert.ok(calcTraceKm(vueltaTrace.line) > 25);
 
@@ -369,18 +369,18 @@ test('routes SU03 suburban bus from El Bordo / Tacoaleche corridor via Zóquite,
   const toJulia = planTrip(tacIdx, juliaIdx, 'balanced');
   assert.ok(toJulia);
   assert.equal(toJulia.transfers, 0);
-  const rideToJulia = toJulia.segments.find((s) => s.type === 'ride' && s.routeCode === 'SU03');
+  const rideToJulia = toJulia.segments.find((s) => s.type === 'ride' && s.routeCode === 'TACO01');
   assert.ok(rideToJulia && rideToJulia.type === 'ride');
-  assert.equal(rideToJulia.color, '#7C3AED');
+  assert.equal(rideToJulia.color, '#EA580C');
 
   const backToTac = planTrip(telIdx, tacIdx, 'balanced');
   assert.ok(backToTac);
   assert.equal(backToTac.transfers, 0);
-  assert.ok(backToTac.segments.some((s) => s.type === 'ride' && s.routeCode === 'SU03'));
+  assert.ok(backToTac.segments.some((s) => s.type === 'ride' && s.routeCode === 'TACO01'));
 
   const zoqToTermGpe = planTrip(zoqIdx, termGpeIdx, 'balanced');
   assert.ok(zoqToTermGpe);
-  assert.ok(zoqToTermGpe.segments.some((s) => s.type === 'ride' && s.routeCode === 'SU03'));
+  assert.ok(zoqToTermGpe.segments.some((s) => s.type === 'ride' && s.routeCode === 'TACO01'));
 });
 
 test('defines both official Terminals and connects them directly in routing graph', () => {

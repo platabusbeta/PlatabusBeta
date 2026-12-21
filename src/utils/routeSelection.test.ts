@@ -9,7 +9,7 @@ import {
   toggleRouteSelection,
 } from './routeSelection.ts';
 
-test('supports selecting all 30 official routes including SU01, SU02, and SU03 for service announcements', () => {
+test('supports selecting all 30 official routes including SU01, TRAN01, and TACO01 for service announcements', () => {
   assert.ok(MAX_AFFECTED_ROUTES >= ROUTE_CATALOG.length);
 
   const allSelected = selectRoutesByPreset('all', ROUTE_CATALOG);
@@ -19,8 +19,8 @@ test('supports selecting all 30 official routes including SU01, SU02, and SU03 f
   assert.ok(allSelected.includes('AL01'));
   assert.ok(allSelected.includes('AL25'));
   assert.ok(allSelected.includes('SU01'));
-  assert.ok(allSelected.includes('SU02'));
-  assert.ok(allSelected.includes('SU03'));
+  assert.ok(allSelected.includes('TRAN01'));
+  assert.ok(allSelected.includes('TACO01'));
 
   const troncales = selectRoutesByPreset('troncal', ROUTE_CATALOG);
   assert.deepEqual(troncales, ['TR1', 'TR2']);
@@ -32,7 +32,7 @@ test('supports selecting all 30 official routes including SU01, SU02, and SU03 f
   assert.deepEqual(aeropuerto, ['SU01']);
 
   const suburbanas = selectRoutesByPreset('suburbana', ROUTE_CATALOG);
-  assert.deepEqual(suburbanas, ['SU02', 'SU03']);
+  assert.deepEqual(suburbanas, ['TACO01', 'TRAN01']);
 
   const auxiliares = selectRoutesByPreset('auxiliares', ROUTE_CATALOG);
   assert.deepEqual(auxiliares, ['AL01', 'AL02']);

@@ -149,12 +149,16 @@ export default function App() {
   accessibilityRef.current = accessibilitySettings;
   const lastSpokenRef = useRef<{ text: string; id: string } | null>(null);
 
-  // Map filters (4 route categories: Alimentadoras/Auxiliares Rosa, Troncales Verde, Aeropuerto Negro & Suburbanas Azul)
+  // Map filters (Alimentadoras/Auxiliares Rosa, Troncales Verde, Aeropuerto Negro, TRAN01 Azul & TACO01 Naranja)
   const [visibleCategories, setVisibleCategories] = useState<Record<RouteCategory, boolean>>({
     alimentadora: true,
     troncal: true,
     aeropuerto: true,
     suburbana: true,
+  });
+  const [visibleSuburbanCodes, setVisibleSuburbanCodes] = useState<Record<string, boolean>>({
+    TRAN01: true,
+    TACO01: true,
   });
   const [showExistingStops, setShowExistingStops] = useState(true);
   const [showProposedStops, setShowProposedStops] = useState(true);
@@ -852,19 +856,19 @@ export default function App() {
             className="min-w-0 shrink flex flex-col items-start justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00736B]/40 rounded-lg py-0.5"
           >
             <h1 className="sr-only">PlataBús · Página Ciudadana</h1>
-            <div className="flex items-center h-[22px] sm:h-[26px] overflow-hidden">
+            <div className="flex items-center">
               <img
-                src="/assets/aistudio/image_44aa8383.png"
+                src="/assets/aistudio/platabus_wordmark_clean.png"
                 alt="PlataBús"
-                className="h-[25px] sm:h-[30px] -mt-[2px] w-auto object-contain block dark:hidden mix-blend-multiply"
+                className="h-[18px] sm:h-[21px] w-auto object-contain object-left block dark:hidden"
               />
               <img
-                src="/assets/aistudio/image_44aa8383.png"
+                src="/assets/aistudio/platabus_wordmark_clean.png"
                 alt="PlataBús"
-                className="h-[25px] sm:h-[30px] -mt-[2px] w-auto object-contain hidden dark:block invert brightness-200 mix-blend-screen"
+                className="h-[18px] sm:h-[21px] w-auto object-contain object-left hidden dark:block invert brightness-200"
               />
             </div>
-            <span className="text-[10px] sm:text-[11px] font-semibold leading-none tracking-wide text-[#00736B] dark:text-teal-300 mt-0.5 whitespace-nowrap">
+            <span className="text-[10px] sm:text-[11px] font-semibold leading-none tracking-wide text-[#00736B] dark:text-teal-300 mt-1 whitespace-nowrap">
               Página Ciudadana
             </span>
           </button>
@@ -1613,6 +1617,7 @@ export default function App() {
         >
           <TransitMap
             visibleCategories={visibleCategories}
+            visibleSuburbanCodes={visibleSuburbanCodes}
             showExistingStops={showExistingStops}
             showProposedStops={showProposedStops}
             accessibleOnly={accessibleOnly}
@@ -1686,15 +1691,40 @@ export default function App() {
 
                   <button
                     type="button"
-                    onClick={() => toggleCategory('suburbana')}
-                    aria-pressed={visibleCategories.suburbana}
+                    onClick={() => {
+                      setSelectedRouteCode(null);
+                      setVisibleSuburbanCodes((prev) => ({
+                        ...prev,
+                        TRAN01: !prev.TRAN01,
+                      }));
+                    }}
+                    aria-pressed={visibleSuburbanCodes.TRAN01}
                     className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer border transition-colors whitespace-nowrap shrink-0 ${
-                      visibleCategories.suburbana
+                      visibleSuburbanCodes.TRAN01
                         ? 'bg-[#2563EB] text-white border-[#2563EB]'
                         : 'bg-[#F4F7F7] dark:bg-[#10202D] text-[#0B1F2E] dark:text-slate-300 border-[#DCE6E6] dark:border-[#1E3240]'
                     }`}
                   >
-                    Suburbanas ({categoryCounts.suburbana})
+                    TRAN01
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedRouteCode(null);
+                      setVisibleSuburbanCodes((prev) => ({
+                        ...prev,
+                        TACO01: !prev.TACO01,
+                      }));
+                    }}
+                    aria-pressed={visibleSuburbanCodes.TACO01}
+                    className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer border transition-colors whitespace-nowrap shrink-0 ${
+                      visibleSuburbanCodes.TACO01
+                        ? 'bg-[#EA580C] text-white border-[#EA580C]'
+                        : 'bg-[#F4F7F7] dark:bg-[#10202D] text-[#0B1F2E] dark:text-slate-300 border-[#DCE6E6] dark:border-[#1E3240]'
+                    }`}
+                  >
+                    TACO01
                   </button>
                 </div>
 
@@ -1763,7 +1793,7 @@ export default function App() {
                     ['alimentadora', 'Alimentadoras (25)'],
                     ['troncal', 'Troncales (2)'],
                     ['aeropuerto', 'Aeropuerto (1)'],
-                    ['suburbana', 'Suburbanas (2)'],
+                    ['suburbana', 'TRAN01 · TACO01'],
                     ['auxiliares', 'Auxiliares (2)'],
                     ['all', `Todas (${ROUTE_CATALOG.length})`],
                   ] as const

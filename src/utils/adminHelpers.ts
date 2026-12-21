@@ -70,7 +70,7 @@ export const ANNOUNCEMENT_TEMPLATES: AnnouncementTemplate[] = [
       'AL01', 'AL02', 'AL03', 'AL04', 'AL05', 'AL06', 'AL07', 'AL08', 'AL09', 'AL10',
       'AL11', 'AL12', 'AL13', 'AL14', 'AL15', 'AL16', 'AL17', 'AL18', 'AL19', 'AL20',
       'AL21', 'AL22', 'AL23', 'AL24', 'AL25',
-      'SU01', 'SU02', 'SU03',
+      'SU01', 'TRAN01', 'TACO01',
     ],
   },
 ];

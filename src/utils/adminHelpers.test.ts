@@ -36,8 +36,8 @@ test('ANNOUNCEMENT_TEMPLATES includes multi-route and all-30-route notice templa
   assert.ok(allNet);
   assert.equal(allNet.routes.length, 30);
   assert.ok(allNet.routes.includes('SU01'));
-  assert.ok(allNet.routes.includes('SU02'));
-  assert.ok(allNet.routes.includes('SU03'));
+  assert.ok(allNet.routes.includes('TRAN01'));
+  assert.ok(allNet.routes.includes('TACO01'));
 });
 
 test('filterAdminSuggestions and suggestionToAnnouncementDraft work deterministically', () => {

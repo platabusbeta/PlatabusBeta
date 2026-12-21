@@ -14,8 +14,8 @@ import { buildSingleStepSpeechText } from './speech.ts';
 test('getRouteColorName returns explicit Spanish color names for all categories', () => {
   assert.equal(getRouteColorName('TR1', 'troncal'), 'Verde turquesa');
   assert.equal(getRouteColorName('SU01', 'aeropuerto'), 'Negro aeropuerto');
-  assert.equal(getRouteColorName('SU02', 'suburbana'), 'Azul suburbano');
-  assert.equal(getRouteColorName('SU03', 'suburbana'), 'Morado suburbano');
+  assert.equal(getRouteColorName('TRAN01', 'suburbana'), 'Azul suburbano');
+  assert.equal(getRouteColorName('TACO01', 'suburbana'), 'Naranja suburbano');
   assert.equal(getRouteColorName('AL05', 'alimentadora'), 'Rosa');
 });
 

@@ -84,19 +84,19 @@ export const FLEET_UNIT_GUIDE: FleetUnitGuide[] = [
   },
   {
     id: 'suburbana',
-    title: 'Camiones Suburbanos · Trancoso y Tacoaleche',
-    badge: 'SU02 (Azul) · SU03 (Morado)',
+    title: 'Camiones Suburbanos · TRAN01 y TACO01',
+    badge: 'TRAN01 (Azul) · TACO01 (Naranja)',
     colorHex: '#2563EB',
     imageUrl: '/assets/aistudio/image__3__71bb6646.png',
-    imageAlt: 'Autobús suburbano PlataBús para las rutas intermunicipales SU02 Trancoso y SU03 Tacoaleche',
+    imageAlt: 'Autobús suburbano PlataBús para las rutas intermunicipales TRAN01 Trancoso y TACO01 Tacoaleche',
     visualCues: [
-      'SU02 (Azul): Trancoso ↔ 11ª Zona Militar ↔ 5 de Mayo (Gorditas Doña Julia) ↔ Calle Telégrafos.',
-      'SU03 (Morado): Tacoaleche / Zóquite / Santa Mónica (Carretera 175) ↔ 11ª Zona Militar ↔ Telégrafos.',
+      'TRAN01 (Azul): Trancoso ↔ 11ª Zona Militar ↔ 5 de Mayo (Gorditas Doña Julia) ↔ Calle Telégrafos.',
+      'TACO01 (Naranja): Tacoaleche / Zóquite / Santa Mónica (Carretera 175) ↔ 11ª Zona Militar ↔ Telégrafos.',
       'Separadas de la ruta ejecutiva negra SU01 Aeropuerto.',
     ],
     serviceScope:
-      'Servicios intermunicipales de ida y vuelta hacia Guadalupe. SU03 enlaza también con El Bordo de Buenavista, Santa Rita, El Lampotal, San José de la Era y Pozo de Gamboa.',
-    routeCodesHint: 'Azul: SU02 (Trancoso) · Morado: SU03 (Tacoaleche).',
+      'Servicios intermunicipales de ida y vuelta hacia Guadalupe. TACO01 enlaza también con El Bordo de Buenavista, Santa Rita, El Lampotal, San José de la Era y Pozo de Gamboa.',
+    routeCodesHint: 'Azul: TRAN01 (Trancoso) · Naranja: TACO01 (Tacoaleche).',
   },
 ];
 
@@ -159,5 +159,7 @@ export function getShortRouteLabel(route: RouteMeta): string {
     .replace(/^AL\d+\s*[-·]\s*/i, '')
     .replace(/^TR\d+\s*[-·]\s*/i, '')
     .replace(/^SU\d+\s*[-·]\s*/i, '')
+    .replace(/^TRAN\d+\s*[-·]\s*/i, '')
+    .replace(/^TACO\d+\s*[-·]\s*/i, '')
     .trim();
 }

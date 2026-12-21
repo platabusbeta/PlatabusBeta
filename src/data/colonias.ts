@@ -494,9 +494,9 @@ export const COLONIAS_DIRECTORY: ColoniaEntry[] = [
     name: 'Trancoso (Rotonda / Acceso)',
     municipality: 'Trancoso',
     center: [22.73577, -102.36438],
-    routes: ['SU02'],
+    routes: ['TRAN01'],
     notes:
-      'Camión suburbano SU02 (ida y vuelta) con retorno en la rotonda de Trancoso hacia Guadalupe (11ª Zona Militar, 5 de Mayo / Gorditas Doña Julia y Calle Telégrafos).',
+      'Camión suburbano TRAN01 (ida y vuelta) con retorno en la rotonda de Trancoso hacia Guadalupe (11ª Zona Militar, 5 de Mayo / Gorditas Doña Julia y Calle Telégrafos).',
     aliases: ['Rotonda Trancoso', 'Glorieta Trancoso', '2da de Insurgentes', 'Acceso a Trancoso'],
   },
   {
@@ -504,9 +504,9 @@ export const COLONIAS_DIRECTORY: ColoniaEntry[] = [
     name: '11ª Zona Militar / Calle Telégrafos',
     municipality: 'Guadalupe',
     center: [22.752, -102.515],
-    routes: ['SU02'],
+    routes: ['TRAN01'],
     notes:
-      'Ingreso y cierre en Guadalupe del camión suburbano SU02 desde Trancoso: Av. Secretaría de la Defensa Nacional (11ª Zona Militar), calle Felipe Ángeles, calle 5 de Mayo con calle del Consuelo (Gorditas Doña Julia) y calle Telégrafos.',
+      'Ingreso y cierre en Guadalupe del camión suburbano TRAN01 desde Trancoso: Av. Secretaría de la Defensa Nacional (11ª Zona Militar), calle Felipe Ángeles, calle 5 de Mayo con calle del Consuelo (Gorditas Doña Julia) y calle Telégrafos.',
     aliases: [
       'Zona Militar',
       '11a Zona Militar',
@@ -524,9 +524,9 @@ export const COLONIAS_DIRECTORY: ColoniaEntry[] = [
     name: 'Tacoaleche / Corredor Estatal 175',
     municipality: 'Guadalupe',
     center: [22.819661, -102.403758],
-    routes: ['SU03'],
+    routes: ['TACO01'],
     notes:
-      'Camión suburbano SU03 (morado, ida y vuelta) por Carretera Estatal 175. Enlaza con Pozo de Gamboa, Santa Rita, El Lampotal, El Bordo de Buenavista y San José de la Era hacia Zóquite, Santa Mónica, 11ª Zona Militar, 5 de Mayo (Gorditas Doña Julia) y calle Telégrafos.',
+      'Camión suburbano TACO01 (naranja, ida y vuelta) por Carretera Estatal 175. Enlaza con Pozo de Gamboa, Santa Rita, El Lampotal, El Bordo de Buenavista y San José de la Era hacia Zóquite, Santa Mónica, 11ª Zona Militar, 5 de Mayo (Gorditas Doña Julia) y calle Telégrafos.',
     aliases: [
       'Tacoaleche',
       'Pozo de Gamboa',
@@ -545,9 +545,9 @@ export const COLONIAS_DIRECTORY: ColoniaEntry[] = [
     name: 'Zóquite / Santa Mónica',
     municipality: 'Guadalupe',
     center: [22.784565, -102.421986],
-    routes: ['SU03'],
+    routes: ['TACO01'],
     notes:
-      'Paradas de paso del camión suburbano SU03 (Tacoaleche – Guadalupe) sobre la Carretera Estatal 175 rumbo a la 11ª Zona Militar y calle Telégrafos.',
+      'Paradas de paso del camión suburbano TACO01 (Tacoaleche – Guadalupe) sobre la Carretera Estatal 175 rumbo a la 11ª Zona Militar y calle Telégrafos.',
     aliases: ['Zoquite', 'Zóquite', 'Santa Monica', 'Santa Mónica'],
   },
 ];
