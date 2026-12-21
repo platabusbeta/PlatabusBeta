@@ -10,6 +10,37 @@ export type RoutingPreference =
   | 'fastest'
   | 'least_walking';
 
+export type ScheduleMode = 'now' | 'depart_at' | 'arrive_by';
+
+export type CitizenReportCategory =
+  | 'desvio'
+  | 'parada_llena'
+  | 'retraso'
+  | 'accidente'
+  | 'obra';
+
+export interface CitizenReportRecord {
+  id: string;
+  category: CitizenReportCategory;
+  routeCode: string | null;
+  note: string;
+  lat: number;
+  lng: number;
+  createdAt: string;
+  activeVotes: number;
+  resolvedVotes: number;
+  userVote?: 'active' | 'resolved';
+}
+
+export interface MapBusinessPoi {
+  id: string;
+  name: string;
+  category: string;
+  label: string;
+  lat: number;
+  lng: number;
+}
+
 export type TextScaleMode = 'normal' | 'grande' | 'extra';
 
 export type SpeechRateOption = 0.75 | 0.95 | 1.15;

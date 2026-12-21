@@ -28,6 +28,7 @@ import { BannerStrip } from './components/BannerStrip';
 import { ColoniasPanel } from './components/ColoniasPanel';
 import { DynamicHighlightsBar } from './components/DynamicHighlightsBar';
 import { GuidedTripModal } from './components/GuidedTripModal';
+import { ReportIncidentModal } from './components/ReportIncidentModal';
 import { RoutesAndAlertsPanel } from './components/RoutesAndAlertsPanel';
 import { SuggestionBoxPanel } from './components/SuggestionBoxPanel';
 import { TransitMap } from './components/TransitMap';
@@ -54,11 +55,14 @@ import {
   AccessibilitySettings,
   AnnouncementRecord,
   BannerRecord,
+  CitizenReportCategory,
+  CitizenReportRecord,
   CorridaRecord,
   MapFocusTarget,
   RouteCategory,
   RoutingPreference,
   SavedTrip,
+  ScheduleMode,
   SiteViewStats,
   SpeechRateOption,
   SuggestionRecord,
@@ -68,6 +72,7 @@ import {
 import {
   SPEECH_RATE_OPTIONS,
   loadAccessibilitySettings,
+  parseDirectTripParams,
   saveAccessibilitySettings,
 } from './utils/accessibility';
 import {
@@ -75,8 +80,15 @@ import {
   isAdminEntryUrl,
   isVerifiedAdminUser,
 } from './utils/adminAccess';
+import {
+  createCitizenReport,
+  loadCitizenReports,
+  saveCitizenReports,
+  voteCitizenReport,
+} from './utils/citizenReports';
 import { getRouteCategoryCounts, getStopsForRoute, planTrip } from './utils/routing';
 import { filterCatalogRoutes, getShortRouteLabel, RouteFilterGroup } from './utils/routeSelection';
+import { getCurrentHHMM } from './utils/schedule';
 import {
   buildAnnouncementsSpeechText,
   buildRouteSpeechText,
@@ -157,12 +169,15 @@ export default function App() {
   const [originStopIdx, setOriginStopIdx] = useState<number | null>(null);
   const [destStopIdx, setDestStopIdx] = useState<number | null>(null);
   const [preference, setPreference] = useState<RoutingPreference>('balanced');
+  const [scheduleMode, setScheduleMode] = useState<ScheduleMode>('now');
+  const [scheduleTime, setScheduleTime] = useState<string>(() => getCurrentHHMM());
   const [prioritizeAccessible, setPrioritizeAccessible] = useState(false);
   const [activePlan, setActivePlan] = useState<TripPlan | null>(null);
   const [resolvingWalkStreets, setResolvingWalkStreets] = useState(false);
   const [plannerNotice, setPlannerNotice] = useState<string | null>(null);
   const walkRequestSeqRef = useRef(0);
   const tripNotifySeqRef = useRef(0);
+  const restoredFromUrlRef = useRef(false);
   const [routeNotification, setRouteNotification] = useState<{
     seq: number;
     originName: string;
@@ -172,7 +187,7 @@ export default function App() {
   } | null>(null);
 
   // Location & map picking
-  const [pickTarget, setPickTarget] = useState<'origin' | 'dest' | 'location' | null>(null);
+  const [pickTarget, setPickTarget] = useState<'origin' | 'dest' | 'location' | 'report' | null>(null);
   const [userLocation, setUserLocation] = useState<{
     lat: number;
     lng: number;
@@ -181,6 +196,14 @@ export default function App() {
   const [gpsBusy, setGpsBusy] = useState(false);
   const [gpsMessage, setGpsMessage] = useState<string | null>(null);
   const [focusTarget, setFocusTarget] = useState<MapFocusTarget | null>(null);
+
+  // Citizen incident reports (localStorage repository ready for future DB swap)
+  const [citizenReports, setCitizenReports] = useState<CitizenReportRecord[]>(() =>
+    loadCitizenReports()
+  );
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [reportCoords, setReportCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [reportToast, setReportToast] = useState<string | null>(null);
 
   // Saved favorites & trip history
   const [favoriteStopCodes, setFavoriteStopCodes] = useState<string[]>(() => {
@@ -338,6 +361,16 @@ export default function App() {
       // Ignore storage quota issues
     }
   }, [recentTrips]);
+
+  useEffect(() => {
+    saveCitizenReports(citizenReports);
+  }, [citizenReports]);
+
+  useEffect(() => {
+    if (!reportToast) return;
+    const timer = window.setTimeout(() => setReportToast(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [reportToast]);
 
   const activeAnnouncements = useMemo(
     () => announcements.filter((a) => a.active),
@@ -610,6 +643,53 @@ export default function App() {
     setGpsMessage('Punto marcado en el mapa. Revisa tus paradas más cercanas abajo.');
   };
 
+  const handleOpenReportModal = useCallback(
+    (coords?: { lat: number; lng: number }) => {
+      setReportCoords(
+        coords ??
+          (userLocation
+            ? { lat: userLocation.lat, lng: userLocation.lng }
+            : { lat: 22.768, lng: -102.573 })
+      );
+      setReportModalOpen(true);
+    },
+    [userLocation]
+  );
+
+  const handleMapPickReportLocation = useCallback((lat: number, lng: number) => {
+    setPickTarget(null);
+    setReportCoords({ lat, lng });
+    setReportModalOpen(true);
+  }, []);
+
+  const handleSubmitCitizenReport = useCallback(
+    (payload: {
+      category: CitizenReportCategory;
+      routeCode: string | null;
+      note: string;
+      lat: number;
+      lng: number;
+    }) => {
+      const created = createCitizenReport(payload);
+      setCitizenReports((prev) => [created, ...prev].slice(0, 50));
+      setReportToast('Reporte publicado en el mapa');
+      setFocusTarget({
+        coords: [created.lat, created.lng],
+        label: 'Tu reporte ciudadano',
+        zoom: 16,
+        nonce: Date.now(),
+      });
+    },
+    []
+  );
+
+  const handleVoteReport = useCallback(
+    (reportId: string, vote: 'active' | 'resolved') => {
+      setCitizenReports((prev) => voteCitizenReport(prev, reportId, vote));
+    },
+    []
+  );
+
   const handleToggleFavoriteStop = (stopIdx: number) => {
     const code = PLATABUS_NETWORK.stops[stopIdx]?.code;
     if (!code) return;
@@ -736,6 +816,28 @@ export default function App() {
       window.clearTimeout(hideTimer);
     };
   }, [routeNotification?.seq, scrollToTripResult]);
+
+  // Restore shared direct trip link query params once on mount
+  useEffect(() => {
+    if (restoredFromUrlRef.current || typeof window === 'undefined') return;
+    restoredFromUrlRef.current = true;
+    const parsed = parseDirectTripParams(window.location.search);
+    if (!parsed) return;
+    const origIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === parsed.originCode);
+    const destIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === parsed.destCode);
+    if (origIdx < 0 || destIdx < 0 || origIdx === destIdx) return;
+
+    setActiveTab('planner');
+    setOriginStopIdx(origIdx);
+    setDestStopIdx(destIdx);
+    setPreference(parsed.preference);
+    setScheduleMode(parsed.scheduleMode);
+    if (parsed.scheduleTime) {
+      setScheduleTime(parsed.scheduleTime);
+    }
+    handleCalculateTrip(origIdx, destIdx, parsed.preference, prioritizeAccessible);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="min-h-screen bg-[#F4F7F7] dark:bg-[#07121A] text-[#0B1F2E] dark:text-white flex flex-col">
@@ -964,7 +1066,17 @@ export default function App() {
           </div>
         </div>
       )}
-
+      {/* Inline Toast for Citizen Incident Report */}
+      {reportToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-[#0B1F2E] dark:bg-teal-700 text-white text-xs font-semibold shadow-xl flex items-center gap-2 border border-white/15"
+        >
+          <CheckCircle2 className="w-4 h-4 text-teal-300 dark:text-white shrink-0" />
+          <span>{reportToast}</span>
+        </div>
+      )}
       {/* Compact Single-Line Collapsible Service Announcements Bar (Planner only) */}
       {(activeTab === 'planner' || voiceMode || speakingId !== null) && (
         <section
@@ -1320,6 +1432,8 @@ export default function App() {
               originStopIdx={originStopIdx}
               destStopIdx={destStopIdx}
               preference={preference}
+              scheduleMode={scheduleMode}
+              scheduleTime={scheduleTime}
               prioritizeAccessible={prioritizeAccessible}
               simpleMode={accessibilitySettings.simpleMode}
               activePlan={activePlan}
@@ -1346,6 +1460,13 @@ export default function App() {
                   handleCalculateTrip(originStopIdx, destStopIdx, pref, prioritizeAccessible);
                 }
               }}
+              onChangeScheduleMode={(mode) => {
+                setScheduleMode(mode);
+                if (mode !== 'now' && !scheduleTime) {
+                  setScheduleTime(getCurrentHHMM());
+                }
+              }}
+              onChangeScheduleTime={setScheduleTime}
               onChangePrioritizeAccessible={(next) => {
                 setPrioritizeAccessible(next);
                 if (originStopIdx !== null && destStopIdx !== null && activePlan) {
@@ -1399,6 +1520,7 @@ export default function App() {
             <RoutesAndAlertsPanel
               liveCorridas={liveCorridas}
               announcements={announcements}
+              citizenReports={citizenReports}
               selectedRouteCode={selectedRouteCode}
               selectedVariant={selectedVariant}
               initialSection={routesPanelSection}
@@ -1416,6 +1538,9 @@ export default function App() {
                 const st = PLATABUS_NETWORK.stops[idx];
                 if (st) focusMapOn(st.ll, st.name, 15, false);
               }}
+              onFocusCoords={(coords, label) => focusMapOn(coords, label, 16, false)}
+              onOpenReportModal={() => handleOpenReportModal()}
+              onVoteReport={handleVoteReport}
               onSpeakText={handleSpeak}
               onStopSpeaking={handleStopSpeaking}
               speakingId={speakingId}
@@ -1500,9 +1625,20 @@ export default function App() {
             userLocation={userLocation}
             focusTarget={focusTarget}
             themeMode={themeMode}
+            liveCorridas={liveCorridas}
+            citizenReports={citizenReports}
             onSelectOrigin={(idx) => setOriginStopIdx(idx)}
             onSelectDest={(idx) => setDestStopIdx(idx)}
+            onSelectRoute={(code) => {
+              setActivePlan(null);
+              setFocusTarget(null);
+              setSelectedVariant('all');
+              setSelectedRouteCode(code);
+            }}
             onMapPickLocation={handleMapPickLocation}
+            onMapPickReportLocation={handleMapPickReportLocation}
+            onOpenReportModal={handleOpenReportModal}
+            onVoteReport={handleVoteReport}
             onCancelPick={() => setPickTarget(null)}
             onToggleFavoriteStop={handleToggleFavoriteStop}
             favoriteStopCodes={favoriteStopCodes}
@@ -1876,6 +2012,20 @@ export default function App() {
         onSpeakText={handleSpeak}
         onStopSpeaking={handleStopSpeaking}
         onClose={() => setGuidedTripOpen(false)}
+      />
+
+      <ReportIncidentModal
+        open={reportModalOpen}
+        initialCoords={reportCoords}
+        defaultRouteCode={selectedRouteCode}
+        onClose={() => setReportModalOpen(false)}
+        onPickOnMap={() => {
+          setReportModalOpen(false);
+          setActiveTab('planner');
+          setPickTarget('report');
+          window.setTimeout(() => scrollToTransitMap(), 80);
+        }}
+        onSubmit={handleSubmitCitizenReport}
       />
     </div>
   );

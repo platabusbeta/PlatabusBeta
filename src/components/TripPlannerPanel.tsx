@@ -11,6 +11,7 @@ import {
   Footprints,
   History,
   Leaf,
+  Link2,
   ListChecks,
   MapPin,
   MessageCircle,
@@ -31,6 +32,7 @@ import {
   CorridaRecord,
   RoutingPreference,
   SavedTrip,
+  ScheduleMode,
   Stop,
   TripPlan,
 } from '../types/transit';
@@ -52,10 +54,12 @@ import {
 import {
   SUPPORT_PHONE_DISPLAY,
   SUPPORT_PHONE_HREF,
+  buildDirectTripShareUrl,
   buildWhatsAppTripUrl,
   getRouteColorName,
   getStopAccessibilityLabel,
 } from '../utils/accessibility';
+import { computeTripSchedule, getCurrentHHMM } from '../utils/schedule';
 import {
   buildTripSpeechText,
   isVoiceInputSupported,
@@ -66,6 +70,8 @@ interface TripPlannerPanelProps {
   originStopIdx: number | null;
   destStopIdx: number | null;
   preference: RoutingPreference;
+  scheduleMode: ScheduleMode;
+  scheduleTime: string;
   prioritizeAccessible: boolean;
   simpleMode: boolean;
   activePlan: TripPlan | null;
@@ -81,6 +87,8 @@ interface TripPlannerPanelProps {
   onSelectDest: (stopIdx: number | null) => void;
   onSwapOriginDest: () => void;
   onChangePreference: (pref: RoutingPreference) => void;
+  onChangeScheduleMode: (mode: ScheduleMode) => void;
+  onChangeScheduleTime: (hhmm: string) => void;
   onChangePrioritizeAccessible: (next: boolean) => void;
   onCalculateTrip: () => void;
   onOpenGuidedTrip: () => void;
@@ -111,6 +119,8 @@ export function TripPlannerPanel({
   originStopIdx,
   destStopIdx,
   preference,
+  scheduleMode,
+  scheduleTime,
   prioritizeAccessible,
   simpleMode,
   activePlan,
@@ -126,6 +136,8 @@ export function TripPlannerPanel({
   onSelectDest,
   onSwapOriginDest,
   onChangePreference,
+  onChangeScheduleMode,
+  onChangeScheduleTime,
   onChangePrioritizeAccessible,
   onCalculateTrip,
   onOpenGuidedTrip,
@@ -144,6 +156,7 @@ export function TripPlannerPanel({
   const [destQuery, setDestQuery] = useState('');
   const [openDropdown, setOpenDropdown] = useState<'origin' | 'dest' | null>(null);
   const [copied, setCopied] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
   const [micField, setMicField] = useState<'origin' | 'dest' | null>(null);
   const [micMessage, setMicMessage] = useState<string | null>(null);
   const stopMicRef = useRef<(() => void) | null>(null);
@@ -193,6 +206,26 @@ export function TripPlannerPanel({
     return calculateTripFare(activePlan);
   }, [activePlan]);
 
+  const scheduleInfo = useMemo(() => {
+    if (!activePlan) return null;
+    return computeTripSchedule(activePlan, scheduleMode, scheduleTime, liveCorridas);
+  }, [activePlan, scheduleMode, scheduleTime, liveCorridas]);
+
+  const directShareUrl = useMemo(() => {
+    if (!activePlan || typeof window === 'undefined') return '';
+    const origCode = PLATABUS_NETWORK.stops[activePlan.originStopIdx]?.code;
+    const destCode = PLATABUS_NETWORK.stops[activePlan.destStopIdx]?.code;
+    if (!origCode || !destCode) return '';
+    return buildDirectTripShareUrl(
+      window.location.href,
+      origCode,
+      destCode,
+      preference,
+      scheduleMode,
+      scheduleTime
+    );
+  }, [activePlan, preference, scheduleMode, scheduleTime]);
+
   const crowdInfo = useMemo(() => {
     return estimatePeakCrowdLabel(new Date().getHours());
   }, []);
@@ -216,6 +249,17 @@ export function TripPlannerPanel({
       await navigator.clipboard.writeText(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 2200);
+    } catch {
+      // Fallback ignored if clipboard blocked
+    }
+  };
+
+  const handleCopyDirectLink = async () => {
+    if (!directShareUrl) return;
+    try {
+      await navigator.clipboard.writeText(directShareUrl);
+      setLinkCopied(true);
+      setTimeout(() => setLinkCopied(false), 2200);
     } catch {
       // Fallback ignored if clipboard blocked
     }
@@ -674,6 +718,62 @@ export function TripPlannerPanel({
             </div>
           </div>
 
+          {/* Departure / Arrival Schedule Picker */}
+          <div className="rounded-xl border border-[#DCE6E6] dark:border-[#1E3240] bg-[#F8FAFA] dark:bg-[#10202D] p-2.5 space-y-2">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#0B1F2E] dark:text-slate-200">
+              <Clock className="w-3.5 h-3.5 text-[#00736B] dark:text-teal-400 shrink-0" />
+              Horario de viaje
+            </div>
+            <div className="grid grid-cols-3 gap-1">
+              {(
+                [
+                  ['now', 'Salir ahora'],
+                  ['depart_at', 'Salir a las...'],
+                  ['arrive_by', 'Llegar antes de...'],
+                ] as const
+              ).map(([modeKey, label]) => {
+                const active = scheduleMode === modeKey;
+                return (
+                  <button
+                    key={modeKey}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      onChangeScheduleMode(modeKey);
+                      if (modeKey !== 'now' && !scheduleTime) {
+                        onChangeScheduleTime(getCurrentHHMM());
+                      }
+                    }}
+                    className={`min-h-[38px] px-1.5 py-1 rounded-lg text-[11px] font-semibold leading-tight text-center cursor-pointer transition-colors border ${
+                      active
+                        ? 'bg-[#00736B] text-white border-[#00736B]'
+                        : 'bg-white dark:bg-[#0D1B26] text-[#0B1F2E] dark:text-slate-200 border-[#DCE6E6] dark:border-[#243B4B] hover:border-[#00736B]/50'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+            {scheduleMode !== 'now' && (
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <label
+                  htmlFor="trip-schedule-time"
+                  className="text-[11px] font-medium text-slate-600 dark:text-slate-300"
+                >
+                  {scheduleMode === 'depart_at' ? 'Hora de salida:' : 'Llegar antes de:'}
+                </label>
+                <input
+                  id="trip-schedule-time"
+                  type="time"
+                  value={scheduleTime || getCurrentHHMM()}
+                  onChange={(e) => onChangeScheduleTime(e.target.value)}
+                  className="min-h-[40px] px-2.5 py-1 rounded-lg border border-[#DCE6E6] dark:border-[#243B4B] bg-white dark:bg-[#0B1722] text-xs font-bold font-mono-num text-[#0B1F2E] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00736B]/30"
+                />
+              </div>
+            )}
+          </div>
+
           <label
             className={`flex items-center gap-2.5 px-3 rounded-xl border cursor-pointer select-none transition-colors min-h-[44px] ${
               prioritizeAccessible
@@ -916,6 +1016,58 @@ export function TripPlannerPanel({
               </a>
             </div>
           </div>
+
+          {scheduleInfo && (
+            <div className="rounded-xl border border-[#DCE6E6] dark:border-[#243B4B] bg-[#F8FAFA] dark:bg-[#10202D] px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 font-mono-num">
+                <Clock className="w-4 h-4 text-[#00736B] dark:text-teal-400 shrink-0" />
+                <span>
+                  <span className="text-slate-500 dark:text-slate-400 font-sans font-medium">Salida:</span>{' '}
+                  <b className="text-[#0B1F2E] dark:text-white text-sm">{scheduleInfo.departureLabel}</b>
+                </span>
+                <span className="text-slate-400">→</span>
+                <span>
+                  <span className="text-slate-500 dark:text-slate-400 font-sans font-medium">Llegada:</span>{' '}
+                  <b className="text-[#00736B] dark:text-teal-300 text-sm">{scheduleInfo.arrivalLabel}</b>
+                </span>
+              </div>
+              <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                {scheduleMode === 'now'
+                  ? 'Saliendo ahora'
+                  : scheduleMode === 'depart_at'
+                    ? 'Salida programada'
+                    : 'Llegada objetivo'}
+              </span>
+            </div>
+          )}
+
+          {scheduleInfo?.dayShiftNotice && (
+            <div className="text-xs text-sky-900 dark:text-sky-200 bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-700 rounded-xl px-3 py-2">
+              {scheduleInfo.dayShiftNotice}
+            </div>
+          )}
+
+          {scheduleInfo?.isOutOfService && (
+            <div className="text-xs text-rose-900 dark:text-rose-100 bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-700 rounded-xl p-3 space-y-1.5">
+              <div className="font-bold flex items-center gap-1.5">
+                <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-300 shrink-0" />
+                Horario fuera de servicio en una o más rutas
+              </div>
+              <ul className="space-y-1 pl-5 list-disc">
+                {scheduleInfo.outOfServiceRoutes.map((r) => (
+                  <li key={r.routeCode}>
+                    <b>{r.routeCode}</b> ({r.routeName}):{' '}
+                    {r.reason === 'antes'
+                      ? `primera corrida a las ${r.firstRun}`
+                      : `última corrida a las ${r.lastRun}`}{' '}
+                    <span className="opacity-80">
+                      (horario {r.firstRun} – {r.lastRun}).
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {activePlan.usedNonAccessibleFallback && (
             <div className="text-xs text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-700 rounded-xl px-3 py-2 flex items-start gap-2">
@@ -1175,6 +1327,35 @@ export function TripPlannerPanel({
             {fareInfo.notes.map((n, i) => (
               <div key={i}>• {n}</div>
             ))}
+          </div>
+
+          {/* Compact Share Row at Bottom of Trip Result */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-[#EDF2F2] dark:border-[#1E3240]">
+            <a
+              href={buildWhatsAppTripUrl(activePlan, PLATABUS_NETWORK.stops, liveCorridas, {
+                departureLabel: scheduleInfo?.departureLabel,
+                arrivalLabel: scheduleInfo?.arrivalLabel,
+                shareUrl: directShareUrl,
+              })}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[44px] px-3 py-2 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-2xs transition-colors"
+            >
+              <MessageCircle className="w-4 h-4 shrink-0" />
+              Compartir por WhatsApp
+            </a>
+            <button
+              type="button"
+              onClick={handleCopyDirectLink}
+              className="min-h-[44px] px-3 py-2 rounded-xl border border-[#DCE6E6] dark:border-[#243B4B] bg-[#F8FAFA] dark:bg-[#10202D] hover:bg-[#E6EEEE] dark:hover:bg-[#172C3D] text-[#0B1F2E] dark:text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            >
+              {linkCopied ? (
+                <Check className="w-4 h-4 text-[#00736B] dark:text-teal-400 shrink-0" />
+              ) : (
+                <Link2 className="w-4 h-4 text-[#00736B] dark:text-teal-400 shrink-0" />
+              )}
+              {linkCopied ? '¡Enlace copiado!' : 'Copiar enlace'}
+            </button>
           </div>
         </div>
       )}

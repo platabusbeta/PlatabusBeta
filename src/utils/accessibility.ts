@@ -2,6 +2,8 @@ import {
   AccessibilitySettings,
   CorridaRecord,
   RouteCategory,
+  RoutingPreference,
+  ScheduleMode,
   SpeechRateOption,
   Stop,
   TextScaleMode,
@@ -124,13 +126,20 @@ function formatDistancePlain(meters: number): string {
   return `${Math.round(meters)} m`;
 }
 
+export interface ShareTripOptions {
+  departureLabel?: string;
+  arrivalLabel?: string;
+  shareUrl?: string;
+}
+
 /**
  * Builds a plain-Spanish WhatsApp message summarizing the trip for family members.
  */
 export function buildWhatsAppTripMessage(
   plan: TripPlan,
   stops: Stop[],
-  liveCorridas: Record<string, CorridaRecord> = {}
+  liveCorridas: Record<string, CorridaRecord> = {},
+  options: ShareTripOptions = {}
 ): string {
   const origin = stops[plan.originStopIdx];
   const dest = stops[plan.destStopIdx];
@@ -139,12 +148,19 @@ export function buildWhatsAppTripMessage(
     `De: ${origin?.name ?? 'Origen'}`,
     `A: ${dest?.name ?? 'Destino'}`,
     `Tiempo aproximado: ${plan.totalEstimatedMin} min`,
+  ];
+
+  if (options.departureLabel && options.arrivalLabel) {
+    lines.push(`Salida: ${options.departureLabel} · Llegada: ${options.arrivalLabel}`);
+  }
+
+  lines.push(
     plan.transfers === 0
       ? 'Viaje directo (sin transbordos)'
       : `Transbordos: ${plan.transfers}`,
     '',
-    'Pasos:',
-  ];
+    'Pasos:'
+  );
 
   plan.segments.forEach((seg, idx) => {
     const step = idx + 1;
@@ -165,6 +181,11 @@ export function buildWhatsAppTripMessage(
     }
   });
 
+  if (options.shareUrl) {
+    lines.push('');
+    lines.push(`Ver ruta en el mapa: ${options.shareUrl}`);
+  }
+
   lines.push('');
   lines.push(`Atención ciudadana PlataBús: ${SUPPORT_PHONE_DISPLAY}`);
   return lines.join('\n');
@@ -173,8 +194,66 @@ export function buildWhatsAppTripMessage(
 export function buildWhatsAppTripUrl(
   plan: TripPlan,
   stops: Stop[],
-  liveCorridas: Record<string, CorridaRecord> = {}
+  liveCorridas: Record<string, CorridaRecord> = {},
+  options: ShareTripOptions = {}
 ): string {
-  const text = buildWhatsAppTripMessage(plan, stops, liveCorridas);
+  const text = buildWhatsAppTripMessage(plan, stops, liveCorridas, options);
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
+}
+
+export function buildDirectTripShareUrl(
+  originUrl: string,
+  originCode: string,
+  destCode: string,
+  preference: RoutingPreference,
+  scheduleMode: ScheduleMode = 'now',
+  scheduleTime = ''
+): string {
+  const url = new URL(originUrl);
+  url.search = '';
+  url.hash = '';
+  url.searchParams.set('origen', originCode);
+  url.searchParams.set('destino', destCode);
+  url.searchParams.set('pref', preference);
+  if (scheduleMode !== 'now' && scheduleTime) {
+    url.searchParams.set('modo', scheduleMode);
+    url.searchParams.set('hora', scheduleTime);
+  }
+  return url.toString();
+}
+
+export function parseDirectTripParams(search: string): {
+  originCode: string;
+  destCode: string;
+  preference: RoutingPreference;
+  scheduleMode: ScheduleMode;
+  scheduleTime: string;
+} | null {
+  const params = new URLSearchParams(search);
+  const originCode = params.get('origen')?.trim() ?? '';
+  const destCode = params.get('destino')?.trim() ?? '';
+  if (!originCode || !destCode) return null;
+
+  const rawPref = params.get('pref');
+  const preference: RoutingPreference =
+    rawPref === 'balanced' ||
+    rawPref === 'fewest_transfers' ||
+    rawPref === 'fastest' ||
+    rawPref === 'least_walking'
+      ? rawPref
+      : 'balanced';
+
+  const rawMode = params.get('modo');
+  const scheduleMode: ScheduleMode =
+    rawMode === 'depart_at' || rawMode === 'arrive_by' ? rawMode : 'now';
+
+  const scheduleTime = params.get('hora')?.trim() ?? '';
+
+  return {
+    originCode,
+    destCode,
+    preference,
+    scheduleMode,
+    scheduleTime,
+  };
 }

@@ -4,8 +4,10 @@ import {
   ExternalLink,
   Layers,
   Maximize2,
+  Megaphone,
   Minimize2,
   RotateCcw,
+  Store,
 } from 'lucide-react';
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -14,31 +16,42 @@ import {
   ROUTE_BY_CODE,
 } from '../data/platabusNetwork';
 import {
+  CitizenReportRecord,
+  CorridaRecord,
   MapFocusTarget,
   RouteCategory,
   TripPlan,
   TripRideSegment,
   TripWalkSegment,
 } from '../types/transit';
+import { getRouteColorName } from '../utils/accessibility';
+import { fetchNearbyBusinesses } from '../utils/businessPois';
+import {
+  CITIZEN_REPORT_CATEGORIES,
+  formatReportAge,
+  formatReportClock,
+  isReportExpired,
+} from '../utils/citizenReports';
 import {
   sampleDirectionalArrows,
   selectKeyNumberedStopsForRoute,
   selectKeyNumberedStopsForTrip,
 } from '../utils/mapOverlay';
 import { buildGoogleMapsStopUrl, formatDistance, getStopsForRoute } from '../utils/routing';
+import { getRouteServiceStatus } from '../utils/schedule';
 
-type BasemapId = 'osm' | 'esri_street' | 'satellite';
-type PickTarget = 'origin' | 'dest' | 'location' | null;
+type BasemapId = 'street' | 'osm' | 'osm_hot' | 'satellite';
+type PickTarget = 'origin' | 'dest' | 'location' | 'report' | null;
 
 const NETWORK_BOUNDS: L.LatLngBoundsExpression = [
   [22.694, -102.666],
-  [22.794, -102.470],
+  [22.794, -102.47],
 ];
 
 // Pan/zoom boundary covering Zacatecas–Guadalupe, Morelos, Parque Industrial Calera, Aeropuerto (ZCL), and Trancoso
 const SERVICE_AREA_MAX_BOUNDS: L.LatLngBoundsExpression = [
-  [22.670, -102.740],
-  [22.960, -102.320],
+  [22.67, -102.74],
+  [22.96, -102.32],
 ];
 
 interface TransitMapProps {
@@ -55,9 +68,15 @@ interface TransitMapProps {
   userLocation: { lat: number; lng: number; label: string } | null;
   focusTarget: MapFocusTarget | null;
   themeMode?: 'blanco' | 'negro';
+  liveCorridas: Record<string, CorridaRecord>;
+  citizenReports: CitizenReportRecord[];
   onSelectOrigin: (stopIdx: number) => void;
   onSelectDest: (stopIdx: number) => void;
+  onSelectRoute?: (code: string) => void;
   onMapPickLocation: (lat: number, lng: number) => void;
+  onMapPickReportLocation: (lat: number, lng: number) => void;
+  onOpenReportModal: (coords?: { lat: number; lng: number }) => void;
+  onVoteReport: (reportId: string, vote: 'active' | 'resolved') => void;
   onCancelPick: () => void;
   onToggleFavoriteStop: (stopIdx: number) => void;
   favoriteStopCodes: string[];
@@ -66,28 +85,116 @@ interface TransitMapProps {
 
 const BASEMAPS: Record<
   BasemapId,
-  { label: string; url: string; attribution: string }
+  {
+    label: string;
+    url: string;
+    attribution: string;
+    maxNativeZoom: number;
+    overlayUrl?: string;
+  }
 > = {
-  osm: {
-    label: 'Mapa Calles',
-    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    attribution: '&copy; OpenStreetMap contributors',
-  },
-  esri_street: {
-    label: 'Mapa Vial Esri',
+  street: {
+    label: 'Moderno',
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
     attribution: 'Tiles &copy; Esri',
+    maxNativeZoom: 19,
+  },
+  osm: {
+    label: 'Calles',
+    url: 'https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png',
+    attribution: '&copy; OpenStreetMap France',
+    maxNativeZoom: 19,
+  },
+  osm_hot: {
+    label: 'Detallado',
+    url: 'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',
+    attribution: '&copy; OpenStreetMap HOT',
+    maxNativeZoom: 19,
   },
   satellite: {
     label: 'Satélite',
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    overlayUrl:
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
     attribution: 'Tiles &copy; Esri',
+    maxNativeZoom: 19,
   },
 };
+
+function getRouteScheduleInfo(
+  code: string,
+  liveCorridas: Record<string, CorridaRecord>
+) {
+  const meta = ROUTE_BY_CODE[code];
+  const live = liveCorridas[code];
+  const freq = live?.frequencyMinutes ?? meta?.defaultFrequencyMin ?? 15;
+  const firstRun = live?.firstRun ?? meta?.firstRun ?? '06:00';
+  const lastRun = live?.lastRun ?? meta?.lastRun ?? '22:00';
+  const now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const svc = getRouteServiceStatus(firstRun, lastRun, nowMin);
+  return {
+    code,
+    name: live?.routeName || meta?.name || code,
+    category: meta?.category ?? 'alimentadora',
+    color: meta?.color ?? '#00736B',
+    freq,
+    firstRun,
+    lastRun,
+    inService: svc.inService,
+    statusLabel: svc.statusLabel,
+  };
+}
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function buildScheduleBlockHtml(
+  routeCodes: string[],
+  liveCorridas: Record<string, CorridaRecord>
+): string {
+  if (routeCodes.length === 0) return '';
+  const shown = routeCodes.slice(0, 4);
+  const rows = shown
+    .map((code) => {
+      const info = getRouteScheduleInfo(code, liveCorridas);
+      const badgeCls = info.inService
+        ? 'background:#ECFDF5;color:#047857;border:1px solid #A7F3D0;'
+        : 'background:#FEF2F2;color:#B91C1C;border:1px solid #FECACA;';
+      const dotColor = info.inService ? '#10B981' : '#EF4444';
+      return `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0;border-top:1px solid rgba(148,163,184,0.2);">
+          <div style="min-width:0;">
+            <span style="display:inline-block;padding:1px 5px;border-radius:4px;background:${info.color};color:#fff;font-size:10px;font-weight:700;margin-right:4px;">${escapeHtml(info.code)}</span>
+            <span style="font-size:11px;font-weight:600;">Cada ${info.freq} min</span>
+            <div style="font-size:10px;opacity:0.78;">${info.firstRun} – ${info.lastRun}</div>
+          </div>
+          <span style="display:inline-flex;align-items:center;gap:4px;padding:1px 6px;border-radius:9999px;font-size:10px;font-weight:700;white-space:nowrap;${badgeCls}">
+            <span style="width:6px;height:6px;border-radius:9999px;background:${dotColor};display:inline-block;"></span>
+            ${info.statusLabel}
+          </span>
+        </div>
+      `;
+    })
+    .join('');
+
+  const extra =
+    routeCodes.length > 4
+      ? `<div style="font-size:10px;opacity:0.75;padding-top:3px;">+${routeCodes.length - 4} ruta(s) adicional(es)</div>`
+      : '';
+
+  return `<div style="margin-top:6px;padding-top:4px;">${rows}${extra}</div>`;
+}
 
 function buildStopPopupElement(
   stopIdx: number,
   isFav: boolean,
+  liveCorridas: Record<string, CorridaRecord>,
   callbacks: {
     onSelectOrigin: (idx: number) => void;
     onSelectDest: (idx: number) => void;
@@ -95,12 +202,12 @@ function buildStopPopupElement(
   }
 ): HTMLElement {
   const stop = PLATABUS_NETWORK.stops[stopIdx];
-  const routeTags = Array.from(
+  const uniqueRouteCodes = Array.from(
     new Set(stop.traces.map((ti) => PLATABUS_NETWORK.traces[ti]?.code).filter(Boolean))
-  ).join(', ');
+  ) as string[];
 
   const popupNode = document.createElement('div');
-  popupNode.className = 'min-w-[220px] space-y-2 text-slate-900 dark:text-white';
+  popupNode.className = 'min-w-[240px] space-y-2 text-slate-900 dark:text-white';
 
   const typeText = stop.isTerminal
     ? 'Terminal Oficial PlataBús'
@@ -114,23 +221,25 @@ function buildStopPopupElement(
             ? 'Parada oficial'
             : 'Parada alimentadora (rosa)';
 
+  const scheduleHtml = buildScheduleBlockHtml(uniqueRouteCodes, liveCorridas);
+
   popupNode.innerHTML = `
     <div>
       <div class="text-[11px] font-semibold uppercase tracking-wide ${
         stop.isTerminal ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500 dark:text-zinc-400'
-      }">${stop.code} · ${typeText}</div>
-      <div class="text-sm font-bold text-slate-900 dark:text-white leading-snug mt-0.5">${stop.name}</div>
+      }">${escapeHtml(stop.code)} · ${escapeHtml(typeText)}</div>
+      <div class="text-sm font-bold text-slate-900 dark:text-white leading-snug mt-0.5">${escapeHtml(stop.name)}</div>
       ${
         stop.terminalAddress
-          ? `<div class="text-xs text-slate-600 dark:text-zinc-300 mt-0.5">${stop.terminalAddress}</div>`
+          ? `<div class="text-xs text-slate-600 dark:text-zinc-300 mt-0.5">${escapeHtml(stop.terminalAddress)}</div>`
           : ''
       }
       ${
         stop.coloniaHint && !stop.isTerminal
-          ? `<div class="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">Zona: ${stop.coloniaHint.split(' · ').slice(0, 2).join(', ')}</div>`
+          ? `<div class="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">Zona: ${escapeHtml(stop.coloniaHint.split(' · ').slice(0, 2).join(', '))}</div>`
           : ''
       }
-      ${routeTags ? `<div class="text-xs text-slate-700 dark:text-zinc-200 font-medium mt-1">Rutas: ${routeTags}</div>` : ''}
+      ${scheduleHtml}
     </div>
   `;
 
@@ -171,6 +280,111 @@ function buildStopPopupElement(
   return popupNode;
 }
 
+function buildRoutePopupElement(
+  code: string,
+  variant: number,
+  liveCorridas: Record<string, CorridaRecord>,
+  onFocusRoute?: (routeCode: string) => void
+): HTMLElement {
+  const info = getRouteScheduleInfo(code, liveCorridas);
+  const colorName = getRouteColorName(code, info.category);
+  const badgeCls = info.inService
+    ? 'background:#ECFDF5;color:#047857;border:1px solid #A7F3D0;'
+    : 'background:#FEF2F2;color:#B91C1C;border:1px solid #FECACA;';
+  const dotColor = info.inService ? '#10B981' : '#EF4444';
+
+  const node = document.createElement('div');
+  node.className = 'min-w-[230px] space-y-2 text-slate-900 dark:text-white';
+  node.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+      <span style="display:inline-block;padding:2px 7px;border-radius:6px;background:${info.color};color:#fff;font-size:11px;font-weight:800;">
+        ${escapeHtml(colorName)} · ${escapeHtml(info.code)}
+      </span>
+      <span style="display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:9999px;font-size:10px;font-weight:700;white-space:nowrap;${badgeCls}">
+        <span style="width:6px;height:6px;border-radius:9999px;background:${dotColor};display:inline-block;"></span>
+        ${info.statusLabel}
+      </span>
+    </div>
+    <div class="text-sm font-bold leading-snug">${escapeHtml(info.name)}</div>
+    <div class="text-xs opacity-80">Trazado ${variant} · Servicio gratuito ($0)</div>
+    <div style="border-top:1px solid rgba(148,163,184,0.25);padding-top:6px;font-size:12px;line-height:1.45;">
+      <div><b>Frecuencia estimada:</b> Cada ${info.freq} min</div>
+      <div><b>Horario de servicio:</b> ${info.firstRun} – ${info.lastRun}</div>
+    </div>
+  `;
+
+  if (onFocusRoute) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = 'Enfocar solo esta ruta';
+    btn.className =
+      'w-full px-3 py-1.5 rounded-lg bg-[#00736B] hover:bg-[#005F58] text-white text-xs font-semibold cursor-pointer';
+    btn.onclick = () => onFocusRoute(code);
+    node.append(btn);
+  }
+  return node;
+}
+
+function buildReportPopupElement(
+  report: CitizenReportRecord,
+  expired: boolean,
+  onVote: (id: string, vote: 'active' | 'resolved') => void
+): HTMLElement {
+  const cat = CITIZEN_REPORT_CATEGORIES[report.category];
+  const node = document.createElement('div');
+  node.className = 'min-w-[220px] space-y-2 text-slate-900 dark:text-white';
+  node.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+      <span style="display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:9999px;background:${cat.color};color:#fff;font-size:11px;font-weight:700;">
+        ${escapeHtml(cat.label)}
+      </span>
+      <span style="font-size:10px;font-weight:600;opacity:0.75;">
+        ${formatReportClock(report.createdAt)} · ${escapeHtml(formatReportAge(report.createdAt))}
+      </span>
+    </div>
+    ${
+      report.routeCode
+        ? `<div style="font-size:11px;font-weight:700;">Ruta: ${escapeHtml(report.routeCode)}</div>`
+        : ''
+    }
+    ${
+      report.note
+        ? `<div style="font-size:12px;line-height:1.35;">${escapeHtml(report.note)}</div>`
+        : `<div style="font-size:11px;opacity:0.75;">${escapeHtml(cat.description)}</div>`
+    }
+    ${
+      expired
+        ? `<div style="font-size:10px;font-weight:700;color:#B45309;background:#FFFBEB;border:1px solid #FDE68A;border-radius:6px;padding:2px 6px;">Reporte antiguo o posiblemente resuelto</div>`
+        : ''
+    }
+  `;
+
+  const row = document.createElement('div');
+  row.className = 'flex gap-1.5 pt-1';
+
+  const btnActive = document.createElement('button');
+  btnActive.type = 'button';
+  btnActive.textContent = `Sigue activo (${report.activeVotes})`;
+  btnActive.className =
+    report.userVote === 'active'
+      ? 'flex-1 px-2 py-1 rounded-lg bg-[#00736B] text-white text-[11px] font-bold cursor-pointer'
+      : 'flex-1 px-2 py-1 rounded-lg border border-[#DCE6E6] dark:border-[#243B4B] text-[11px] font-semibold cursor-pointer hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D]';
+  btnActive.onclick = () => onVote(report.id, 'active');
+
+  const btnResolved = document.createElement('button');
+  btnResolved.type = 'button';
+  btnResolved.textContent = `Resuelto (${report.resolvedVotes})`;
+  btnResolved.className =
+    report.userVote === 'resolved'
+      ? 'flex-1 px-2 py-1 rounded-lg bg-slate-700 text-white text-[11px] font-bold cursor-pointer'
+      : 'flex-1 px-2 py-1 rounded-lg border border-[#DCE6E6] dark:border-[#243B4B] text-[11px] font-semibold cursor-pointer hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D]';
+  btnResolved.onclick = () => onVote(report.id, 'resolved');
+
+  row.append(btnActive, btnResolved);
+  node.append(row);
+  return node;
+}
+
 function createArrowDivIcon(bearingDeg: number, accentColor: string): L.DivIcon {
   return L.divIcon({
     className: 'platabus-direction-arrow',
@@ -193,8 +407,7 @@ function createNumberedStopIcon(
 ): L.DivIcon {
   const size = role === 'origin' || role === 'dest' ? 26 : role === 'transfer' ? 24 : 20;
   const fontSize = role === 'origin' || role === 'dest' ? 12 : 11;
-  const badgeTag =
-    role === 'origin' ? 'SALIDA' : role === 'dest' ? 'LLEGADA' : '';
+  const badgeTag = role === 'origin' ? 'SALIDA' : role === 'dest' ? 'LLEGADA' : '';
 
   return L.divIcon({
     className: 'platabus-numbered-stop',
@@ -215,6 +428,30 @@ function createNumberedStopIcon(
   });
 }
 
+function createReportDivIcon(
+  report: CitizenReportRecord,
+  expired: boolean
+): L.DivIcon {
+  const cat = CITIZEN_REPORT_CATEGORIES[report.category];
+  const opacity = expired ? 0.52 : 1;
+  const pulseClass = !expired ? 'platabus-incident-pulse' : '';
+  return L.divIcon({
+    className: 'platabus-citizen-report-icon',
+    html: `
+      <div style="position:relative;width:30px;height:30px;opacity:${opacity};cursor:pointer;">
+        <div class="${pulseClass}" style="width:30px;height:30px;border-radius:9999px;background:${cat.color};color:#ffffff;border:2.5px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;">
+          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">${cat.svgPath}</svg>
+        </div>
+        <div style="position:absolute;bottom:-14px;left:50%;transform:translateX(-50%);padding:0 4px;border-radius:4px;background:rgba(11,31,46,0.92);color:#fff;font-size:9px;font-weight:700;white-space:nowrap;border:1px solid rgba(255,255,255,0.65);">
+          ${formatReportClock(report.createdAt)}
+        </div>
+      </div>
+    `,
+    iconSize: [30, 30],
+    iconAnchor: [15, 15],
+  });
+}
+
 export function TransitMap({
   visibleCategories,
   showExistingStops,
@@ -229,9 +466,15 @@ export function TransitMap({
   userLocation,
   focusTarget,
   themeMode = 'blanco',
+  liveCorridas,
+  citizenReports,
   onSelectOrigin,
   onSelectDest,
+  onSelectRoute,
   onMapPickLocation,
+  onMapPickReportLocation,
+  onOpenReportModal,
+  onVoteReport,
   onCancelPick,
   onToggleFavoriteStop,
   favoriteStopCodes,
@@ -241,31 +484,47 @@ export function TransitMap({
   const mapRef = useRef<L.Map | null>(null);
   const svgRendererRef = useRef<L.SVG | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const overlayTileLayerRef = useRef<L.TileLayer | null>(null);
   const routesLayerRef = useRef<L.LayerGroup | null>(null);
   const stopsLayerRef = useRef<L.LayerGroup | null>(null);
   const terminalsLayerRef = useRef<L.LayerGroup | null>(null);
   const tripLayerRef = useRef<L.LayerGroup | null>(null);
   const userLayerRef = useRef<L.LayerGroup | null>(null);
   const focusLayerRef = useRef<L.LayerGroup | null>(null);
+  const businessesLayerRef = useRef<L.LayerGroup | null>(null);
+  const reportsLayerRef = useRef<L.LayerGroup | null>(null);
+  const poiAbortRef = useRef<AbortController | null>(null);
+  const poiTimerRef = useRef<number | null>(null);
 
-  const [basemap, setBasemap] = useState<BasemapId>('osm');
+  const [basemap, setBasemap] = useState<BasemapId>('street');
+  const [showBusinesses, setShowBusinesses] = useState(true);
+  const [businessCount, setBusinessCount] = useState<number>(0);
+  const [currentZoom, setCurrentZoom] = useState<number>(12);
   const [isExpanded, setIsExpanded] = useState(false);
 
   const callbacksRef = useRef({
     pickTarget,
     onSelectOrigin,
     onSelectDest,
+    onSelectRoute,
     onMapPickLocation,
+    onMapPickReportLocation,
     onCancelPick,
     onToggleFavoriteStop,
+    onVoteReport,
+    liveCorridas,
   });
   callbacksRef.current = {
     pickTarget,
     onSelectOrigin,
     onSelectDest,
+    onSelectRoute,
     onMapPickLocation,
+    onMapPickReportLocation,
     onCancelPick,
     onToggleFavoriteStop,
+    onVoteReport,
+    liveCorridas,
   };
 
   // Initialize Leaflet map once
@@ -276,7 +535,7 @@ export function TransitMap({
       center: [22.758, -102.56],
       zoom: 12,
       minZoom: 10,
-      maxZoom: 18,
+      maxZoom: 20,
       maxBounds: SERVICE_AREA_MAX_BOUNDS,
       maxBoundsViscosity: 1.0,
       bounceAtZoomLimits: false,
@@ -294,25 +553,35 @@ export function TransitMap({
       }
     };
     clampServiceMinZoom();
+    setCurrentZoom(map.getZoom());
 
-    const initialTile = L.tileLayer(BASEMAPS.osm.url, {
-      attribution: BASEMAPS.osm.attribution,
-      maxZoom: 18,
+    const cfg = BASEMAPS.street;
+    tileLayerRef.current = L.tileLayer(cfg.url, {
+      attribution: cfg.attribution,
+      maxNativeZoom: cfg.maxNativeZoom,
+      maxZoom: 20,
     }).addTo(map);
 
-    tileLayerRef.current = initialTile;
     svgRendererRef.current = L.svg({ padding: 0.5 }).addTo(map);
     routesLayerRef.current = L.layerGroup().addTo(map);
+    businessesLayerRef.current = L.layerGroup().addTo(map);
     stopsLayerRef.current = L.layerGroup().addTo(map);
     tripLayerRef.current = L.layerGroup().addTo(map);
     terminalsLayerRef.current = L.layerGroup().addTo(map);
+    reportsLayerRef.current = L.layerGroup().addTo(map);
     userLayerRef.current = L.layerGroup().addTo(map);
     focusLayerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
 
+    map.on('zoomend', () => {
+      setCurrentZoom(map.getZoom());
+    });
+
     map.on('click', (e: L.LeafletMouseEvent) => {
       if (callbacksRef.current.pickTarget === 'location') {
         callbacksRef.current.onMapPickLocation(e.latlng.lat, e.latlng.lng);
+      } else if (callbacksRef.current.pickTarget === 'report') {
+        callbacksRef.current.onMapPickReportLocation(e.latlng.lat, e.latlng.lng);
       }
     });
 
@@ -324,25 +593,119 @@ export function TransitMap({
 
     return () => {
       observer.disconnect();
+      poiAbortRef.current?.abort();
+      if (poiTimerRef.current) window.clearTimeout(poiTimerRef.current);
       map.remove();
       mapRef.current = null;
     };
   }, []);
 
-  // Switch basemap tiles
+  // Switch basemap tiles (+ satellite place labels overlay so streets/POIs remain legible)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     if (tileLayerRef.current) {
       map.removeLayer(tileLayerRef.current);
+      tileLayerRef.current = null;
     }
+    if (overlayTileLayerRef.current) {
+      map.removeLayer(overlayTileLayerRef.current);
+      overlayTileLayerRef.current = null;
+    }
+
     const cfg = BASEMAPS[basemap];
     tileLayerRef.current = L.tileLayer(cfg.url, {
       attribution: cfg.attribution,
-      maxZoom: 18,
+      maxNativeZoom: cfg.maxNativeZoom,
+      maxZoom: 20,
     }).addTo(map);
     tileLayerRef.current.bringToBack();
+
+    if (cfg.overlayUrl) {
+      overlayTileLayerRef.current = L.tileLayer(cfg.overlayUrl, {
+        maxNativeZoom: cfg.maxNativeZoom,
+        maxZoom: 20,
+        opacity: 0.92,
+      }).addTo(map);
+      overlayTileLayerRef.current.bringToBack();
+      tileLayerRef.current.bringToBack();
+    }
   }, [basemap]);
+
+  // Persistent real OpenStreetMap local businesses overlay (never disappears across basemaps!)
+  useEffect(() => {
+    const map = mapRef.current;
+    const layer = businessesLayerRef.current;
+    if (!map || !layer) return;
+
+    const loadPois = () => {
+      if (!showBusinesses || map.getZoom() < 15) {
+        layer.clearLayers();
+        setBusinessCount(0);
+        return;
+      }
+      const b = map.getBounds();
+      poiAbortRef.current?.abort();
+      const controller = new AbortController();
+      poiAbortRef.current = controller;
+
+      void fetchNearbyBusinesses(
+        {
+          south: b.getSouth(),
+          west: b.getWest(),
+          north: b.getNorth(),
+          east: b.getEast(),
+        },
+        controller.signal
+      ).then((pois) => {
+        if (controller.signal.aborted) return;
+        layer.clearLayers();
+        setBusinessCount(pois.length);
+        const showLabels = map.getZoom() >= 16;
+        pois.forEach((poi) => {
+          const marker = L.circleMarker([poi.lat, poi.lng], {
+            radius: 4.5,
+            color: '#FFFFFF',
+            weight: 1.5,
+            fillColor: '#0284C7',
+            fillOpacity: 0.92,
+          });
+          marker.bindPopup(
+            `<div class="space-y-1 text-slate-900 dark:text-white">
+              <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#0284C7;">${escapeHtml(poi.label)}</div>
+              <div style="font-size:13px;font-weight:700;line-height:1.25;">${escapeHtml(poi.name)}</div>
+              <div style="font-size:10px;opacity:0.7;">Referencia real de OpenStreetMap</div>
+            </div>`
+          );
+          if (showLabels) {
+            marker.bindTooltip(poi.name, {
+              permanent: true,
+              direction: 'right',
+              offset: [6, 0],
+              className: 'platabus-poi-label',
+            });
+          } else {
+            marker.bindTooltip(`${poi.name} (${poi.label})`);
+          }
+          marker.addTo(layer);
+        });
+      });
+    };
+
+    const scheduleLoad = () => {
+      if (poiTimerRef.current) window.clearTimeout(poiTimerRef.current);
+      poiTimerRef.current = window.setTimeout(loadPois, 320);
+    };
+
+    scheduleLoad();
+    map.on('moveend', scheduleLoad);
+    map.on('zoomend', scheduleLoad);
+    return () => {
+      map.off('moveend', scheduleLoad);
+      map.off('zoomend', scheduleLoad);
+      if (poiTimerRef.current) window.clearTimeout(poiTimerRef.current);
+    };
+  }, [showBusinesses]);
 
   // Update cursor when picking a point
   useEffect(() => {
@@ -351,7 +714,7 @@ export function TransitMap({
     map.getContainer().style.cursor = pickTarget ? 'crosshair' : '';
   }, [pickTarget]);
 
-  // Render focused Colonia / Zone target cleanly without GPS interference
+  // Render focused Colonia / Zone / Report target cleanly
   useEffect(() => {
     const map = mapRef.current;
     const layer = focusLayerRef.current;
@@ -360,9 +723,8 @@ export function TransitMap({
     if (!focusTarget) return;
 
     const targetZoom = focusTarget.zoom ?? 15;
-    map.setView(focusTarget.coords, targetZoom, { animate: true });
+    map.flyTo(focusTarget.coords, targetZoom, { duration: 0.6 });
 
-    // Large zone highlight circle
     L.circle(focusTarget.coords, {
       radius: 260,
       color: themeMode === 'negro' ? '#FFFFFF' : '#0F172A',
@@ -372,7 +734,6 @@ export function TransitMap({
       fillOpacity: 0.16,
     }).addTo(layer);
 
-    // Clear central marker + permanent tooltip/popup label
     const pin = L.circleMarker(focusTarget.coords, {
       radius: 8,
       color: '#FFFFFF',
@@ -383,7 +744,7 @@ export function TransitMap({
 
     if (focusTarget.label) {
       pin.bindPopup(
-        `<div class="text-xs font-bold text-slate-900 dark:text-white">Zona: ${focusTarget.label}</div>`
+        `<div class="text-xs font-bold text-slate-900 dark:text-white">Zona: ${escapeHtml(focusTarget.label)}</div>`
       );
       pin.bindTooltip(focusTarget.label, {
         permanent: true,
@@ -412,12 +773,38 @@ export function TransitMap({
       .bindTooltip(userLocation.label)
       .addTo(layer);
 
-    map.setView([userLocation.lat, userLocation.lng], 14, { animate: true });
+    map.flyTo([userLocation.lat, userLocation.lng], 15, { duration: 0.6 });
   }, [userLocation]);
+
+  // Render Waze-style citizen reports as visible markers on the map
+  useEffect(() => {
+    const layer = reportsLayerRef.current;
+    if (!layer) return;
+    layer.clearLayers();
+
+    const nowMs = Date.now();
+    citizenReports.forEach((report) => {
+      const expired = isReportExpired(report, nowMs);
+      const cat = CITIZEN_REPORT_CATEGORIES[report.category];
+      const marker = L.marker([report.lat, report.lng], {
+        icon: createReportDivIcon(report, expired),
+        zIndexOffset: expired ? 810 : 980,
+      });
+      marker.bindTooltip(
+        `${cat.label}${report.routeCode ? ` (${report.routeCode})` : ''} · ${formatReportClock(report.createdAt)}${expired ? ' · Expirado' : ''}`
+      );
+      marker.bindPopup(
+        buildReportPopupElement(report, expired, (id, vote) =>
+          callbacksRef.current.onVoteReport(id, vote)
+        )
+      );
+      marker.addTo(layer);
+    });
+  }, [citizenReports]);
 
   const favoriteSet = useMemo(() => new Set(favoriteStopCodes), [favoriteStopCodes]);
 
-  // Render network routes (background on fast canvas, focused route on animated SVG layer)
+  // Render network routes (all 30 routes / 55 traces preserved, now dynamic on hover & clickable!)
   useEffect(() => {
     const map = mapRef.current;
     const layer = routesLayerRef.current;
@@ -462,15 +849,14 @@ export function TransitMap({
       const baseColor = routeColor;
 
       if (isFocused) {
-        // Outer white halo
         L.polyline(trace.line, {
           renderer: svgRenderer,
           color: '#FFFFFF',
           weight: 10,
           opacity: 0.92,
+          interactive: false,
         }).addTo(layer);
 
-        // Main vivid route line
         const line = L.polyline(trace.line, {
           renderer: svgRenderer,
           color: baseColor,
@@ -478,7 +864,6 @@ export function TransitMap({
           opacity: 0.98,
         }).addTo(layer);
 
-        // Animated flow overlay
         L.polyline(trace.line, {
           renderer: svgRenderer,
           color: '#FFFFFF',
@@ -492,6 +877,13 @@ export function TransitMap({
         line.bindTooltip(
           `${trace.code} · ${trace.name} (Trazado ${trace.variant})`,
           { sticky: true }
+        );
+        line.bindPopup(() =>
+          buildRoutePopupElement(
+            trace.code,
+            trace.variant,
+            callbacksRef.current.liveCorridas
+          )
         );
 
         const arrows = sampleDirectionalArrows(trace.line, 480, 10);
@@ -513,23 +905,40 @@ export function TransitMap({
             interactive: false,
           }).addTo(layer);
         }
+        const defaultWeight =
+          trace.category === 'troncal'
+            ? 4.5
+            : trace.category === 'aeropuerto' || trace.category === 'suburbana'
+              ? 4
+              : 3;
+        const defaultOpacity =
+          trace.category === 'aeropuerto' || trace.category === 'suburbana'
+            ? 0.94
+            : 0.82;
+
         const line = L.polyline(trace.line, {
           color: baseColor,
-          weight:
-            trace.category === 'troncal'
-              ? 4.5
-              : trace.category === 'aeropuerto' || trace.category === 'suburbana'
-                ? 4
-                : 3,
-          opacity:
-            trace.category === 'aeropuerto' || trace.category === 'suburbana'
-              ? 0.94
-              : 0.82,
+          weight: defaultWeight,
+          opacity: defaultOpacity,
         }).addTo(layer);
 
+        line.on('mouseover', () => {
+          line.setStyle({ weight: defaultWeight + 2.5, opacity: 1 });
+        });
+        line.on('mouseout', () => {
+          line.setStyle({ weight: defaultWeight, opacity: defaultOpacity });
+        });
         line.bindTooltip(
-          `${trace.code} · ${trace.name} (Trazado ${trace.variant})`,
+          `${trace.code} · ${trace.name} (Trazado ${trace.variant}) — clic para horarios`,
           { sticky: true }
+        );
+        line.bindPopup(() =>
+          buildRoutePopupElement(
+            trace.code,
+            trace.variant,
+            callbacksRef.current.liveCorridas,
+            callbacksRef.current.onSelectRoute
+          )
         );
       }
     });
@@ -552,8 +961,13 @@ export function TransitMap({
           zIndexOffset: 840,
         });
         marker.bindTooltip(`${m.number}. ${m.stop.name} (${m.stop.code})`);
-        marker.bindPopup(
-          buildStopPopupElement(m.stopIdx, favoriteSet.has(m.stop.code), callbacksRef.current)
+        marker.bindPopup(() =>
+          buildStopPopupElement(
+            m.stopIdx,
+            favoriteSet.has(m.stop.code),
+            callbacksRef.current.liveCorridas,
+            callbacksRef.current
+          )
         );
         marker.addTo(layer);
       });
@@ -566,7 +980,14 @@ export function TransitMap({
         animate: true,
       });
     }
-  }, [visibleCategories, selectedRouteCode, selectedVariant, activePlan, favoriteSet]);
+  }, [
+    visibleCategories,
+    selectedRouteCode,
+    selectedVariant,
+    activePlan,
+    favoriteSet,
+    liveCorridas,
+  ]);
 
   useEffect(() => {
     const layer = stopsLayerRef.current;
@@ -589,7 +1010,7 @@ export function TransitMap({
       : null;
 
     PLATABUS_NETWORK.stops.forEach((stop, stopIdx) => {
-      if (stop.isTerminal) return; // Rendered separately with custom Terminal T symbol
+      if (stop.isTerminal) return;
       if (accessibleOnly && !stop.accessible) return;
 
       const belongsToSelected = selectedTraceIdxs
@@ -633,8 +1054,6 @@ export function TransitMap({
         fillOpacity: stop.official || isOrigin || isDest ? 0.96 : 0.92,
       });
 
-      const popupNode = buildStopPopupElement(stopIdx, favoriteSet.has(stop.code), callbacksRef.current);
-
       marker.on('click', () => {
         if (callbacksRef.current.pickTarget === 'origin') {
           callbacksRef.current.onSelectOrigin(stopIdx);
@@ -649,7 +1068,14 @@ export function TransitMap({
       });
 
       marker.bindTooltip(`${stop.name} (${stop.code})`);
-      marker.bindPopup(popupNode);
+      marker.bindPopup(() =>
+        buildStopPopupElement(
+          stopIdx,
+          favoriteSet.has(stop.code),
+          callbacksRef.current.liveCorridas,
+          callbacksRef.current
+        )
+      );
       marker.addTo(layer);
     });
   }, [
@@ -664,6 +1090,7 @@ export function TransitMap({
     activePlan,
     pickTarget,
     favoriteSet,
+    liveCorridas,
   ]);
 
   // Always render Official Terminals with centered Terminal (T) Symbols
@@ -677,11 +1104,7 @@ export function TransitMap({
 
       const isOrigin = originStopIdx === stopIdx;
       const isDest = destStopIdx === stopIdx;
-      const bgColor = isOrigin
-        ? '#00736B'
-        : isDest
-          ? '#E11D48'
-          : '#0B1F2E';
+      const bgColor = isOrigin ? '#00736B' : isDest ? '#E11D48' : '#0B1F2E';
 
       const icon = L.divIcon({
         className: 'platabus-terminal-marker',
@@ -691,7 +1114,7 @@ export function TransitMap({
               T
             </div>
             <div style="position:absolute;top:30px;left:50%;transform:translateX(-50%);padding:1px 6px;border-radius:4px;background:rgba(15,23,42,0.94);color:#ffffff;border:1px solid rgba(255,255,255,0.85);font-size:10px;font-weight:700;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,0.3);">
-              ${stop.terminalShortName ?? stop.name}
+              ${escapeHtml(stop.terminalShortName ?? stop.name)}
             </div>
           </div>
         `,
@@ -700,7 +1123,6 @@ export function TransitMap({
       });
 
       const marker = L.marker(stop.ll, { icon, zIndexOffset: 900 });
-      const popupNode = buildStopPopupElement(stopIdx, favoriteSet.has(stop.code), callbacksRef.current);
 
       marker.on('click', () => {
         if (callbacksRef.current.pickTarget === 'origin') {
@@ -716,12 +1138,19 @@ export function TransitMap({
       });
 
       marker.bindTooltip(`${stop.name} · ${stop.terminalAddress ?? ''}`);
-      marker.bindPopup(popupNode);
+      marker.bindPopup(() =>
+        buildStopPopupElement(
+          stopIdx,
+          favoriteSet.has(stop.code),
+          callbacksRef.current.liveCorridas,
+          callbacksRef.current
+        )
+      );
       marker.addTo(layer);
     });
-  }, [originStopIdx, destStopIdx, favoriteSet]);
+  }, [originStopIdx, destStopIdx, favoriteSet, liveCorridas]);
 
-  // Render active planned trip dynamically with animated flow, directional arrows, and numbered stops
+  // Render active planned trip dynamically
   useEffect(() => {
     const map = mapRef.current;
     const layer = tripLayerRef.current;
@@ -733,21 +1162,19 @@ export function TransitMap({
     const svgRenderer = svgRendererRef.current ?? undefined;
     const boundsPts: [number, number][] = [];
 
-    // 1. Render all bus ride segments first (solid color + animated flow + directional arrows stopped before ends)
     activePlan.segments.forEach((seg) => {
       if (seg.type !== 'ride') return;
       const rSeg = seg as TripRideSegment;
       boundsPts.push(...rSeg.line);
 
-      // Crisp outer halo for contrast across all map tiles
       L.polyline(rSeg.line, {
         renderer: svgRenderer,
         color: '#FFFFFF',
         weight: 10.5,
         opacity: 0.94,
+        interactive: false,
       }).addTo(layer);
 
-      // Solid category color track (Verde Troncal / Rosa Alimentadora / Negro Aeropuerto)
       L.polyline(rSeg.line, {
         renderer: svgRenderer,
         color: rSeg.color,
@@ -755,9 +1182,15 @@ export function TransitMap({
         opacity: 0.98,
       })
         .bindTooltip(`${rSeg.routeCode} · ${rSeg.routeName}`)
+        .bindPopup(() =>
+          buildRoutePopupElement(
+            rSeg.routeCode,
+            rSeg.variant,
+            callbacksRef.current.liveCorridas
+          )
+        )
         .addTo(layer);
 
-      // Animated moving flow dashes indicating bus direction of travel
       L.polyline(rSeg.line, {
         renderer: svgRenderer,
         color: '#FFFFFF',
@@ -768,7 +1201,6 @@ export function TransitMap({
         interactive: false,
       }).addTo(layer);
 
-      // Directional chevrons rotated along exact bus heading, stopping cleanly before transfer/walk endpoints
       sampleDirectionalArrows(rSeg.line, 340, 12, 85).forEach((arr) => {
         L.marker([arr.lat, arr.lng], {
           icon: createArrowDivIcon(arr.bearingDeg, rSeg.color),
@@ -777,7 +1209,6 @@ export function TransitMap({
         }).addTo(layer);
       });
 
-      // Subtle dots for intermediate ride stops (highlight Parque Industrial SU-PIN)
       rSeg.intermediateStopIndices.forEach((sIdx) => {
         const st = PLATABUS_NETWORK.stops[sIdx];
         const isParkStop = st.code === 'SU-PIN';
@@ -793,7 +1224,6 @@ export function TransitMap({
       });
     });
 
-    // 2. Render walking segments on top as static dashed lines WITHOUT directional arrows
     activePlan.segments.forEach((seg) => {
       if (seg.type !== 'walk') return;
       const wSeg = seg as TripWalkSegment;
@@ -825,7 +1255,6 @@ export function TransitMap({
         .addTo(layer);
     });
 
-    // Render sequential numbered key stops (1 = Origen, 2..N-1 = Transbordos/Guía, N = Destino)
     const numberedStops = selectKeyNumberedStopsForTrip(activePlan, PLATABUS_NETWORK.stops);
     numberedStops.forEach((m) => {
       const roleLabel =
@@ -855,8 +1284,13 @@ export function TransitMap({
         );
       }
       marker.bindTooltip(`${m.number}. ${roleLabel}: ${m.stop.name} (${m.stop.code})`);
-      marker.bindPopup(
-        buildStopPopupElement(m.stopIdx, favoriteSet.has(m.stop.code), callbacksRef.current)
+      marker.bindPopup(() =>
+        buildStopPopupElement(
+          m.stopIdx,
+          favoriteSet.has(m.stop.code),
+          callbacksRef.current.liveCorridas,
+          callbacksRef.current
+        )
       );
       marker.addTo(layer);
     });
@@ -864,14 +1298,25 @@ export function TransitMap({
     if (boundsPts.length > 0) {
       map.fitBounds(L.latLngBounds(boundsPts), { padding: [42, 42], animate: true });
     }
-  }, [activePlan, favoriteSet]);
+  }, [activePlan, favoriteSet, liveCorridas]);
 
   const handleResetView = () => {
-    mapRef.current?.fitBounds(NETWORK_BOUNDS, {
+    mapRef.current?.flyToBounds(NETWORK_BOUNDS, {
       padding: [22, 22],
       maxZoom: 12,
-      animate: true,
+      duration: 0.6,
     });
+  };
+
+  const handleOpenQuickReport = () => {
+    const center = mapRef.current?.getCenter();
+    onOpenReportModal(
+      userLocation
+        ? { lat: userLocation.lat, lng: userLocation.lng }
+        : center
+          ? { lat: center.lat, lng: center.lng }
+          : undefined
+    );
   };
 
   const mapCenterStopUrl = useMemo(() => {
@@ -898,7 +1343,7 @@ export function TransitMap({
               key={id}
               type="button"
               onClick={() => setBasemap(id)}
-              className={`px-3 py-1 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              className={`px-2.5 py-1 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                 basemap === id
                   ? 'bg-[#00736B] text-white shadow-xs'
                   : 'bg-[#F4F7F7] dark:bg-[#10202D] text-[#0B1F2E] dark:text-slate-200 hover:bg-[#E6EEEE] dark:hover:bg-[#172C3D]'
@@ -907,6 +1352,20 @@ export function TransitMap({
               {BASEMAPS[id].label}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => setShowBusinesses((prev) => !prev)}
+            aria-pressed={showBusinesses}
+            title="Mostrar negocios, farmacias, escuelas y comercios reales de OpenStreetMap (visible al acercar)"
+            className={`px-2.5 py-1 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1 border transition-colors ${
+              showBusinesses
+                ? 'bg-sky-600 text-white border-sky-600'
+                : 'bg-[#F4F7F7] dark:bg-[#10202D] text-[#0B1F2E] dark:text-slate-200 border-[#DCE6E6] dark:border-[#1E3240]'
+            }`}
+          >
+            <Store className="w-3.5 h-3.5" />
+            Negocios{showBusinesses && businessCount > 0 ? ` (${businessCount})` : ''}
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 max-w-full">
@@ -962,7 +1421,9 @@ export function TransitMap({
               ? 'Haz clic en una parada o terminal del mapa para fijarla como Origen.'
               : pickTarget === 'dest'
                 ? 'Haz clic en una parada o terminal del mapa para fijarla como Destino.'
-                : 'Haz clic en cualquier calle o punto del mapa para buscar paradas cercanas.'}
+                : pickTarget === 'report'
+                  ? 'Toca el punto exacto del mapa donde ocurre el incidente.'
+                  : 'Haz clic en cualquier calle o punto del mapa para buscar paradas cercanas.'}
           </span>
           <button
             type="button"
@@ -990,7 +1451,7 @@ export function TransitMap({
         </div>
       )}
 
-      {/* Map canvas with optional floating layer controls */}
+      {/* Map canvas with optional floating layer controls & Report Incident button */}
       <div className="relative flex-1 flex flex-col min-h-0">
         {floatingControls && (
           <div className="absolute top-3 left-12 right-2 sm:left-14 sm:right-3 z-20 pointer-events-none flex justify-start">
@@ -999,7 +1460,26 @@ export function TransitMap({
             </div>
           </div>
         )}
-        {/* Leaflet Canvas (keep className static so React never strips Leaflet classes) */}
+
+        {/* Discrete floating hint when businesses toggle is on at wide zoom */}
+        {showBusinesses && currentZoom < 15 && (
+          <div className="absolute bottom-3 left-3 z-20 pointer-events-none bg-white/90 dark:bg-[#0D1B26]/90 backdrop-blur-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl px-2.5 py-1 text-[10px] font-semibold text-slate-600 dark:text-slate-200 shadow-xs">
+            Acerca el mapa para ver negocios y comercios
+          </div>
+        )}
+
+        {/* Floating Waze-style Report Incident CTA */}
+        <button
+          type="button"
+          onClick={handleOpenQuickReport}
+          aria-label="Reportar incidente ciudadano en el mapa"
+          className="absolute bottom-4 right-3 z-20 min-h-[42px] px-3.5 py-2 rounded-full bg-[#0B1F2E] hover:bg-[#00736B] dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-xs font-bold shadow-lg border-2 border-white/90 dark:border-white/40 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+        >
+          <Megaphone className="w-4 h-4 shrink-0" />
+          <span>Reportar incidente</span>
+        </button>
+
+        {/* Leaflet Canvas */}
         <div ref={containerRef} className="w-full flex-1 z-10" />
       </div>
 
@@ -1033,6 +1513,12 @@ export function TransitMap({
             </span>
             Terminales oficiales
           </span>
+          {showBusinesses && (
+            <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1F2E] dark:text-slate-100 whitespace-nowrap">
+              <span className="w-2.5 h-2.5 rounded-full bg-sky-600 border border-white inline-block" />
+              Negocios / POIs
+            </span>
+          )}
           {activePlan && activePlan.segments.some((s) => s.type === 'walk') && (
             <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1F2E] dark:text-slate-100 whitespace-nowrap">
               <span
@@ -1042,17 +1528,9 @@ export function TransitMap({
               Caminata (líneas, sin flechas)
             </span>
           )}
-          {(activePlan || selectedRouteCode) && (
-            <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1F2E] dark:text-slate-100 whitespace-nowrap">
-              <span className="w-4 h-4 rounded-full bg-[#00736B] text-white text-[10px] font-extrabold font-mono-num inline-flex items-center justify-center">
-                1
-              </span>
-              Orden de paradas y sentido (camión)
-            </span>
-          )}
         </div>
         <span className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-          Toca cualquier parada, terminal o trazo para ver detalles
+          Toca cualquier parada, terminal o trazo para horarios y frecuencia
         </span>
       </div>
     </div>

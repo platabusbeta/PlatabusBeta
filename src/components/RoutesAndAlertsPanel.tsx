@@ -1,11 +1,14 @@
 import {
   AlertCircle,
   AlertTriangle,
+  CheckCircle2,
   Clock,
   Eye,
   Info,
   MapPin,
+  Megaphone,
   Search,
+  ThumbsUp,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -19,23 +22,35 @@ import {
 import {
   AnnouncementRecord,
   AnnouncementSeverity,
+  CitizenReportRecord,
   CorridaRecord,
   CorridaStatus,
   RouteCategory,
 } from '../types/transit';
+import {
+  CITIZEN_REPORT_CATEGORIES,
+  formatReportAge,
+  formatReportClock,
+  isReportExpired,
+} from '../utils/citizenReports';
 import { categoryLabel, getNextBusWaitEstimate } from '../utils/fares';
 import { getStopsForRoute, normalizeText } from '../utils/routing';
+import { getRouteServiceStatus } from '../utils/schedule';
 import { buildAnnouncementsSpeechText, buildRouteSpeechText } from '../utils/speech';
 
 interface RoutesAndAlertsPanelProps {
   liveCorridas: Record<string, CorridaRecord>;
   announcements: AnnouncementRecord[];
+  citizenReports: CitizenReportRecord[];
   selectedRouteCode: string | null;
   selectedVariant: number | 'all';
   initialSection?: 'rutas' | 'avisos';
   onSelectRoute: (code: string | null) => void;
   onSelectVariant: (variant: number | 'all') => void;
   onFocusStop: (stopIdx: number) => void;
+  onFocusCoords: (coords: [number, number], label: string) => void;
+  onOpenReportModal: () => void;
+  onVoteReport: (reportId: string, vote: 'active' | 'resolved') => void;
   onSpeakText: (text: string, id: string) => void;
   onStopSpeaking: () => void;
   speakingId: string | null;
@@ -68,12 +83,16 @@ type RouteFilterKey = RouteCategory | 'auxiliares' | 'todas';
 export function RoutesAndAlertsPanel({
   liveCorridas,
   announcements,
+  citizenReports,
   selectedRouteCode,
   selectedVariant,
   initialSection = 'avisos',
   onSelectRoute,
   onSelectVariant,
   onFocusStop,
+  onFocusCoords,
+  onOpenReportModal,
+  onVoteReport,
   onSpeakText,
   onStopSpeaking,
   speakingId,
@@ -309,6 +328,138 @@ export function RoutesAndAlertsPanel({
               })}
             </div>
           )}
+
+          {/* Citizen Incident Reports (Waze-style localStorage alerts) */}
+          <div className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-[#0B1F2E] dark:text-white flex items-center gap-1.5">
+                  <Megaphone className="w-4 h-4 text-[#00736B] dark:text-teal-400 shrink-0" />
+                  Alertas ciudadanas ({citizenReports.length})
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-300 mt-0.5">
+                  Reportes compartidos desde el mapa (guardados temporalmente en este dispositivo).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenReportModal}
+                className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#00736B] hover:bg-[#005F58] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+              >
+                <Megaphone className="w-3.5 h-3.5" />
+                Reportar incidente
+              </button>
+            </div>
+
+            {citizenReports.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-[#DCE6E6] dark:border-[#243B4B] bg-[#F8FAFA] dark:bg-[#10202D] p-4 text-center text-xs text-slate-500 dark:text-slate-300">
+                Aún no hay reportes ciudadanos registrados. Usa &ldquo;Reportar incidente&rdquo; para avisar sobre desvíos, retrasos u obras.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {citizenReports.map((rep) => {
+                  const cat = CITIZEN_REPORT_CATEGORIES[rep.category];
+                  const expired = isReportExpired(rep);
+                  return (
+                    <div
+                      key={rep.id}
+                      className={`rounded-xl border p-3 space-y-2 transition-opacity ${
+                        expired
+                          ? 'opacity-65 bg-[#F8FAFA] dark:bg-[#10202D]/60 border-slate-200 dark:border-slate-700'
+                          : `${cat.bgClass} ${cat.borderClass}`
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className="w-7 h-7 rounded-full text-white flex items-center justify-center shrink-0"
+                            style={{ backgroundColor: cat.color }}
+                            dangerouslySetInnerHTML={{
+                              __html: `<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">${cat.svgPath}</svg>`,
+                            }}
+                          />
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-xs font-extrabold text-[#0B1F2E] dark:text-white">
+                                {cat.label}
+                              </span>
+                              {rep.routeCode && (
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectRoute(rep.routeCode)}
+                                  className="px-1.5 py-0.5 rounded text-[10px] font-bold text-white cursor-pointer"
+                                  style={{
+                                    backgroundColor:
+                                      ROUTE_BY_CODE[rep.routeCode]?.color ?? '#00736B',
+                                  }}
+                                >
+                                  {rep.routeCode}
+                                </button>
+                              )}
+                              {expired && (
+                                <span className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[10px] font-bold">
+                                  Expirado / antiguo
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-slate-600 dark:text-slate-300 font-mono-num">
+                              {formatReportClock(rep.createdAt)} · {formatReportAge(rep.createdAt)}
+                            </div>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onFocusCoords([rep.lat, rep.lng], `Reporte: ${cat.label}`)
+                          }
+                          className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[#DCE6E6] dark:border-[#243B4B] bg-white dark:bg-[#0D1B26] text-[#0B1F2E] dark:text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer hover:bg-[#F4F7F7]"
+                        >
+                          <MapPin className="w-3 h-3 text-[#00736B] dark:text-teal-400" />
+                          Ver en mapa
+                        </button>
+                      </div>
+
+                      {rep.note && (
+                        <p className="text-xs text-[#0B1F2E] dark:text-slate-100 leading-snug">
+                          {rep.note}
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                        <button
+                          type="button"
+                          aria-pressed={rep.userVote === 'active'}
+                          onClick={() => onVoteReport(rep.id, 'active')}
+                          className={`min-h-[36px] px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer border transition-colors ${
+                            rep.userVote === 'active'
+                              ? 'bg-[#00736B] text-white border-[#00736B]'
+                              : 'bg-white dark:bg-[#0D1B26] text-[#0B1F2E] dark:text-white border-[#DCE6E6] dark:border-[#243B4B] hover:border-[#00736B]'
+                          }`}
+                        >
+                          <ThumbsUp className="w-3 h-3" />
+                          Sigue activo ({rep.activeVotes})
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={rep.userVote === 'resolved'}
+                          onClick={() => onVoteReport(rep.id, 'resolved')}
+                          className={`min-h-[36px] px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer border transition-colors ${
+                            rep.userVote === 'resolved'
+                              ? 'bg-slate-700 text-white border-slate-700'
+                              : 'bg-white dark:bg-[#0D1B26] text-[#0B1F2E] dark:text-white border-[#DCE6E6] dark:border-[#243B4B] hover:border-slate-500'
+                          }`}
+                        >
+                          <CheckCircle2 className="w-3 h-3" />
+                          Ya se resolvió ({rep.resolvedVotes})
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       ) : (
         <div className="space-y-3">
@@ -465,6 +616,12 @@ export function RoutesAndAlertsPanel({
               const status = live?.status ?? 'normal';
               const statusMeta = STATUS_BADGE[status];
               const nextWait = getNextBusWaitEstimate(freq);
+              const nowObj = new Date();
+              const serviceNow = getRouteServiceStatus(
+                firstRun,
+                lastRun,
+                nowObj.getHours() * 60 + nowObj.getMinutes()
+              );
               const isSelected = selectedRouteCode === r.code;
               const displayName = live?.routeName || r.name;
               const speechId = `route-${r.code}`;
@@ -515,13 +672,27 @@ export function RoutesAndAlertsPanel({
                   )}
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#EDF2F2] dark:border-[#1E3240] text-xs">
-                    <div className="flex flex-wrap items-center gap-3 text-slate-700 dark:text-slate-200 font-mono-num">
+                    <div className="flex flex-wrap items-center gap-2.5 text-slate-700 dark:text-slate-200 font-mono-num">
                       <span className="inline-flex items-center gap-1 font-semibold">
                         <Clock className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                         Cada {freq} min (próximo ~{nextWait}m)
                       </span>
                       <span className="text-slate-500 dark:text-slate-400">
                         {firstRun} – {lastRun}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-sans font-bold border ${
+                          serviceNow.inService
+                            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-700'
+                            : 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-700'
+                        }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            serviceNow.inService ? 'bg-emerald-500' : 'bg-rose-500'
+                          }`}
+                        />
+                        {serviceNow.statusLabel}
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 shrink-0">
