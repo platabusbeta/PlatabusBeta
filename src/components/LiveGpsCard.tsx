@@ -23,6 +23,7 @@ import { useMemo, useState } from 'react';
 import { PLATABUS_NETWORK } from '../data/platabusNetwork';
 import { TripPlan, WalkStreetStep } from '../types/transit';
 import {
+  getGpsAccuracyQuality,
   LiveTripGuidance,
   NearbyBoardingStop,
   NearbyDestOption,
@@ -64,6 +65,7 @@ interface LiveGpsCardProps {
   onSelectDestStop: (stopIdx: number) => void;
   onSwitchToOption?: (stopIdx: number) => void;
   onPickDestOnMap?: () => void;
+  onAdjustMyLocation?: () => void;
   onFocusStop?: (stopIdx: number) => void;
 }
 
@@ -175,6 +177,7 @@ export function LiveGpsCard({
   onSelectDestStop,
   onSwitchToOption,
   onPickDestOnMap,
+  onAdjustMyLocation,
   onFocusStop,
 }: LiveGpsCardProps) {
   const [destQuery, setDestQuery] = useState('');
@@ -272,6 +275,11 @@ export function LiveGpsCard({
             ? 'bg-emerald-600'
             : '#00736B';
 
+    const accQuality =
+      accuracyMeters !== null && accuracyMeters > 0 && gpsSource === 'real'
+        ? getGpsAccuracyQuality(accuracyMeters)
+        : null;
+
     return (
       <div
         className={`rounded-2xl border shadow-lg overflow-hidden ${
@@ -282,16 +290,20 @@ export function LiveGpsCard({
       >
         {/* Google-Maps-style turn-by-turn navigation header */}
         <div
-          className={`px-3 py-2.5 text-white flex items-start gap-2.5 ${
+          className={`${compact ? 'px-2.5 py-2 sm:px-3 sm:py-2.5' : 'px-3 py-2.5'} text-white flex items-start gap-2 sm:gap-2.5 ${
             bannerBg.startsWith('#') ? '' : bannerBg
           }`}
           style={bannerBg.startsWith('#') ? { backgroundColor: bannerBg } : undefined}
         >
-          <div className="w-10 h-10 rounded-xl bg-white/18 flex items-center justify-center shrink-0 mt-0.5">
+          <div
+            className={`${
+              compact ? 'w-8 h-8 sm:w-10 sm:h-10' : 'w-10 h-10'
+            } rounded-xl bg-white/18 flex items-center justify-center shrink-0 mt-0.5`}
+          >
             {pickManeuverIcon(primaryTitle, guidance.stage)}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-white/90">
+            <div className="flex flex-wrap items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-white/90">
               <span>{sourceBadgeText(gpsSource, simPlaying)}</span>
               {isMoving && !simPlaying && (
                 <span className="px-1.5 py-0.2 rounded bg-white/25 text-white text-[9px]">
@@ -303,9 +315,15 @@ export function LiveGpsCard({
                   {primaryDist}
                 </span>
               )}
-              {accuracyMeters !== null && accuracyMeters > 0 && gpsSource === 'real' && !compact && (
-                <span className="opacity-80 font-mono-num">
-                  ±{Math.round(accuracyMeters)} m
+              {accQuality && accuracyMeters !== null && (
+                <span
+                  className={`px-1.5 py-0.2 rounded font-mono-num text-[9px] sm:text-[10px] ${
+                    accQuality.level === 'low'
+                      ? 'bg-amber-500/90 text-white'
+                      : 'bg-black/20 text-white/95'
+                  }`}
+                >
+                  ±{Math.round(accuracyMeters)} m · {accQuality.shortLabel}
                 </span>
               )}
             </div>
@@ -358,17 +376,35 @@ export function LiveGpsCard({
           />
         </div>
 
-        <div className={compact ? 'p-2.5 space-y-2' : 'p-3 space-y-2.5'}>
+        <div className={compact ? 'p-2 sm:p-2.5 space-y-1.5 sm:space-y-2' : 'p-3 space-y-2.5'}>
           {/* Prominent Iniciar viaje CTA when trip is planned but not started yet */}
           {!tripStarted && onStartTrip && (
             <button
               type="button"
               onClick={onStartTrip}
-              className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-colors"
+              className="w-full min-h-[40px] px-4 py-1.5 sm:py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-colors"
             >
               <Navigation className="w-4 h-4 fill-white shrink-0" />
               Iniciar viaje
             </button>
+          )}
+
+          {accQuality?.needsManualTip && accuracyMeters !== null && onAdjustMyLocation && (
+            <div className="flex items-center justify-between gap-2 text-[10px] text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/60 border border-amber-300/80 dark:border-amber-700 rounded-lg px-2 py-1">
+              <span className="leading-snug">
+                GPS aproximado (±{Math.round(accuracyMeters)} m). ¿No es tu esquina?
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  if (compact) setCollapsed(true);
+                  onAdjustMyLocation();
+                }}
+                className="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white font-bold whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Ajustar punto
+              </button>
+            </div>
           )}
 
           {gpsSource === 'preview' && !simPlaying && (
@@ -414,23 +450,36 @@ export function LiveGpsCard({
               </div>
             )}
 
-          {/* Controls row */}
-          <div className="flex flex-wrap items-center gap-1.5">
+          {/* Controls row (single slim scrollable line on phones) */}
+          <div className="flex flex-nowrap overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible items-center gap-1.5">
             {allSteps.length > 0 && (
               <button
                 type="button"
                 onClick={() => setShowSteps((v) => !v)}
-                className="px-2.5 py-1 rounded-lg bg-[#0B1F2E] hover:bg-[#143046] dark:bg-teal-700 dark:hover:bg-teal-600 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-1 rounded-lg bg-[#0B1F2E] hover:bg-[#143046] dark:bg-teal-700 dark:hover:bg-teal-600 text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {showSteps ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                 {showSteps ? 'Ocultar pasos' : `Instrucciones (${allSteps.length})`}
+              </button>
+            )}
+            {onAdjustMyLocation && (gpsSource === 'real' || gpsSource === 'manual') && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (compact) setCollapsed(true);
+                  onAdjustMyLocation();
+                }}
+                className="px-2 py-1 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-200 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer hover:bg-blue-100"
+              >
+                <Crosshair className="w-3 h-3" />
+                Ajustar
               </button>
             )}
             {onToggleSim && (
               <button
                 type="button"
                 onClick={onToggleSim}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                   simPlaying
                     ? 'bg-blue-600 hover:bg-blue-700 text-white'
                     : 'border border-[#DCE6E6] dark:border-[#243B4B] bg-[#F4F7F7] dark:bg-[#132635] text-[#0B1F2E] dark:text-white hover:bg-[#E6EEEE]'
@@ -453,7 +502,7 @@ export function LiveGpsCard({
               <button
                 type="button"
                 onClick={onRecalculate}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                   guidance.offRoute
                     ? 'bg-amber-600 hover:bg-amber-700 text-white'
                     : 'bg-[#00736B] hover:bg-[#005F58] text-white'
@@ -466,7 +515,7 @@ export function LiveGpsCard({
             <button
               type="button"
               onClick={onSpeakNow}
-              className="px-2 py-1 rounded-lg border border-[#DCE6E6] dark:border-[#243B4B] bg-[#F4F7F7] dark:bg-[#132635] text-[#0B1F2E] dark:text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer hover:bg-[#E6EEEE]"
+              className="px-2 py-1 rounded-lg border border-[#DCE6E6] dark:border-[#243B4B] bg-[#F4F7F7] dark:bg-[#132635] text-[#0B1F2E] dark:text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer hover:bg-[#E6EEEE]"
             >
               <Volume2 className="w-3 h-3" />
               Leer
@@ -475,7 +524,7 @@ export function LiveGpsCard({
               type="button"
               onClick={onToggleVoice}
               aria-pressed={voiceEnabled}
-              className={`px-2 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+              className={`px-2 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                 voiceEnabled
                   ? 'bg-emerald-50 dark:bg-teal-950/60 border-[#00736B]/50 dark:border-teal-500 text-[#00736B] dark:text-teal-200'
                   : 'border-[#DCE6E6] dark:border-[#243B4B] text-slate-600 dark:text-slate-300'
@@ -491,7 +540,7 @@ export function LiveGpsCard({
                   if (compact) setCollapsed(true);
                   onPickDestOnMap();
                 }}
-                className="px-2 py-1 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-200 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer hover:bg-rose-100"
+                className="px-2 py-1 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-200 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer hover:bg-rose-100"
               >
                 <MapPin className="w-3 h-3" />
                 Destino
@@ -501,7 +550,7 @@ export function LiveGpsCard({
               <button
                 type="button"
                 onClick={() => onFocusStop(guidance.targetStopIdx)}
-                className="px-2 py-1 rounded-lg border border-[#DCE6E6] dark:border-[#243B4B] text-[#0B1F2E] dark:text-slate-200 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer hover:bg-[#F4F7F7]"
+                className="px-2 py-1 rounded-lg border border-[#DCE6E6] dark:border-[#243B4B] text-[#0B1F2E] dark:text-slate-200 text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer hover:bg-[#F4F7F7]"
               >
                 <LocateFixed className="w-3 h-3" />
                 Parada
@@ -559,23 +608,54 @@ export function LiveGpsCard({
   const currentDestName =
     destStopIdx !== null ? PLATABUS_NETWORK.stops[destStopIdx]?.name : null;
 
+  const idleAccQuality =
+    accuracyMeters !== null && accuracyMeters > 0 && gpsSource === 'real'
+      ? getGpsAccuracyQuality(accuracyMeters)
+      : null;
+
   return (
-    <div className="rounded-2xl border border-[#00736B]/40 dark:border-teal-500/60 bg-white/98 dark:bg-[#0D1B26]/98 shadow-md p-3 space-y-2.5">
+    <div className={`rounded-2xl border border-[#00736B]/40 dark:border-teal-500/60 bg-white/98 dark:bg-[#0D1B26]/98 shadow-md ${compact ? 'p-2.5 space-y-2' : 'p-3 space-y-2.5'}`}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-blue-700 dark:text-blue-300">
+          <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-blue-700 dark:text-blue-300">
             <span className="w-2 h-2 rounded-full bg-blue-600 platabus-gps-pulse inline-block" />
-            {sourceBadgeText(gpsSource, false)} · ¿Qué agarrar aquí?
+            <span>{sourceBadgeText(gpsSource, false)} · ¿Qué agarrar?</span>
+            {idleAccQuality && accuracyMeters !== null && (
+              <span
+                className={`px-1.5 py-0.2 rounded font-mono-num text-[9px] ${
+                  idleAccQuality.level === 'low'
+                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/70 dark:text-amber-200'
+                    : 'bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-200'
+                }`}
+              >
+                ±{Math.round(accuracyMeters)} m · {idleAccQuality.shortLabel}
+              </span>
+            )}
           </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-300 mt-0.5">
+          <p className="text-[11px] text-slate-500 dark:text-slate-300 mt-0.5 leading-snug">
             {currentOriginName
-              ? `Partiendo de: ${currentOriginName}. Ahora elige tu destino para activar la guía.`
-              : accuracyMeters !== null && accuracyMeters > 0 && gpsSource === 'real'
-                ? `Precisión aprox. ±${Math.round(accuracyMeters)} m. Elige salida y destino.`
+              ? `Salida cerca de: ${currentOriginName}. Elige tu destino.`
+              : idleAccQuality?.needsManualTip && accuracyMeters !== null
+                ? `Señal aproximada (±${Math.round(accuracyMeters)} m). Toca Ajustar punto para mayor exactitud.`
                 : 'Elige tu punto de salida y a dónde vas para guiarte paso a paso.'}
           </p>
         </div>
         <div className="flex items-center gap-1 shrink-0">
+          {onAdjustMyLocation && (
+            <button
+              type="button"
+              onClick={() => {
+                if (compact) setCollapsed(true);
+                onAdjustMyLocation();
+              }}
+              title="Ajustar mi punto exacto en el mapa"
+              aria-label="Ajustar mi punto exacto en el mapa"
+              className="px-2 py-1 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-200 text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer hover:bg-blue-100 whitespace-nowrap"
+            >
+              <Crosshair className="w-3 h-3" />
+              Ajustar
+            </button>
+          )}
           {compact && (
             <button
               type="button"

@@ -8,6 +8,7 @@ import {
   Minimize2,
   Navigation,
   RotateCcw,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -530,6 +531,7 @@ export function TransitMap({
   const [basemap, setBasemap] = useState<BasemapId>('osm');
   const [currentZoom, setCurrentZoom] = useState<number>(12);
   const [isExpanded, setIsExpanded] = useState(false);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   const callbacksRef = useRef({
     pickTarget,
@@ -1473,24 +1475,24 @@ export function TransitMap({
 
   return (
     <div
-      className={`relative bg-[#E6EEEE] dark:bg-[#0B1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm overflow-hidden flex flex-col ${
+      className={`relative bg-[#E6EEEE] dark:bg-[#0B1B26] border border-[#E2EAEA] dark:border-[#1E3240] overflow-hidden flex flex-col ${
         basemap === 'satellite' ? 'map-basemap-satellite' : 'map-basemap-streets'
       } ${
         isExpanded
-          ? 'fixed inset-2 sm:inset-3 z-50 shadow-2xl'
-          : 'min-h-[500px] sm:min-h-[560px] lg:h-[calc(100vh-146px)] lg:min-h-[480px]'
+          ? 'fixed inset-0 sm:inset-3 z-50 rounded-none sm:rounded-2xl shadow-2xl'
+          : 'rounded-2xl shadow-sm min-h-[480px] sm:min-h-[560px] lg:h-[calc(100vh-146px)] lg:min-h-[480px]'
       }`}
     >
-      {/* Map top overlay controls */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-white/95 dark:bg-[#0D1B26]/95 backdrop-blur-sm border-b border-[#E2EAEA] dark:border-[#1E3240] z-20">
-        <div className="flex items-center gap-1.5 overflow-x-auto min-w-0 max-w-full">
-          <Layers className="w-4 h-4 text-[#00736B] dark:text-teal-400 shrink-0" />
+      {/* Map top overlay controls (single slim scrollable row on phones) */}
+      <div className="flex flex-nowrap overflow-x-auto sm:flex-wrap items-center justify-between gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 sm:py-2 bg-white/95 dark:bg-[#0D1B26]/95 backdrop-blur-sm border-b border-[#E2EAEA] dark:border-[#1E3240] z-20">
+        <div className="flex items-center gap-1 sm:gap-1.5 min-w-0 shrink-0">
+          <Layers className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#00736B] dark:text-teal-400 shrink-0" />
           {(Object.keys(BASEMAPS) as BasemapId[]).map((id) => (
             <button
               key={id}
               type="button"
               onClick={() => setBasemap(id)}
-              className={`px-2.5 py-1 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              className={`px-2 sm:px-2.5 py-1 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                 basemap === id
                   ? 'bg-[#00736B] text-white shadow-xs'
                   : 'bg-[#F4F7F7] dark:bg-[#10202D] text-[#0B1F2E] dark:text-slate-200 hover:bg-[#E6EEEE] dark:hover:bg-[#172C3D]'
@@ -1501,22 +1503,37 @@ export function TransitMap({
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 max-w-full">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          {floatingControls && (
+            <button
+              type="button"
+              onClick={() => setMobileFiltersOpen((v) => !v)}
+              aria-expanded={mobileFiltersOpen}
+              className={`lg:hidden px-2 py-1 rounded-xl text-[11px] font-semibold border inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                mobileFiltersOpen
+                  ? 'bg-[#0B1F2E] text-white border-[#0B1F2E] dark:bg-teal-600 dark:border-teal-500'
+                  : 'bg-white dark:bg-[#10202D] text-[#0B1F2E] dark:text-white border-[#DCE6E6] dark:border-[#1E3240]'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+              Filtros
+            </button>
+          )}
           {pickTarget && (
             <button
               type="button"
               onClick={onCancelPick}
-              className="px-2.5 py-1 rounded-xl text-xs font-semibold bg-amber-50 dark:bg-amber-950 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700 whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-2 sm:px-2.5 py-1 rounded-xl text-[11px] sm:text-xs font-semibold bg-amber-50 dark:bg-amber-950 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Crosshair className="w-3.5 h-3.5 inline mr-1" />
-              Cancelar selección
+              Cancelar
             </button>
           )}
           <a
             href={mapCenterStopUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="px-2.5 py-1 rounded-xl text-xs font-medium bg-white dark:bg-[#10202D] border border-[#DCE6E6] dark:border-[#1E3240] text-[#0B1F2E] dark:text-white hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] inline-flex items-center gap-1 whitespace-nowrap shrink-0 shadow-2xs transition-colors"
+            className="hidden sm:inline-flex px-2.5 py-1 rounded-xl text-xs font-medium bg-white dark:bg-[#10202D] border border-[#DCE6E6] dark:border-[#1E3240] text-[#0B1F2E] dark:text-white hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] items-center gap-1 whitespace-nowrap shrink-0 shadow-2xs transition-colors"
           >
             <ExternalLink className="w-3.5 h-3.5 text-[#00736B] dark:text-teal-400" />
             Google Maps
@@ -1526,7 +1543,7 @@ export function TransitMap({
             onClick={handleResetView}
             title="Centrar mapa en Zacatecas–Guadalupe"
             aria-label="Centrar mapa en Zacatecas–Guadalupe"
-            className="p-1.5 rounded-xl border border-[#DCE6E6] dark:border-[#1E3240] bg-white dark:bg-[#10202D] text-[#0B1F2E] dark:text-white hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] cursor-pointer shadow-2xs transition-colors"
+            className="p-1.5 rounded-xl border border-[#DCE6E6] dark:border-[#1E3240] bg-white dark:bg-[#10202D] text-[#0B1F2E] dark:text-white hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] cursor-pointer shadow-2xs transition-colors shrink-0"
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
@@ -1535,7 +1552,7 @@ export function TransitMap({
             onClick={() => setIsExpanded((prev) => !prev)}
             title={isExpanded ? 'Contraer mapa' : 'Ampliar mapa'}
             aria-label={isExpanded ? 'Contraer mapa' : 'Ampliar mapa'}
-            className="p-1.5 rounded-xl border border-[#DCE6E6] dark:border-[#1E3240] bg-white dark:bg-[#10202D] text-[#0B1F2E] dark:text-white hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] cursor-pointer shadow-2xs transition-colors"
+            className="p-1.5 rounded-xl border border-[#DCE6E6] dark:border-[#1E3240] bg-white dark:bg-[#10202D] text-[#0B1F2E] dark:text-white hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] cursor-pointer shadow-2xs transition-colors shrink-0"
           >
             {isExpanded ? (
               <Minimize2 className="w-3.5 h-3.5" />
@@ -1584,15 +1601,22 @@ export function TransitMap({
         </div>
       )}
 
-      {/* On phones and tablets keep filter strip docked cleanly above canvas so it never blocks touch gestures */}
-      {floatingControls && (
-        <div className="lg:hidden px-2.5 py-2 bg-white/95 dark:bg-[#0D1B26]/95 border-b border-[#E2EAEA] dark:border-[#1E3240] z-20">
+      {/* Collapsible filter strip on phones/tablets so the map stays spacious */}
+      {floatingControls && mobileFiltersOpen && (
+        <div className="lg:hidden px-2 py-1.5 bg-white/95 dark:bg-[#0D1B26]/95 border-b border-[#E2EAEA] dark:border-[#1E3240] z-20">
           {floatingControls}
         </div>
       )}
 
+      {/* On phones (< sm) dock GPS banner cleanly ABOVE the map so it never covers the route */}
+      {gpsLiveActive && liveGpsOverlay && !pickTarget && (
+        <div className="sm:hidden border-b border-[#E2EAEA] dark:border-[#1E3240] bg-white dark:bg-[#0D1B26] p-1.5 z-20">
+          {liveGpsOverlay}
+        </div>
+      )}
+
       {/* Map canvas with desktop floating layer controls & Report Incident button */}
-      <div className="relative flex-1 min-h-[380px] sm:min-h-[440px] lg:min-h-0">
+      <div className="relative flex-1 min-h-[400px] sm:min-h-[440px] lg:min-h-0">
         {floatingControls && (
           <div className="hidden lg:flex absolute top-3 left-14 right-3 z-20 pointer-events-none justify-start">
             <div className="pointer-events-auto max-w-full min-w-0">
@@ -1601,22 +1625,22 @@ export function TransitMap({
           </div>
         )}
 
-        {/* Live GPS guidance card overlay when tracking is active (hidden temporarily while picking on map so stops stay unobstructed) */}
+        {/* Tablet/desktop floating GPS guidance card (bottom-left) */}
         {gpsLiveActive && liveGpsOverlay && !pickTarget && (
-          <div className="absolute top-2 left-2 right-2 sm:top-auto sm:right-auto sm:bottom-3 sm:left-3 sm:w-[340px] max-w-[370px] z-20 pointer-events-auto">
+          <div className="hidden sm:block sm:absolute sm:bottom-3 sm:left-3 sm:w-[345px] max-w-[370px] z-20 pointer-events-auto">
             {liveGpsOverlay}
           </div>
         )}
 
         {/* Discrete floating hint when zoomed out (businesses stay always enabled) */}
         {currentZoom < 15 && !(gpsLiveActive && liveGpsOverlay) && (
-          <div className="absolute bottom-3 left-2.5 sm:left-3 z-20 pointer-events-none bg-white/90 dark:bg-[#0D1B26]/90 backdrop-blur-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl px-2 py-1 text-[10px] font-semibold text-slate-600 dark:text-slate-200 shadow-xs max-w-[55vw] sm:max-w-none truncate">
+          <div className="absolute bottom-2.5 left-2 sm:bottom-3 sm:left-3 z-20 pointer-events-none bg-white/90 dark:bg-[#0D1B26]/90 backdrop-blur-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl px-2 py-1 text-[10px] font-semibold text-slate-600 dark:text-slate-200 shadow-xs max-w-[55vw] sm:max-w-none truncate">
             Acerca el mapa para ver negocios
           </div>
         )}
 
         {/* Bottom-right floating action stack: Re-center, Live GPS & Report Incident */}
-        <div className="absolute bottom-3 sm:bottom-4 right-2.5 sm:right-3 z-20 flex flex-col items-end gap-2">
+        <div className="absolute bottom-2.5 right-2 sm:bottom-4 sm:right-3 z-20 flex flex-col items-end gap-1.5 sm:gap-2">
           {gpsLiveActive && userLocation && (
             <button
               type="button"

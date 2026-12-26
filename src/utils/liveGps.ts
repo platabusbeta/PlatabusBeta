@@ -643,4 +643,78 @@ export function findNearbyOptionsTowardDest(
   return scored.slice(0, maxResults);
 }
 
+export interface GpsAccuracyQuality {
+  level: 'high' | 'medium' | 'low';
+  label: string;
+  shortLabel: string;
+  needsManualTip: boolean;
+}
 
+export function getGpsAccuracyQuality(accuracyMeters: number): GpsAccuracyQuality {
+  if (!Number.isFinite(accuracyMeters) || accuracyMeters <= 30) {
+    return {
+      level: 'high',
+      label: 'Alta precisión',
+      shortLabel: 'Precisa',
+      needsManualTip: false,
+    };
+  }
+  if (accuracyMeters <= 80) {
+    return {
+      level: 'medium',
+      label: 'Buena señal',
+      shortLabel: 'Buena',
+      needsManualTip: false,
+    };
+  }
+  return {
+    level: 'low',
+    label: 'Señal aproximada',
+    shortLabel: 'Aprox.',
+    needsManualTip: true,
+  };
+}
+
+export interface GpsFixFilterInput {
+  incomingAccuracy: number;
+  bestAccuracy: number | null;
+  elapsedSinceAcceptedMs: number;
+  movedMeters: number;
+}
+
+/**
+ * Rejects sudden coarse cell-tower/Wi-Fi jumps that would overwrite a sharp GPS lock,
+ * while still allowing recovery if no sharper fix arrives for 15+ seconds.
+ */
+export function shouldAcceptGpsFix({
+  incomingAccuracy,
+  bestAccuracy,
+  elapsedSinceAcceptedMs,
+  movedMeters,
+}: GpsFixFilterInput): { accept: boolean; nextBestAccuracy: number | null } {
+  const validAcc = Number.isFinite(incomingAccuracy) && incomingAccuracy > 0;
+  if (!validAcc) {
+    return { accept: true, nextBestAccuracy: bestAccuracy };
+  }
+  if (bestAccuracy === null) {
+    return { accept: true, nextBestAccuracy: incomingAccuracy };
+  }
+  if (incomingAccuracy <= bestAccuracy) {
+    return { accept: true, nextBestAccuracy: incomingAccuracy };
+  }
+  if (incomingAccuracy <= 60) {
+    // Allow gradual relaxation while moving with decent GPS quality so one lucky fix never locks out updates
+    const nextBest =
+      movedMeters >= 25
+        ? Math.min(60, Math.round((bestAccuracy + incomingAccuracy) / 2))
+        : bestAccuracy;
+    return { accept: true, nextBestAccuracy: nextBest };
+  }
+  if (incomingAccuracy > bestAccuracy * 2.2 && elapsedSinceAcceptedMs < 15000) {
+    return { accept: false, nextBestAccuracy: bestAccuracy };
+  }
+  if (elapsedSinceAcceptedMs >= 15000) {
+    return { accept: true, nextBestAccuracy: incomingAccuracy };
+  }
+  return { accept: true, nextBestAccuracy: bestAccuracy };
+}

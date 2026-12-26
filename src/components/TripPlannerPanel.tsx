@@ -944,6 +944,7 @@ export function TripPlannerPanel({
             }}
             onSwitchToOption={onSwitchToNearbyOption}
             onPickDestOnMap={() => onStartPick('dest')}
+            onAdjustMyLocation={() => onStartPick('location')}
             onFocusStop={onFocusStop}
           />
         )}

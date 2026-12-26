@@ -94,6 +94,7 @@ import {
   findNearbyOptionsTowardDest,
   GuidanceWaypoint,
   sampleTripGuidanceWaypoints,
+  shouldAcceptGpsFix,
 } from './utils/liveGps';
 import {
   findNearestStops,
@@ -235,6 +236,8 @@ export default function App() {
   const gpsWatchIdRef = useRef<number | null>(null);
   const lastGpsSpeechKeyRef = useRef<string | null>(null);
   const lastRealPosRef = useRef<{ lat: number; lng: number; time: number } | null>(null);
+  const bestAccuracyRef = useRef<number | null>(null);
+  const lastAcceptedTimeRef = useRef<number>(0);
   const gpsSourceRef = useRef<GpsSourceMode>('none');
   gpsSourceRef.current = gpsSource;
   const gpsSimPlayingRef = useRef(false);
@@ -665,13 +668,24 @@ export default function App() {
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setGpsBusy(false);
-        const { latitude, longitude } = pos.coords;
+        const { latitude, longitude, accuracy } = pos.coords;
+        const acc = Number.isFinite(accuracy) && accuracy > 0 ? accuracy : undefined;
+        bestAccuracyRef.current = acc ?? null;
+        lastAcceptedTimeRef.current = Date.now();
+        lastRealPosRef.current = { lat: latitude, lng: longitude, time: Date.now() };
         setUserLocation({
           lat: latitude,
           lng: longitude,
           label: 'Tu ubicación GPS',
+          accuracy: acc,
         });
-        setGpsMessage('Ubicación detectada. Elige una de las paradas más cercanas.');
+        if (acc !== undefined && acc > 80) {
+          setGpsMessage(
+            `Señal aproximada (±${Math.round(acc)} m). Si no es tu calle exacta, usa "Marcar punto en mapa".`
+          );
+        } else {
+          setGpsMessage('Ubicación detectada. Elige una de las paradas más cercanas.');
+        }
       },
       () => {
         setGpsBusy(false);
@@ -679,7 +693,7 @@ export default function App() {
           'No se pudo obtener el GPS. Puedes usar "Marcar punto en mapa" para elegir tu ubicación.'
         );
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
   };
 
@@ -688,6 +702,9 @@ export default function App() {
       navigator.geolocation.clearWatch(gpsWatchIdRef.current);
       gpsWatchIdRef.current = null;
     }
+    bestAccuracyRef.current = null;
+    lastAcceptedTimeRef.current = 0;
+    lastRealPosRef.current = null;
     setGpsBusy(false);
     setGpsSimPlaying(false);
     setGpsLiveActive(false);
@@ -718,13 +735,31 @@ export default function App() {
         setGpsBusy(false);
         if (gpsSimPlayingRef.current) return;
 
-        // Derive real heading & movement status from consecutive GPS fixes
+        // Filter out sudden coarse cell-tower/Wi-Fi jumps that degrade an accurate GPS lock
         const now = Date.now();
         const prev = lastRealPosRef.current;
+        const moved = prev
+          ? haversineMeters([prev.lat, prev.lng], [latitude, longitude])
+          : 0;
+        const incomingAccuracy = Number.isFinite(accuracy) && accuracy > 0 ? accuracy : 0;
+        const elapsedSinceAcceptedMs =
+          lastAcceptedTimeRef.current > 0 ? now - lastAcceptedTimeRef.current : 0;
+        const filter = shouldAcceptGpsFix({
+          incomingAccuracy,
+          bestAccuracy: bestAccuracyRef.current,
+          elapsedSinceAcceptedMs,
+          movedMeters: moved,
+        });
+        if (!filter.accept) {
+          return;
+        }
+        bestAccuracyRef.current = filter.nextBestAccuracy;
+        lastAcceptedTimeRef.current = now;
+
+        // Derive real heading & movement status from consecutive accepted GPS fixes
         let derivedHeading: number | null =
           heading !== null && Number.isFinite(heading) ? heading : null;
         if (prev) {
-          const moved = haversineMeters([prev.lat, prev.lng], [latitude, longitude]);
           const elapsedSec = (now - prev.time) / 1000;
           if (derivedHeading === null && moved >= 4) {
             derivedHeading = computeBearingDeg([prev.lat, prev.lng], [latitude, longitude]);
@@ -745,11 +780,17 @@ export default function App() {
           lat: latitude,
           lng: longitude,
           label: 'Tu ubicación en vivo',
-          accuracy: Number.isFinite(accuracy) ? accuracy : undefined,
+          accuracy: incomingAccuracy > 0 ? incomingAccuracy : undefined,
           heading: derivedHeading,
           isLive: true,
         });
-        setGpsMessage(null);
+        if (incomingAccuracy > 80) {
+          setGpsMessage(
+            `Señal GPS aproximada (±${Math.round(incomingAccuracy)} m). Acércate a exterior o toca Ajustar punto.`
+          );
+        } else {
+          setGpsMessage(null);
+        }
       },
       (err) => {
         setGpsBusy(false);
@@ -768,7 +809,7 @@ export default function App() {
           );
         }
       },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 1000 }
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
     gpsWatchIdRef.current = watchId;
   }, []);
@@ -784,6 +825,8 @@ export default function App() {
 
     setGpsLiveActive(true);
     setGpsFollowUser(true);
+    bestAccuracyRef.current = null;
+    lastAcceptedTimeRef.current = 0;
     lastGpsSpeechKeyRef.current = null;
 
     if (!navigator.geolocation) {
@@ -1103,15 +1146,25 @@ export default function App() {
   const handleMapPickLocation = (lat: number, lng: number) => {
     setPickTarget(null);
     setGpsSimPlaying(false);
-    setActivePlan(null);
+    bestAccuracyRef.current = null;
+    lastAcceptedTimeRef.current = 0;
     if (gpsWatchIdRef.current !== null && navigator.geolocation) {
       navigator.geolocation.clearWatch(gpsWatchIdRef.current);
       gpsWatchIdRef.current = null;
     }
-    setUserLocation({ lat, lng, label: 'Tu punto de salida', isLive: true });
+    setUserLocation({ lat, lng, label: 'Tu punto fijado', isLive: true });
     setGpsSource('manual');
     setGpsLiveActive(true);
+    setGpsFollowUser(true);
+    liveWalkAnchorRef.current = null;
     const nearest = findNearestStops(lat, lng, 1)[0];
+    if (destStopIdx !== null && activePlan && nearest && nearest.stopIdx !== destStopIdx) {
+      setOriginStopIdx(nearest.stopIdx);
+      setGpsMessage(null);
+      handleCalculateTrip(nearest.stopIdx, destStopIdx);
+      return;
+    }
+    setActivePlan(null);
     if (nearest) {
       setOriginStopIdx(nearest.stopIdx);
       setGpsMessage(
@@ -1460,8 +1513,8 @@ export default function App() {
           </div>
         </div>
 
-        {/* Mobile / Tablet Tab Strip */}
-        <div className="lg:hidden border-t border-[#E2EAEA] dark:border-[#1E3240] px-2 py-1.5 flex flex-wrap justify-center gap-1.5 bg-white dark:bg-[#0B1B26]">
+        {/* Mobile / Tablet Tab Strip (single slim scrollable row on phones) */}
+        <div className="lg:hidden border-t border-[#E2EAEA] dark:border-[#1E3240] px-2 py-1 flex flex-nowrap overflow-x-auto justify-start sm:justify-center gap-1.5 bg-white dark:bg-[#0B1B26]">
           {[
             ['planner', 'Planeador'] as const,
             ['colonias', 'Colonias'] as const,
@@ -1887,10 +1940,10 @@ export default function App() {
 
       {/* Main Content Workspace */}
       <main
-        className={`flex-1 w-full mx-auto px-3 sm:px-6 ${
+        className={`flex-1 w-full mx-auto px-2 sm:px-6 ${
           activeTab === 'planner'
-            ? 'max-w-[1480px] py-3.5 grid grid-cols-1 lg:grid-cols-[440px_1fr] gap-5 items-start'
-            : 'max-w-4xl py-4'
+            ? 'max-w-[1480px] py-2 sm:py-3.5 grid grid-cols-1 lg:grid-cols-[440px_1fr] gap-3 sm:gap-5 items-start'
+            : 'max-w-4xl py-3 sm:py-4'
         }`}
       >
         {/* Left Workspace Column (or Centered Single Column outside Planner) */}
@@ -2159,6 +2212,7 @@ export default function App() {
                   onSelectDestStop={handleSelectDestSmart}
                   onSwitchToOption={handleSwitchToNearbyOption}
                   onPickDestOnMap={() => setPickTarget('dest')}
+                  onAdjustMyLocation={() => setPickTarget('location')}
                   onFocusStop={(idx) => {
                     const st = PLATABUS_NETWORK.stops[idx];
                     if (st) focusMapOn(st.ll, st.name, 16, false);

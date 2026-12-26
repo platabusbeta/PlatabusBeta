@@ -86,3 +86,54 @@ test('findNearbyOptionsTowardDest finds closest stops with routes heading toward
   assert.ok(opts.some((o) => o.route.code === 'TR1' || o.route.code === 'TR2'));
   assert.ok(opts[0].totalMin >= opts[0].walkMin);
 });
+
+test('getGpsAccuracyQuality classifies high, medium, and low accuracy readings honestly', async () => {
+  const { getGpsAccuracyQuality } = await import('./liveGps.ts');
+  assert.equal(getGpsAccuracyQuality(12).level, 'high');
+  assert.equal(getGpsAccuracyQuality(12).needsManualTip, false);
+  assert.equal(getGpsAccuracyQuality(55).level, 'medium');
+  assert.equal(getGpsAccuracyQuality(55).needsManualTip, false);
+  assert.equal(getGpsAccuracyQuality(180).level, 'low');
+  assert.equal(getGpsAccuracyQuality(180).needsManualTip, true);
+});
+
+test('shouldAcceptGpsFix rejects sudden coarse jumps but recovers after 15s', async () => {
+  const { shouldAcceptGpsFix } = await import('./liveGps.ts');
+  // First reading always accepted
+  assert.deepEqual(
+    shouldAcceptGpsFix({
+      incomingAccuracy: 15,
+      bestAccuracy: null,
+      elapsedSinceAcceptedMs: 0,
+      movedMeters: 0,
+    }),
+    { accept: true, nextBestAccuracy: 15 }
+  );
+  // Sudden 250m jump after 3s is rejected
+  const rejected = shouldAcceptGpsFix({
+    incomingAccuracy: 250,
+    bestAccuracy: 15,
+    elapsedSinceAcceptedMs: 3000,
+    movedMeters: 200,
+  });
+  assert.equal(rejected.accept, false);
+  assert.equal(rejected.nextBestAccuracy, 15);
+  // After 16s without a better reading, accept so tracking recovers indoors
+  const recovered = shouldAcceptGpsFix({
+    incomingAccuracy: 120,
+    bestAccuracy: 15,
+    elapsedSinceAcceptedMs: 16000,
+    movedMeters: 40,
+  });
+  assert.equal(recovered.accept, true);
+  assert.equal(recovered.nextBestAccuracy, 120);
+  // Sharper reading updates bestAccuracy
+  const sharper = shouldAcceptGpsFix({
+    incomingAccuracy: 8,
+    bestAccuracy: 20,
+    elapsedSinceAcceptedMs: 2000,
+    movedMeters: 5,
+  });
+  assert.equal(sharper.accept, true);
+  assert.equal(sharper.nextBestAccuracy, 8);
+});
