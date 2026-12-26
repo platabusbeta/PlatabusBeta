@@ -43,6 +43,7 @@ import {
   signInWithGoogleDrive,
 } from './firebase/config';
 import {
+  fetchAnnouncementsSnapshot,
   recordAdminPanelView,
   recordPublicSiteView,
   refreshSiteViewsSnapshot,
@@ -293,6 +294,7 @@ export default function App() {
   const [suggestions, setSuggestions] = useState<SuggestionRecord[]>([]);
   const [siteViewStats, setSiteViewStats] = useState<SiteViewStats | null>(null);
   const [siteViewError, setSiteViewError] = useState<string | null>(null);
+  const [announcementsError, setAnnouncementsError] = useState<string | null>(null);
 
   const isAdmin = isVerifiedAdminUser(user, ADMIN_EMAIL);
 
@@ -364,8 +366,15 @@ export default function App() {
     );
     const unsubAlerts = subscribeToAnnouncements(
       isAdmin,
-      (items) => setAnnouncements(items),
-      () => {}
+      (items) => {
+        setAnnouncements(items);
+        setAnnouncementsError(null);
+      },
+      (err) => {
+        setAnnouncementsError(
+          err instanceof Error ? err.message : 'Error al sincronizar avisos'
+        );
+      }
     );
     const unsubBanners = subscribeToBanners(
       isAdmin,
@@ -548,10 +557,11 @@ export default function App() {
 
     const result = planTrip(o, d, pref, liveCorridas, {
       prioritizeAccessible: useAccessible,
+      excludeSuburban: true,
     });
     if (!result) {
       setPlannerNotice(
-        'No se encontró una conexión disponible entre esas paradas. Intenta con una parada oficial cercana.'
+        'No se encontró una conexión urbana PlataBús entre esas paradas (las rutas suburbanas no se incluyen en el planificador). Intenta con una parada oficial cercana.'
       );
       setActivePlan(null);
       setGuidedTripOpen(false);
@@ -1020,7 +1030,11 @@ export default function App() {
       return;
     }
 
-    const waypoints = sampleTripGuidanceWaypoints(activePlan, 55);
+    const walkStartPath =
+      gpsSourceRef.current !== 'preview' && liveWalkRoute && liveWalkRoute.path.length >= 2
+        ? liveWalkRoute.path
+        : null;
+    const waypoints = sampleTripGuidanceWaypoints(activePlan, 260, walkStartPath);
     if (waypoints.length === 0) return;
     simWaypointsRef.current = waypoints;
 
@@ -1051,7 +1065,7 @@ export default function App() {
       isLive: true,
     });
     setGpsSimPlaying(true);
-  }, [activePlan, gpsSimPlaying, userLocation]);
+  }, [activePlan, gpsSimPlaying, userLocation, liveWalkRoute]);
 
   useEffect(() => {
     if (!gpsSimPlaying || !activePlan) return;
@@ -1071,7 +1085,7 @@ export default function App() {
         label: 'Recorrido simulado',
         isLive: true,
       });
-    }, 950);
+    }, 420);
     return () => window.clearInterval(timer);
   }, [gpsSimPlaying, activePlan]);
 
@@ -2256,6 +2270,7 @@ export default function App() {
                 suggestions={suggestions}
                 siteViewStats={siteViewStats}
                 siteViewError={siteViewError}
+                announcementsError={announcementsError}
                 onRefreshSiteViews={async () => {
                   try {
                     const fresh = await refreshSiteViewsSnapshot();
@@ -2264,6 +2279,17 @@ export default function App() {
                   } catch (err) {
                     setSiteViewError(
                       err instanceof Error ? err.message : 'Error al actualizar'
+                    );
+                  }
+                }}
+                onRefreshAnnouncements={async () => {
+                  try {
+                    const fresh = await fetchAnnouncementsSnapshot(isAdmin);
+                    setAnnouncements(fresh);
+                    setAnnouncementsError(null);
+                  } catch (err) {
+                    setAnnouncementsError(
+                      err instanceof Error ? err.message : 'Error al actualizar avisos'
                     );
                   }
                 }}

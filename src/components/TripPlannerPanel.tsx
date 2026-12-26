@@ -66,7 +66,7 @@ import {
   isVoiceInputSupported,
   listenForSpanishQuery,
 } from '../utils/speech';
-import { GpsSourceMode, LiveGpsCard } from './LiveGpsCard';
+import { GpsSourceMode } from './LiveGpsCard';
 import {
   LiveTripGuidance,
   NearbyBoardingStop,
@@ -894,59 +894,24 @@ export function TripPlannerPanel({
           </p>
         )}
 
-        {/* Live GPS navigation card */}
+        {/* Live GPS guidance is rendered exclusively in the map overlay */}
         {gpsLiveActive && (
-          <LiveGpsCard
-            guidance={liveGuidance}
-            activePlan={activePlan}
-            walkSteps={liveWalkSteps}
-            walkSource={liveWalkSource}
-            nearbyStops={nearbyLiveStops}
-            towardDestOptions={towardDestOptions}
-            destStopName={destStop?.name ?? null}
-            isMoving={gpsMoving}
-            tripStarted={tripStarted}
-            accuracyMeters={
-              typeof userLocation?.accuracy === 'number'
-                ? userLocation.accuracy
-                : null
-            }
-            gpsSource={gpsSource}
-            simPlaying={gpsSimPlaying}
-            voiceEnabled={gpsVoiceEnabled}
-            canRecalculate={destStopIdx !== null && !!userLocation}
-            originStopIdx={originStopIdx}
-            destStopIdx={destStopIdx}
-            onStartTrip={onStartTripNavigation}
-            onToggleVoice={() => onToggleGpsVoice?.()}
-            onSpeakNow={() => {
-              if (liveGuidance) {
-                onSpeakText(liveGuidance.speechText, 'live-gps');
-              } else if (nearbyLiveStops[0]) {
-                const top = nearbyLiveStops[0];
-                const codes = top.routes.slice(0, 4).map((r) => r.code).join(', ');
-                onSpeakText(
-                  `La parada más cercana es ${top.stopName}, a ${formatDistance(top.distanceMeters)}. Aquí pasan: ${codes}.`,
-                  'live-gps'
-                );
+          <div className="flex items-center justify-between gap-2 text-xs bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-100 rounded-xl px-3 py-2">
+            <span className="font-semibold truncate">
+              Guía GPS activa en el mapa
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                document
+                  .getElementById('transit-map-section')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
               }
-            }}
-            onRecalculate={() => onRecalculateFromGps?.()}
-            onToggleSim={onToggleGpsSim}
-            onStopGps={() => onToggleLiveGps?.()}
-            onSelectOriginStop={(idx) => {
-              onSelectOrigin(idx);
-              onFocusStop(idx);
-            }}
-            onSelectDestStop={(idx) => {
-              onSelectDest(idx);
-              onFocusStop(idx);
-            }}
-            onSwitchToOption={onSwitchToNearbyOption}
-            onPickDestOnMap={() => onStartPick('dest')}
-            onAdjustMyLocation={() => onStartPick('location')}
-            onFocusStop={onFocusStop}
-          />
+              className="shrink-0 px-2.5 py-1 rounded-lg bg-[#00736B] text-white text-[11px] font-bold hover:bg-[#005B54] cursor-pointer"
+            >
+              Ver mapa
+            </button>
+          </div>
         )}
 
         {/* Nearest stops when location is known (manual pin or one-shot GPS) */}

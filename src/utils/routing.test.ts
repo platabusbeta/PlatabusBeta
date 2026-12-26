@@ -524,3 +524,25 @@ test('generates readable shareable trip summary', () => {
   assert.ok(txt.includes('PlataBús Line'));
   assert.ok(txt.includes('BUFA'));
 });
+
+test('excludes suburban routes (TRAN01, TACO01) when excludeSuburban is enabled', () => {
+  const rotIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'SU-TR-ROT');
+  const tacIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'SU-TAC-TAC');
+  const termGpeIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'TERM-GPE');
+  const juliaIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'SU-TR-5MY');
+
+  // Suburban-only origins cannot route when suburban lines are excluded
+  assert.equal(planTrip(rotIdx, termGpeIdx, 'balanced', {}, { excludeSuburban: true }), null);
+  assert.equal(planTrip(tacIdx, termGpeIdx, 'balanced', {}, { excludeSuburban: true }), null);
+
+  // Even inside Guadalupe where TRAN01/TACO01 pass, planner uses urban routes only
+  const urbanPlan = planTrip(juliaIdx, termGpeIdx, 'balanced', {}, { excludeSuburban: true });
+  if (urbanPlan) {
+    assert.ok(
+      urbanPlan.segments.every(
+        (s) => s.type !== 'ride' || (s.routeCode !== 'TRAN01' && s.routeCode !== 'TACO01')
+      )
+    );
+  }
+});
+

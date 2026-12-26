@@ -52,14 +52,18 @@ test('toggles and filters routes by code, colonia, and category', () => {
   assert.ok(guadalupeRoutes.some((r) => r.code === 'AL16'));
 });
 
-test('defines all 5 real fleet identification guides with valid local image paths', () => {
-  assert.equal(FLEET_UNIT_GUIDE.length, 5);
+test('defines all 6 real fleet identification guides with separate Trancoso and Tacoaleche cards', () => {
+  assert.equal(FLEET_UNIT_GUIDE.length, 6);
   const ids = FLEET_UNIT_GUIDE.map((u) => u.id);
-  assert.deepEqual(ids, ['troncal', 'alimentadora', 'centro', 'aeropuerto', 'suburbana']);
+  assert.deepEqual(ids, ['troncal', 'alimentadora', 'centro', 'aeropuerto', 'trancoso', 'tacoaleche']);
   const aeropuertoGuide = FLEET_UNIT_GUIDE.find((u) => u.id === 'aeropuerto')!;
   assert.equal(aeropuertoGuide.colorHex, '#111827');
-  const suburbanaGuide = FLEET_UNIT_GUIDE.find((u) => u.id === 'suburbana')!;
-  assert.equal(suburbanaGuide.colorHex, '#2563EB');
+  const trancosoGuide = FLEET_UNIT_GUIDE.find((u) => u.id === 'trancoso')!;
+  assert.equal(trancosoGuide.colorHex, '#2563EB');
+  assert.equal(trancosoGuide.imageUrl, '/assets/aistudio/image_a9e64dba.png');
+  const tacoalecheGuide = FLEET_UNIT_GUIDE.find((u) => u.id === 'tacoaleche')!;
+  assert.equal(tacoalecheGuide.colorHex, '#EA580C');
+  assert.equal(tacoalecheGuide.imageUrl, '/assets/aistudio/image_9431ae4e.png');
   for (const unit of FLEET_UNIT_GUIDE) {
     assert.ok(unit.imageUrl.startsWith('/assets/aistudio/image'));
     assert.ok(unit.imageUrl.endsWith('.png'));

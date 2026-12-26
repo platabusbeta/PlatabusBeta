@@ -6,7 +6,7 @@ export type RouteFilterGroup = 'all' | 'troncal' | 'alimentadora' | 'auxiliares'
 export type RouteBatchPreset = 'all' | 'troncal' | 'alimentadora' | 'auxiliares' | 'aeropuerto' | 'suburbana' | 'clear';
 
 export interface FleetUnitGuide {
-  id: 'troncal' | 'alimentadora' | 'centro' | 'aeropuerto' | 'suburbana';
+  id: 'troncal' | 'alimentadora' | 'centro' | 'aeropuerto' | 'trancoso' | 'tacoaleche';
   title: string;
   badge: string;
   colorHex: string;
@@ -83,20 +83,36 @@ export const FLEET_UNIT_GUIDE: FleetUnitGuide[] = [
     routeCodesHint: 'Ruta negra en el mapa: SU01 (Terminal Zacatecas ↔ Parque Industrial ↔ Aeropuerto).',
   },
   {
-    id: 'suburbana',
-    title: 'Camiones Suburbanos · TRAN01 y TACO01',
-    badge: 'TRAN01 (Azul) · TACO01 (Naranja)',
+    id: 'trancoso',
+    title: 'Camión Suburbano · Trancoso',
+    badge: 'TRAN01 · Línea Azul',
     colorHex: '#2563EB',
-    imageUrl: '/assets/aistudio/image__3__71bb6646.png',
-    imageAlt: 'Autobús suburbano PlataBús para las rutas intermunicipales TRAN01 Trancoso y TACO01 Tacoaleche',
+    imageUrl: '/assets/aistudio/image_a9e64dba.png',
+    imageAlt: 'Autobús suburbano blanco con franjas azul marino y rótulo 01 Zacatecas Guadalupe Trancoso',
     visualCues: [
-      'TRAN01 (Azul): Trancoso ↔ 11ª Zona Militar ↔ 5 de Mayo (Gorditas Doña Julia) ↔ Calle Telégrafos.',
-      'TACO01 (Naranja): Tacoaleche / Zóquite / Santa Mónica (Carretera 175) ↔ 11ª Zona Militar ↔ Telégrafos.',
-      'Separadas de la ruta ejecutiva negra SU01 Aeropuerto.',
+      'Carrocería blanca con dos franjas azul marino al frente y emblema Mercedes.',
+      'En el parabrisas lleva el número 01 y el rótulo "ZACATECAS · GUADALUPE · TRANCOSO".',
+      'En el mapa aparece como línea azul separada de las rutas urbanas.',
     ],
     serviceScope:
-      'Servicios intermunicipales de ida y vuelta hacia Guadalupe. TACO01 enlaza también con El Bordo de Buenavista, Santa Rita, El Lampotal, San José de la Era y Pozo de Gamboa.',
-    routeCodesHint: 'Azul: TRAN01 (Trancoso) · Naranja: TACO01 (Tacoaleche).',
+      'Servicio intermunicipal independiente (no incluido en el planificador urbano). Recorre Trancoso ↔ 11ª Zona Militar ↔ 5 de Mayo (Gorditas Doña Julia) ↔ Calle Telégrafos.',
+    routeCodesHint: 'Ruta azul en el mapa: TRAN01 (Trancoso).',
+  },
+  {
+    id: 'tacoaleche',
+    title: 'Camión Suburbano · Tacoaleche',
+    badge: 'TACO01 · Línea Naranja',
+    colorHex: '#EA580C',
+    imageUrl: '/assets/aistudio/image_9431ae4e.png',
+    imageAlt: 'Autobús suburbano azul Volvo con letrero Tacoaleche 03 en el parabrisas',
+    visualCues: [
+      'Unidad color azul metálico con parrilla frontal Volvo y letrero "Tacoaleche".',
+      'Lleva número económico visible en la parte superior del parabrisas (ej. 03).',
+      'En el mapa aparece como línea naranja separada de Trancoso y las rutas urbanas.',
+    ],
+    serviceScope:
+      'Servicio intermunicipal independiente (no incluido en el planificador urbano). Conecta El Bordo de Buenavista, El Lampotal, San José de la Era, Tacoaleche, Zóquite y Santa Mónica con Guadalupe y Calle Telégrafos.',
+    routeCodesHint: 'Ruta naranja en el mapa: TACO01 (Tacoaleche).',
   },
 ];
 

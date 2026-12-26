@@ -128,37 +128,52 @@ function getRouteLiveInfo(
   };
 }
 
+function stopHasNonSuburbanRoute(stop: { traces: number[] }): boolean {
+  return stop.traces.some((ti) => {
+    const tr = PLATABUS_NETWORK.traces[ti];
+    return Boolean(tr && tr.category !== 'suburbana');
+  });
+}
+
 export function evaluateNearbyBoarding(
   lat: number,
   lng: number,
   liveCorridas: Record<string, CorridaRecord>,
   limitStops = 3,
-  nowDate = new Date()
+  nowDate = new Date(),
+  excludeSuburban = true
 ): NearbyBoardingStop[] {
   const nowMin = nowDate.getHours() * 60 + nowDate.getMinutes();
-  const nearest = findNearestStops(lat, lng, limitStops);
+  const candidates = findNearestStops(lat, lng, excludeSuburban ? Math.max(limitStops * 6, 20) : limitStops);
+  const out: NearbyBoardingStop[] = [];
 
-  return nearest.map((item) => {
+  for (const item of candidates) {
     const seenCodes = new Set<string>();
     const routes: NearbyRouteOption[] = [];
 
     for (const ti of item.stop.traces) {
       const tr = PLATABUS_NETWORK.traces[ti];
       if (!tr || seenCodes.has(tr.code)) continue;
+      if (excludeSuburban && tr.category === 'suburbana') continue;
       seenCodes.add(tr.code);
       routes.push(getRouteLiveInfo(tr.code, liveCorridas, nowMin));
     }
 
+    if (routes.length === 0) continue;
+
     const walkMin = Math.max(1, Math.round(item.distanceMeters / 72));
-    return {
+    out.push({
       stopIdx: item.stopIdx,
       stopCode: item.stop.code,
       stopName: item.stop.name,
       distanceMeters: Math.round(item.distanceMeters),
       walkMin,
       routes,
-    };
-  });
+    });
+    if (out.length >= limitStops) break;
+  }
+
+  return out;
 }
 
 function fmtDist(meters: number): string {
@@ -487,43 +502,107 @@ export function computeBearingDeg(
   return (toDeg(Math.atan2(y, x)) + 360) % 360;
 }
 
-function interpolateLinePoints(
+function turnAngleDeg(
+  prev: [number, number],
+  curr: [number, number],
+  next: [number, number]
+): number {
+  const b1 = computeBearingDeg(prev, curr);
+  const b2 = computeBearingDeg(curr, next);
+  if (b1 === null || b2 === null) return 0;
+  let diff = Math.abs(b2 - b1) % 360;
+  if (diff > 180) diff = 360 - diff;
+  return diff;
+}
+
+function appendPolylineVertices(
+  dest: [number, number][],
   line: [number, number][],
-  stepMeters: number
-): [number, number][] {
-  if (line.length === 0) return [];
-  if (line.length === 1) return [line[0]];
-  const out: [number, number][] = [line[0]];
-  let carry = 0;
-
-  for (let i = 0; i < line.length - 1; i++) {
-    const a = line[i];
-    const b = line[i + 1];
-    const segLen = haversineMeters(a, b);
-    if (segLen <= 0.1) continue;
-    let d = stepMeters - carry;
-    while (d <= segLen) {
-      const t = d / segLen;
-      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
-      d += stepMeters;
+  maxSpanMeters: number
+): void {
+  if (line.length === 0) return;
+  for (let i = 0; i < line.length; i++) {
+    const pt = line[i];
+    if (i > 0) {
+      const a = line[i - 1];
+      const segLen = haversineMeters(a, pt);
+      if (segLen > maxSpanMeters) {
+        const steps = Math.ceil(segLen / maxSpanMeters);
+        for (let k = 1; k < steps; k++) {
+          const t = k / steps;
+          const mid: [number, number] = [
+            a[0] + (pt[0] - a[0]) * t,
+            a[1] + (pt[1] - a[1]) * t,
+          ];
+          const prev = dest[dest.length - 1];
+          if (!prev || haversineMeters(prev, mid) > 3) {
+            dest.push(mid);
+          }
+        }
+      }
     }
-    carry = segLen - (d - stepMeters);
+    const prev = dest[dest.length - 1];
+    if (!prev || haversineMeters(prev, pt) > 3) {
+      dest.push(pt);
+    }
+  }
+}
+
+function simplifyPreservingCorners(
+  pts: [number, number][],
+  maxPoints: number
+): [number, number][] {
+  if (pts.length <= maxPoints || maxPoints < 2) return pts;
+  const keepIndices = new Set<number>([0, pts.length - 1]);
+
+  // Preserve every meaningful curve/turn corner first so the dot never cuts diagonally
+  for (let i = 1; i < pts.length - 1; i++) {
+    if (turnAngleDeg(pts[i - 1], pts[i], pts[i + 1]) >= 22) {
+      keepIndices.add(i);
+    }
   }
 
-  const last = line[line.length - 1];
-  const tail = out[out.length - 1];
-  if (!tail || haversineMeters(tail, last) > 10) {
-    out.push(last);
+  // If even corners exceed budget, pick evenly spaced corners preserving start/end
+  if (keepIndices.size > maxPoints) {
+    const sortedCorners = Array.from(keepIndices).sort((a, b) => a - b);
+    const out: [number, number][] = [];
+    for (let i = 0; i < maxPoints; i++) {
+      const idx = Math.round((i / (maxPoints - 1)) * (sortedCorners.length - 1));
+      out.push(pts[sortedCorners[idx]]);
+    }
+    return out;
   }
-  return out;
+
+  // Fill remaining budget with evenly spaced intermediate vertices along straight spans
+  const remaining = maxPoints - keepIndices.size;
+  if (remaining > 0) {
+    const candidates: number[] = [];
+    for (let i = 1; i < pts.length - 1; i++) {
+      if (!keepIndices.has(i)) candidates.push(i);
+    }
+    const step = candidates.length / remaining;
+    for (let k = 0; k < remaining; k++) {
+      const idx = candidates[Math.min(candidates.length - 1, Math.floor(k * step))];
+      keepIndices.add(idx);
+    }
+  }
+
+  return Array.from(keepIndices)
+    .sort((a, b) => a - b)
+    .map((idx) => pts[idx]);
 }
 
 export function sampleTripGuidanceWaypoints(
   plan: TripPlan,
-  maxPoints = 60
+  maxPoints = 260,
+  liveWalkPath?: [number, number][] | null
 ): GuidanceWaypoint[] {
   const stops = PLATABUS_NETWORK.stops;
   const rawPts: [number, number][] = [];
+
+  if (liveWalkPath && liveWalkPath.length >= 2) {
+    appendPolylineVertices(rawPts, liveWalkPath, 35);
+  }
 
   for (const seg of plan.segments) {
     const line: [number, number][] =
@@ -534,31 +613,17 @@ export function sampleTripGuidanceWaypoints(
         : seg.line;
     if (line.length === 0) continue;
 
-    // Ensure boarding & alighting exact points are always represented
-    const sampled = interpolateLinePoints(line, seg.type === 'walk' ? 60 : 180);
-    for (const pt of sampled) {
-      const prev = rawPts[rawPts.length - 1];
-      if (!prev || haversineMeters(prev, pt) > 8) {
-        rawPts.push(pt);
-      }
-    }
+    // Follow every painted street/route vertex; subdivide only long straight spans
+    appendPolylineVertices(rawPts, line, seg.type === 'walk' ? 35 : 65);
   }
 
   // Always include final destination stop exactly
   const destPt = stops[plan.destStopIdx].ll;
-  if (rawPts.length === 0 || haversineMeters(rawPts[rawPts.length - 1], destPt) > 5) {
+  if (rawPts.length === 0 || haversineMeters(rawPts[rawPts.length - 1], destPt) > 4) {
     rawPts.push(destPt);
   }
 
-  // Downsample evenly if very long while preserving first & last points
-  let finalPts = rawPts;
-  if (rawPts.length > maxPoints) {
-    finalPts = [];
-    for (let i = 0; i < maxPoints; i++) {
-      const idx = Math.round((i / (maxPoints - 1)) * (rawPts.length - 1));
-      finalPts.push(rawPts[idx]);
-    }
-  }
+  const finalPts = simplifyPreservingCorners(rawPts, maxPoints);
 
   return finalPts.map((pt, i) => {
     const next = finalPts[i + 1] ?? null;
@@ -590,22 +655,32 @@ export function findNearbyOptionsTowardDest(
   destStopIdx: number,
   liveCorridas: Record<string, CorridaRecord>,
   maxResults = 3,
-  nowDate = new Date()
+  nowDate = new Date(),
+  excludeSuburban = true
 ): NearbyDestOption[] {
   const nowMin = nowDate.getHours() * 60 + nowDate.getMinutes();
-  const candidates = findNearestStops(lat, lng, 10).filter(
-    (c) => c.stopIdx !== destStopIdx && c.distanceMeters <= 1500
+  const baseCandidates = findNearestStops(lat, lng, excludeSuburban ? 24 : 10).filter(
+    (c) =>
+      c.stopIdx !== destStopIdx &&
+      c.distanceMeters <= 1500 &&
+      (!excludeSuburban || stopHasNonSuburbanRoute(c.stop))
   );
   const pool =
-    candidates.length > 0
-      ? candidates
-      : findNearestStops(lat, lng, 5).filter((c) => c.stopIdx !== destStopIdx);
+    baseCandidates.length > 0
+      ? baseCandidates.slice(0, 10)
+      : findNearestStops(lat, lng, excludeSuburban ? 16 : 5)
+          .filter(
+            (c) =>
+              c.stopIdx !== destStopIdx &&
+              (!excludeSuburban || stopHasNonSuburbanRoute(c.stop))
+          )
+          .slice(0, 5);
 
   const scored: NearbyDestOption[] = [];
   const seenFirstRouteAtStop = new Set<string>();
 
   for (const cand of pool) {
-    const plan = planTrip(cand.stopIdx, destStopIdx, 'balanced');
+    const plan = planTrip(cand.stopIdx, destStopIdx, 'balanced', {}, { excludeSuburban });
     if (!plan) continue;
     const firstRide = plan.segments.find((s) => s.type === 'ride');
     if (!firstRide || firstRide.type !== 'ride') continue;

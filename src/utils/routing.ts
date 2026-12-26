@@ -61,8 +61,20 @@ const nodesByStop: number[][] = (() => {
   return arr;
 })();
 
-function getAccessNodes(stopIdx: number, includeNearby = false): Array<{ n: number; dist: number }> {
-  const exact = (nodesByStop[stopIdx] ?? []).map((n) => ({ n, dist: 0 }));
+function isNodeAllowed(nodeIdx: number, excludeSuburban: boolean): boolean {
+  if (!excludeSuburban) return true;
+  const trace = traces[nodes[nodeIdx]?.[1]];
+  return Boolean(trace && trace.category !== 'suburbana');
+}
+
+function getAccessNodes(
+  stopIdx: number,
+  includeNearby = false,
+  excludeSuburban = false
+): Array<{ n: number; dist: number }> {
+  const exact = (nodesByStop[stopIdx] ?? [])
+    .filter((n) => isNodeAllowed(n, excludeSuburban))
+    .map((n) => ({ n, dist: 0 }));
   if (exact.length > 0 && !includeNearby) {
     const crossStreet = stops
       .map((s, j) => ({
@@ -70,7 +82,11 @@ function getAccessNodes(stopIdx: number, includeNearby = false): Array<{ n: numb
         d: haversineMeters(stops[stopIdx].ll, s.ll),
       }))
       .filter((x) => x.j !== stopIdx && (nodesByStop[x.j]?.length ?? 0) > 0 && x.d <= 360)
-      .flatMap((x) => nodesByStop[x.j].map((n) => ({ n, dist: x.d })));
+      .flatMap((x) =>
+        nodesByStop[x.j]
+          .filter((n) => isNodeAllowed(n, excludeSuburban))
+          .map((n) => ({ n, dist: x.d }))
+      );
     return exact.concat(crossStreet);
   }
 
@@ -82,7 +98,11 @@ function getAccessNodes(stopIdx: number, includeNearby = false): Array<{ n: numb
     .filter((x) => x.j !== stopIdx && (nodesByStop[x.j]?.length ?? 0) > 0 && x.d <= 550)
     .sort((a, b) => a.d - b.d)
     .slice(0, 10)
-    .flatMap((x) => nodesByStop[x.j].map((n) => ({ n, dist: x.d })));
+    .flatMap((x) =>
+      nodesByStop[x.j]
+        .filter((n) => isNodeAllowed(n, excludeSuburban))
+        .map((n) => ({ n, dist: x.d }))
+    );
 
   return exact.concat(nearby);
 }
@@ -121,10 +141,11 @@ function runDijkstra(
   destStopIdx: number,
   preference: RoutingPreference,
   includeNearby: boolean,
-  prioritizeAccessible = false
+  prioritizeAccessible = false,
+  excludeSuburban = false
 ): RawPathResult | null {
-  const starts = getAccessNodes(originStopIdx, includeNearby);
-  const ends = getAccessNodes(destStopIdx, includeNearby);
+  const starts = getAccessNodes(originStopIdx, includeNearby, excludeSuburban);
+  const ends = getAccessNodes(destStopIdx, includeNearby, excludeSuburban);
   if (starts.length === 0 || ends.length === 0) return null;
 
   const walkWeight =
@@ -223,6 +244,9 @@ function runDijkstra(
     for (const e of adjacency[n]) {
       const isWalk = e[3] === 1;
       if (isWalk && !rode) continue;
+      if (excludeSuburban && (!isNodeAllowed(e[0], true) || !isNodeAllowed(e[1], true))) {
+        continue;
+      }
       const v = e[1] * 2 + (isWalk ? 0 : 1);
       const edgeCategory = traces[nodes[e[0]][1]].category;
       const speedFactor =
@@ -253,7 +277,14 @@ function runDijkstra(
   if (goal < 0) {
     return includeNearby
       ? null
-      : runDijkstra(originStopIdx, destStopIdx, preference, true, prioritizeAccessible);
+      : runDijkstra(
+          originStopIdx,
+          destStopIdx,
+          preference,
+          true,
+          prioritizeAccessible,
+          excludeSuburban
+        );
   }
 
   const path: [number, number, number, number][] = [];
@@ -274,6 +305,7 @@ function runDijkstra(
 
 export interface PlanTripOptions {
   prioritizeAccessible?: boolean;
+  excludeSuburban?: boolean;
 }
 
 export function planTrip(
@@ -294,7 +326,15 @@ export function planTrip(
   }
 
   const prioritizeAccessible = Boolean(options.prioritizeAccessible);
-  const raw = runDijkstra(originStopIdx, destStopIdx, preference, false, prioritizeAccessible);
+  const excludeSuburban = Boolean(options.excludeSuburban);
+  const raw = runDijkstra(
+    originStopIdx,
+    destStopIdx,
+    preference,
+    false,
+    prioritizeAccessible,
+    excludeSuburban
+  );
   if (!raw) return null;
 
   const segments: TripSegment[] = [];

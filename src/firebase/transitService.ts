@@ -153,43 +153,53 @@ export function subscribeToCorridas(
   );
 }
 
+function mapAnnouncementDocs(
+  docs: Array<{ id: string; data: () => Record<string, unknown> }>
+): AnnouncementRecord[] {
+  return docs
+    .map((d) => {
+      const raw = d.data();
+      return {
+        id: d.id,
+        title: String(raw.title ?? ''),
+        message: String(raw.message ?? ''),
+        severity: (raw.severity as AnnouncementSeverity) ?? 'info',
+        affectedRoutes: Array.isArray(raw.affectedRoutes)
+          ? raw.affectedRoutes
+              .map((x) => String(x))
+              .filter((c) => c !== 'CT-1' && c !== 'CT-2')
+              .slice(0, MAX_AFFECTED_ROUTES)
+          : [],
+        waitMinutes: Number(raw.waitMinutes ?? 0),
+        colonia: String(raw.colonia ?? ''),
+        active: Boolean(raw.active),
+        createdByUid: String(raw.createdByUid ?? ''),
+        createdAt: toIsoString(raw.createdAt),
+        updatedAt: toIsoString(raw.updatedAt),
+      };
+    })
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+function buildAnnouncementsQuery(isAdminUser: boolean) {
+  const path = 'announcements';
+  return isAdminUser
+    ? query(collection(db, path), limit(200))
+    : query(collection(db, path), where('active', '==', true), limit(100));
+}
+
 export function subscribeToAnnouncements(
   isAdminUser: boolean,
   onData: (items: AnnouncementRecord[]) => void,
   onError?: (err: unknown) => void
 ): Unsubscribe {
   const path = 'announcements';
-  const q = isAdminUser
-    ? query(collection(db, path), limit(50))
-    : query(collection(db, path), where('active', '==', true), limit(30));
+  const q = buildAnnouncementsQuery(isAdminUser);
 
   return onSnapshot(
     q,
     (snap) => {
-      const items: AnnouncementRecord[] = snap.docs
-        .map((d) => {
-          const raw = d.data();
-          return {
-            id: d.id,
-            title: String(raw.title ?? ''),
-            message: String(raw.message ?? ''),
-            severity: (raw.severity as AnnouncementSeverity) ?? 'info',
-            affectedRoutes: Array.isArray(raw.affectedRoutes)
-              ? raw.affectedRoutes
-                  .map((x) => String(x))
-                  .filter((c) => c !== 'CT-1' && c !== 'CT-2')
-                  .slice(0, MAX_AFFECTED_ROUTES)
-              : [],
-            waitMinutes: Number(raw.waitMinutes ?? 0),
-            colonia: String(raw.colonia ?? ''),
-            active: Boolean(raw.active),
-            createdByUid: String(raw.createdByUid ?? ''),
-            createdAt: toIsoString(raw.createdAt),
-            updatedAt: toIsoString(raw.updatedAt),
-          };
-        })
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-      onData(items);
+      onData(mapAnnouncementDocs(snap.docs));
     },
     (error) => {
       if (onError) onError(error);
@@ -200,6 +210,18 @@ export function subscribeToAnnouncements(
       }
     }
   );
+}
+
+export async function fetchAnnouncementsSnapshot(
+  isAdminUser: boolean
+): Promise<AnnouncementRecord[]> {
+  const path = 'announcements';
+  try {
+    const snap = await getDocs(buildAnnouncementsQuery(isAdminUser));
+    return mapAnnouncementDocs(snap.docs);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
 }
 
 export function subscribeToSuggestions(
@@ -426,7 +448,7 @@ export async function toggleAnnouncementActive(
 export async function resolveAllActiveAnnouncements(
   activeAnnouncements: AnnouncementRecord[]
 ): Promise<number> {
-  const targets = activeAnnouncements.filter((a) => a.active).slice(0, 30);
+  const targets = activeAnnouncements.filter((a) => a.active).slice(0, 200);
   if (targets.length === 0) return 0;
   const batch = writeBatch(db);
   targets.forEach((a) => {
@@ -438,8 +460,25 @@ export async function resolveAllActiveAnnouncements(
   try {
     await batch.commit();
     return targets.length;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, 'announcements/batch');
+  } catch (batchErr) {
+    // Fallback: update one-by-one so a single invalid legacy doc does not block the rest
+    let resolved = 0;
+    let lastError: unknown = batchErr;
+    for (const a of targets) {
+      try {
+        await updateDoc(doc(db, 'announcements', a.id), {
+          active: false,
+          updatedAt: serverTimestamp(),
+        });
+        resolved += 1;
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    if (resolved === 0 && lastError) {
+      handleFirestoreError(lastError, OperationType.UPDATE, 'announcements/batch');
+    }
+    return resolved;
   }
 }
 

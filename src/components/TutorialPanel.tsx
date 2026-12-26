@@ -165,7 +165,8 @@ function FleetPhotoCard({
         {(unit.id === 'troncal' ||
           unit.id === 'alimentadora' ||
           unit.id === 'aeropuerto' ||
-          unit.id === 'suburbana') &&
+          unit.id === 'trancoso' ||
+          unit.id === 'tacoaleche') &&
           onExploreCategory && (
             <button
               type="button"
@@ -175,16 +176,18 @@ function FleetPhotoCard({
                     ? 'troncal'
                     : unit.id === 'aeropuerto'
                       ? 'aeropuerto'
-                      : unit.id === 'suburbana'
+                      : unit.id === 'trancoso' || unit.id === 'tacoaleche'
                         ? 'suburbana'
                         : 'alimentadora',
                   unit.id === 'troncal'
                     ? 'TR1'
                     : unit.id === 'aeropuerto'
                       ? 'SU01'
-                      : unit.id === 'suburbana'
+                      : unit.id === 'trancoso'
                         ? 'TRAN01'
-                        : 'AL11'
+                        : unit.id === 'tacoaleche'
+                          ? 'TACO01'
+                          : 'AL11'
                 )
               }
               className="w-full mt-1 py-1.5 px-3 rounded-xl text-white border border-black/15 dark:border-zinc-500 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-95 transition-opacity"
@@ -195,9 +198,11 @@ function FleetPhotoCard({
                 ? 'Ver Troncales (TR1 · TR2) en mapa'
                 : unit.id === 'aeropuerto'
                   ? 'Ver Ruta Aeropuerto (SU01)'
-                  : unit.id === 'suburbana'
-                    ? 'Ver Suburbanas (TRAN01 · TACO01)'
-                    : 'Ver Alimentadoras (AL01–AL25) en mapa'}
+                  : unit.id === 'trancoso'
+                    ? 'Ver Trancoso (TRAN01) en mapa'
+                    : unit.id === 'tacoaleche'
+                      ? 'Ver Tacoaleche (TACO01) en mapa'
+                      : 'Ver Alimentadoras (AL01–AL25) en mapa'}
             </button>
           )}
       </div>

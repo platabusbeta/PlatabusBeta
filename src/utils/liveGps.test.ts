@@ -163,3 +163,52 @@ test('shouldComputeDerivedHeading blocks wrong-direction cone on noisy GPS jitte
   // 14m real walk with 12m accuracy IS reliable
   assert.equal(shouldComputeDerivedHeading(14, 12), true);
 });
+
+test('sampleTripGuidanceWaypoints preserves sharp corners and prepends liveWalkPath', async () => {
+  const { sampleTripGuidanceWaypoints } = await import('./liveGps.ts');
+  const originIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'EX-29');
+  const destIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'TERM-GPE');
+  const plan = planTrip(originIdx, destIdx, 'balanced');
+  assert.ok(plan);
+
+  const origin = PLATABUS_NETWORK.stops[originIdx].ll;
+  const corner: [number, number] = [origin[0] + 0.0004, origin[1] - 0.0012];
+  const walkStart: [number, number] = [corner[0] - 0.001, corner[1]];
+  const wps = sampleTripGuidanceWaypoints(plan, 120, [walkStart, corner, origin]);
+
+  assert.ok(wps.length >= 4);
+  assert.ok(Math.hypot(wps[0].lat - walkStart[0], wps[0].lng - walkStart[1]) < 0.0001);
+  // The 90-degree street corner must be preserved so simulation never cuts diagonally
+  const hasCorner = wps.some(
+    (w) => Math.hypot(w.lat - corner[0], w.lng - corner[1]) < 0.00015
+  );
+  assert.equal(hasCorner, true);
+});
+
+test('GPS boarding and toward-destination suggestions never include suburban routes', async () => {
+  const { findNearbyOptionsTowardDest } = await import('./liveGps.ts');
+  const rot = PLATABUS_NETWORK.stops.find((s) => s.code === 'SU-TR-ROT')!;
+  const julia = PLATABUS_NETWORK.stops.find((s) => s.code === 'SU-TR-5MY')!;
+  const termGpeIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'TERM-GPE');
+  const midday = new Date(2026, 11, 25, 12, 0, 0);
+
+  const nearbyAtJulia = evaluateNearbyBoarding(julia.ll[0], julia.ll[1], {}, 3, midday);
+  assert.ok(
+    nearbyAtJulia.every((s) =>
+      s.routes.every((r) => r.code !== 'TRAN01' && r.code !== 'TACO01')
+    )
+  );
+
+  const towardAtRot = findNearbyOptionsTowardDest(
+    rot.ll[0],
+    rot.ll[1],
+    termGpeIdx,
+    {},
+    3,
+    midday
+  );
+  assert.ok(
+    towardAtRot.every((o) => o.route.code !== 'TRAN01' && o.route.code !== 'TACO01')
+  );
+});
+
