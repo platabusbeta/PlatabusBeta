@@ -28,6 +28,7 @@ import { BannerStrip } from './components/BannerStrip';
 import { ColoniasPanel } from './components/ColoniasPanel';
 import { DynamicHighlightsBar } from './components/DynamicHighlightsBar';
 import { GuidedTripModal } from './components/GuidedTripModal';
+import { GpsSourceMode, LiveGpsCard } from './components/LiveGpsCard';
 import { ReportIncidentModal } from './components/ReportIncidentModal';
 import { RoutesAndAlertsPanel } from './components/RoutesAndAlertsPanel';
 import { SuggestionBoxPanel } from './components/SuggestionBoxPanel';
@@ -86,7 +87,22 @@ import {
   saveCitizenReports,
   voteCitizenReport,
 } from './utils/citizenReports';
-import { getRouteCategoryCounts, getStopsForRoute, planTrip } from './utils/routing';
+import {
+  computeBearingDeg,
+  evaluateLiveTripGuidance,
+  evaluateNearbyBoarding,
+  findNearbyOptionsTowardDest,
+  GuidanceWaypoint,
+  sampleTripGuidanceWaypoints,
+} from './utils/liveGps';
+import {
+  findNearestStops,
+  formatDistance,
+  getRouteCategoryCounts,
+  getStopsForRoute,
+  haversineMeters,
+  planTrip,
+} from './utils/routing';
 import { filterCatalogRoutes, getShortRouteLabel, RouteFilterGroup } from './utils/routeSelection';
 import { getCurrentHHMM } from './utils/schedule';
 import {
@@ -196,9 +212,27 @@ export default function App() {
     lat: number;
     lng: number;
     label: string;
+    accuracy?: number;
+    heading?: number | null;
+    isLive?: boolean;
   } | null>(null);
   const [gpsBusy, setGpsBusy] = useState(false);
   const [gpsMessage, setGpsMessage] = useState<string | null>(null);
+  const [gpsLiveActive, setGpsLiveActive] = useState(false);
+  const [gpsSource, setGpsSource] = useState<GpsSourceMode>('none');
+  const [gpsSimPlaying, setGpsSimPlaying] = useState(false);
+  const [gpsFollowUser, setGpsFollowUser] = useState(true);
+  const [gpsMoving, setGpsMoving] = useState(false);
+  const [gpsVoiceEnabled, setGpsVoiceEnabled] = useState(false);
+  const gpsWatchIdRef = useRef<number | null>(null);
+  const lastGpsSpeechKeyRef = useRef<string | null>(null);
+  const lastRealPosRef = useRef<{ lat: number; lng: number; time: number } | null>(null);
+  const gpsSourceRef = useRef<GpsSourceMode>('none');
+  gpsSourceRef.current = gpsSource;
+  const gpsSimPlayingRef = useRef(false);
+  gpsSimPlayingRef.current = gpsSimPlaying;
+  const simWaypointsRef = useRef<GuidanceWaypoint[]>([]);
+  const simStepIdxRef = useRef(0);
   const [focusTarget, setFocusTarget] = useState<MapFocusTarget | null>(null);
 
   // Citizen incident reports (localStorage repository ready for future DB swap)
@@ -641,10 +675,386 @@ export default function App() {
     );
   };
 
+  const stopGpsWatch = useCallback(() => {
+    if (gpsWatchIdRef.current !== null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(gpsWatchIdRef.current);
+      gpsWatchIdRef.current = null;
+    }
+    setGpsBusy(false);
+    setGpsSimPlaying(false);
+    setGpsLiveActive(false);
+    setGpsSource('none');
+    lastGpsSpeechKeyRef.current = null;
+    setUserLocation((prev) => (prev ? { ...prev, isLive: false } : null));
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (gpsWatchIdRef.current !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(gpsWatchIdRef.current);
+        gpsWatchIdRef.current = null;
+      }
+    };
+  }, []);
+
+  const startRealGpsWatch = useCallback((silentFallback: boolean) => {
+    if (!navigator.geolocation || gpsWatchIdRef.current !== null) return;
+    if (!silentFallback) setGpsBusy(true);
+
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const { latitude, longitude, accuracy, heading } = pos.coords;
+        setGpsBusy(false);
+        if (gpsSimPlayingRef.current) return;
+
+        // Derive real heading & movement status from consecutive GPS fixes
+        const now = Date.now();
+        const prev = lastRealPosRef.current;
+        let derivedHeading: number | null =
+          heading !== null && Number.isFinite(heading) ? heading : null;
+        if (prev) {
+          const moved = haversineMeters([prev.lat, prev.lng], [latitude, longitude]);
+          const elapsedSec = (now - prev.time) / 1000;
+          if (derivedHeading === null && moved >= 4) {
+            derivedHeading = computeBearingDeg([prev.lat, prev.lng], [latitude, longitude]);
+          }
+          if (moved >= 7 && elapsedSec <= 30) {
+            setGpsMoving(true);
+            lastRealPosRef.current = { lat: latitude, lng: longitude, time: now };
+          } else if (elapsedSec > 20) {
+            setGpsMoving(false);
+            lastRealPosRef.current = { lat: latitude, lng: longitude, time: now };
+          }
+        } else {
+          lastRealPosRef.current = { lat: latitude, lng: longitude, time: now };
+        }
+
+        setGpsSource('real');
+        setUserLocation({
+          lat: latitude,
+          lng: longitude,
+          label: 'Tu ubicación en vivo',
+          accuracy: Number.isFinite(accuracy) ? accuracy : undefined,
+          heading: derivedHeading,
+          isLive: true,
+        });
+        setGpsMessage(null);
+      },
+      (err) => {
+        setGpsBusy(false);
+        if (gpsWatchIdRef.current !== null && navigator.geolocation) {
+          navigator.geolocation.clearWatch(gpsWatchIdRef.current);
+          gpsWatchIdRef.current = null;
+        }
+        if (silentFallback) return;
+        if (err.code === err.PERMISSION_DENIED) {
+          setGpsMessage(
+            'Tu navegador bloqueó el GPS. Activa el permiso de ubicación o toca "Marcar punto en mapa" para señalar dónde estás.'
+          );
+        } else {
+          setGpsMessage(
+            'Buscando señal GPS... puedes tocar "Marcar punto en mapa" para fijar dónde estás.'
+          );
+        }
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 1000 }
+    );
+    gpsWatchIdRef.current = watchId;
+  }, []);
+
+  const handleToggleLiveGps = useCallback(() => {
+    if (gpsLiveActive) {
+      stopGpsWatch();
+      setGpsMoving(false);
+      lastRealPosRef.current = null;
+      setGpsMessage('GPS en vivo detenido.');
+      return;
+    }
+
+    setGpsLiveActive(true);
+    setGpsFollowUser(true);
+    lastGpsSpeechKeyRef.current = null;
+
+    if (!navigator.geolocation) {
+      if (!userLocation) {
+        setGpsSource('manual');
+        setGpsMessage(
+          'Tu navegador no admite GPS automático. Toca "Marcar punto en mapa" para señalar dónde estás.'
+        );
+      }
+      return;
+    }
+
+    // Keep user's exact existing real/manual position — never teleport onto the stop!
+    if (!userLocation) {
+      setGpsMessage('Obteniendo tu ubicación exacta... al moverte el punto azul te seguirá en vivo.');
+    } else {
+      setGpsMessage(null);
+    }
+    startRealGpsWatch(!!userLocation);
+  }, [gpsLiveActive, userLocation, stopGpsWatch, startRealGpsWatch]);
+
+  const handleStartTripNavigation = useCallback(() => {
+    if (!activePlan) return;
+    setGpsLiveActive(true);
+    setGpsFollowUser(true);
+    setGpsSimPlaying(false);
+    lastGpsSpeechKeyRef.current = null;
+
+    // Never jump away from the user's real or pinned location!
+    if (userLocation) {
+      setUserLocation((prev) => (prev ? { ...prev, isLive: true } : prev));
+      setGpsMessage(null);
+      startRealGpsWatch(true);
+    } else if (navigator.geolocation) {
+      setGpsSource('preview');
+      setGpsMessage(
+        'Obteniendo tu ubicación real para iniciar el recorrido desde donde estás...'
+      );
+      startRealGpsWatch(false);
+    } else {
+      const origStop = PLATABUS_NETWORK.stops[activePlan.originStopIdx];
+      setGpsSource('preview');
+      setUserLocation({
+        lat: origStop.ll[0],
+        lng: origStop.ll[1],
+        label: `Inicio: ${origStop.name}`,
+        isLive: true,
+      });
+    }
+
+    window.setTimeout(() => {
+      document
+        .getElementById('transit-map-section')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  }, [activePlan, userLocation, startRealGpsWatch]);
+
+  const handleToggleGpsSim = useCallback(() => {
+    if (!activePlan) return;
+    if (gpsSimPlaying) {
+      setGpsSimPlaying(false);
+      return;
+    }
+
+    const waypoints = sampleTripGuidanceWaypoints(activePlan, 55);
+    if (waypoints.length === 0) return;
+    simWaypointsRef.current = waypoints;
+
+    // Restart from beginning if at destination or not yet previewing
+    const destStop = PLATABUS_NETWORK.stops[activePlan.destStopIdx];
+    const atEnd =
+      userLocation &&
+      Math.hypot(
+        userLocation.lat - destStop.ll[0],
+        userLocation.lng - destStop.ll[1]
+      ) < 0.0008;
+
+    if (atEnd || simStepIdxRef.current >= waypoints.length - 1) {
+      simStepIdxRef.current = 0;
+      lastGpsSpeechKeyRef.current = null;
+    } else if (gpsSourceRef.current === 'real') {
+      simStepIdxRef.current = 0;
+    }
+
+    const first = waypoints[simStepIdxRef.current];
+    setGpsLiveActive(true);
+    setGpsSource('preview');
+    setUserLocation({
+      lat: first.lat,
+      lng: first.lng,
+      heading: first.heading,
+      label: 'Recorrido simulado',
+      isLive: true,
+    });
+    setGpsSimPlaying(true);
+  }, [activePlan, gpsSimPlaying, userLocation]);
+
+  useEffect(() => {
+    if (!gpsSimPlaying || !activePlan) return;
+    const timer = window.setInterval(() => {
+      const wps = simWaypointsRef.current;
+      const nextIdx = simStepIdxRef.current + 1;
+      if (nextIdx >= wps.length) {
+        setGpsSimPlaying(false);
+        return;
+      }
+      simStepIdxRef.current = nextIdx;
+      const pt = wps[nextIdx];
+      setUserLocation({
+        lat: pt.lat,
+        lng: pt.lng,
+        heading: pt.heading,
+        label: 'Recorrido simulado',
+        isLive: true,
+      });
+    }, 950);
+    return () => window.clearInterval(timer);
+  }, [gpsSimPlaying, activePlan]);
+
+  // Reset simulation waypoints whenever the trip plan changes
+  useEffect(() => {
+    simStepIdxRef.current = 0;
+    simWaypointsRef.current = [];
+    setGpsSimPlaying(false);
+  }, [activePlan?.originStopIdx, activePlan?.destStopIdx]);
+
+  const liveGuidance = useMemo(() => {
+    if (!gpsLiveActive || !userLocation || !activePlan) return null;
+    return evaluateLiveTripGuidance(
+      activePlan,
+      userLocation.lat,
+      userLocation.lng,
+      liveCorridas
+    );
+  }, [gpsLiveActive, userLocation, activePlan, liveCorridas]);
+
+  const nearbyLiveStops = useMemo(() => {
+    if (!gpsLiveActive || !userLocation || activePlan) return [];
+    return evaluateNearbyBoarding(
+      userLocation.lat,
+      userLocation.lng,
+      liveCorridas,
+      3
+    );
+  }, [gpsLiveActive, userLocation, activePlan, liveCorridas]);
+
+  const towardDestOptions = useMemo(() => {
+    if (!gpsLiveActive || !userLocation || destStopIdx === null) return [];
+    return findNearbyOptionsTowardDest(
+      userLocation.lat,
+      userLocation.lng,
+      destStopIdx,
+      liveCorridas,
+      3
+    );
+  }, [gpsLiveActive, userLocation, destStopIdx, liveCorridas]);
+
+  const liveWalkTargetCoords = useMemo<[number, number] | null>(() => {
+    if (!gpsLiveActive || !userLocation || !activePlan) return null;
+    if (
+      liveGuidance &&
+      (liveGuidance.stage === 'walk_to_stop' ||
+        liveGuidance.stage === 'walk_transfer' ||
+        liveGuidance.stage === 'walk_to_dest')
+    ) {
+      return PLATABUS_NETWORK.stops[liveGuidance.targetStopIdx]?.ll ?? null;
+    }
+    const orig = PLATABUS_NETWORK.stops[activePlan.originStopIdx];
+    if (orig && haversineMeters([userLocation.lat, userLocation.lng], orig.ll) > 30) {
+      return orig.ll;
+    }
+    return null;
+  }, [gpsLiveActive, userLocation, activePlan, liveGuidance]);
+
+  const handleSwitchToNearbyOption = (stopIdx: number) => {
+    setOriginStopIdx(stopIdx);
+    setPlannerNotice(null);
+    lastGpsSpeechKeyRef.current = null;
+    if (destStopIdx !== null && destStopIdx !== stopIdx) {
+      handleCalculateTrip(stopIdx, destStopIdx);
+    }
+  };
+
+  useEffect(() => {
+    if (!gpsLiveActive || !gpsVoiceEnabled || !liveGuidance) return;
+    const autoStages = new Set([
+      'board_now',
+      'approaching_alight',
+      'alight_now',
+      'arrived',
+      'off_route',
+    ]);
+    if (!autoStages.has(liveGuidance.stage)) return;
+    if (lastGpsSpeechKeyRef.current === liveGuidance.speechKey) return;
+    lastGpsSpeechKeyRef.current = liveGuidance.speechKey;
+    handleSpeak(liveGuidance.speechText, 'live-gps');
+  }, [gpsLiveActive, gpsVoiceEnabled, liveGuidance, handleSpeak]);
+
+  const handleRecalculateFromGps = () => {
+    if (!userLocation || destStopIdx === null) return;
+    const nearest = findNearestStops(userLocation.lat, userLocation.lng, 1)[0];
+    if (!nearest) {
+      setGpsMessage('No se encontró una parada cercana para recalcular.');
+      return;
+    }
+    if (nearest.stopIdx === destStopIdx) {
+      setGpsMessage('Ya estás muy cerca de tu parada de destino.');
+      return;
+    }
+    setOriginStopIdx(nearest.stopIdx);
+    setPlannerNotice(null);
+    lastGpsSpeechKeyRef.current = null;
+    handleCalculateTrip(nearest.stopIdx, destStopIdx);
+  };
+
+  const handleSpeakLiveGps = () => {
+    if (liveGuidance) {
+      handleSpeak(liveGuidance.speechText, 'live-gps');
+    } else if (nearbyLiveStops[0]) {
+      const top = nearbyLiveStops[0];
+      const codes = top.routes.slice(0, 4).map((r) => r.code).join(', ');
+      handleSpeak(
+        `La parada más cercana es ${top.stopName}, a ${formatDistance(top.distanceMeters)}. Aquí pasan: ${codes}.`,
+        'live-gps'
+      );
+    }
+  };
+
+  const handleSelectOriginSmart = (idx: number | null) => {
+    setOriginStopIdx(idx);
+    setPlannerNotice(null);
+    if (idx !== null && destStopIdx !== null && idx !== destStopIdx && gpsLiveActive) {
+      handleCalculateTrip(idx, destStopIdx);
+    }
+  };
+
+  const handleSelectDestSmart = (idx: number | null) => {
+    setDestStopIdx(idx);
+    setPlannerNotice(null);
+    if (idx === null) return;
+
+    let effectiveOrigin = originStopIdx;
+    if (effectiveOrigin === null && userLocation) {
+      const nearest = findNearestStops(userLocation.lat, userLocation.lng, 1)[0];
+      if (nearest && nearest.stopIdx !== idx) {
+        effectiveOrigin = nearest.stopIdx;
+        setOriginStopIdx(nearest.stopIdx);
+      }
+    }
+
+    if (effectiveOrigin !== null && effectiveOrigin !== idx) {
+      setActivePlan(null);
+      setGpsSimPlaying(false);
+      simStepIdxRef.current = 0;
+      lastGpsSpeechKeyRef.current = null;
+      handleCalculateTrip(effectiveOrigin, idx);
+      if (gpsLiveActive && gpsSourceRef.current === 'none') {
+        setGpsSource('preview');
+      }
+    }
+  };
+
   const handleMapPickLocation = (lat: number, lng: number) => {
     setPickTarget(null);
-    setUserLocation({ lat, lng, label: 'Punto marcado en mapa' });
-    setGpsMessage('Punto marcado en el mapa. Revisa tus paradas más cercanas abajo.');
+    setGpsSimPlaying(false);
+    setActivePlan(null);
+    if (gpsWatchIdRef.current !== null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(gpsWatchIdRef.current);
+      gpsWatchIdRef.current = null;
+    }
+    setUserLocation({ lat, lng, label: 'Tu punto de salida', isLive: true });
+    setGpsSource('manual');
+    setGpsLiveActive(true);
+    const nearest = findNearestStops(lat, lng, 1)[0];
+    if (nearest) {
+      setOriginStopIdx(nearest.stopIdx);
+      setGpsMessage(
+        `Salida fijada cerca de ${nearest.stop.name}. Ahora elige tu destino para activar la guía.`
+      );
+    } else {
+      setGpsMessage('Punto marcado en el mapa. Elige tu destino para activar la guía.');
+    }
   };
 
   const handleOpenReportModal = useCallback(
@@ -1449,14 +1859,17 @@ export default function App() {
               gpsBusy={gpsBusy}
               gpsMessage={gpsMessage}
               userLocation={userLocation}
-              onSelectOrigin={(idx) => {
-                setOriginStopIdx(idx);
-                setPlannerNotice(null);
-              }}
-              onSelectDest={(idx) => {
-                setDestStopIdx(idx);
-                setPlannerNotice(null);
-              }}
+              gpsLiveActive={gpsLiveActive}
+              gpsSource={gpsSource}
+              gpsSimPlaying={gpsSimPlaying}
+              gpsMoving={gpsMoving}
+              gpsVoiceEnabled={gpsVoiceEnabled}
+              liveGuidance={liveGuidance}
+              nearbyLiveStops={nearbyLiveStops}
+              towardDestOptions={towardDestOptions}
+              onSwitchToNearbyOption={handleSwitchToNearbyOption}
+              onSelectOrigin={handleSelectOriginSmart}
+              onSelectDest={handleSelectDestSmart}
               onSwapOriginDest={handleSwapOriginDest}
               onChangePreference={(pref) => {
                 setPreference(pref);
@@ -1481,6 +1894,11 @@ export default function App() {
               onOpenGuidedTrip={() => setGuidedTripOpen(true)}
               onStartPick={(t) => setPickTarget(t)}
               onRequestGps={handleRequestGps}
+              onToggleLiveGps={handleToggleLiveGps}
+              onStartTripNavigation={handleStartTripNavigation}
+              onToggleGpsSim={handleToggleGpsSim}
+              onToggleGpsVoice={() => setGpsVoiceEnabled((v) => !v)}
+              onRecalculateFromGps={handleRecalculateFromGps}
               onFocusStop={(idx) => {
                 const st = PLATABUS_NETWORK.stops[idx];
                 if (st) focusMapOn(st.ll, st.name, 15, false);
@@ -1628,12 +2046,59 @@ export default function App() {
             activePlan={activePlan}
             pickTarget={pickTarget}
             userLocation={userLocation}
+            gpsLiveActive={gpsLiveActive}
+            gpsBusy={gpsBusy}
+            gpsFollowUser={gpsFollowUser}
+            liveWalkTargetCoords={liveWalkTargetCoords}
+            onUserDragMap={() => setGpsFollowUser(false)}
+            onRecenterGps={() => setGpsFollowUser(true)}
+            onToggleLiveGps={handleToggleLiveGps}
+            liveGpsOverlay={
+              gpsLiveActive ? (
+                <LiveGpsCard
+                  compact
+                  guidance={liveGuidance}
+                  nearbyStops={nearbyLiveStops}
+                  towardDestOptions={towardDestOptions}
+                  destStopName={
+                    destStopIdx !== null
+                      ? PLATABUS_NETWORK.stops[destStopIdx]?.name ?? null
+                      : null
+                  }
+                  isMoving={gpsMoving}
+                  accuracyMeters={
+                    typeof userLocation?.accuracy === 'number'
+                      ? userLocation.accuracy
+                      : null
+                  }
+                  gpsSource={gpsSource}
+                  simPlaying={gpsSimPlaying}
+                  voiceEnabled={gpsVoiceEnabled}
+                  canRecalculate={destStopIdx !== null && !!userLocation}
+                  originStopIdx={originStopIdx}
+                  destStopIdx={destStopIdx}
+                  onToggleVoice={() => setGpsVoiceEnabled((v) => !v)}
+                  onSpeakNow={handleSpeakLiveGps}
+                  onRecalculate={handleRecalculateFromGps}
+                  onToggleSim={handleToggleGpsSim}
+                  onStopGps={handleToggleLiveGps}
+                  onSelectOriginStop={handleSelectOriginSmart}
+                  onSelectDestStop={handleSelectDestSmart}
+                  onSwitchToOption={handleSwitchToNearbyOption}
+                  onPickDestOnMap={() => setPickTarget('dest')}
+                  onFocusStop={(idx) => {
+                    const st = PLATABUS_NETWORK.stops[idx];
+                    if (st) focusMapOn(st.ll, st.name, 16, false);
+                  }}
+                />
+              ) : null
+            }
             focusTarget={focusTarget}
             themeMode={themeMode}
             liveCorridas={liveCorridas}
             citizenReports={citizenReports}
-            onSelectOrigin={(idx) => setOriginStopIdx(idx)}
-            onSelectDest={(idx) => setDestStopIdx(idx)}
+            onSelectOrigin={handleSelectOriginSmart}
+            onSelectDest={handleSelectDestSmart}
             onSelectRoute={(code) => {
               setActivePlan(null);
               setFocusTarget(null);

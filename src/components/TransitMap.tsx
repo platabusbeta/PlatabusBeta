@@ -6,6 +6,7 @@ import {
   Maximize2,
   Megaphone,
   Minimize2,
+  Navigation,
   RotateCcw,
 } from 'lucide-react';
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
@@ -36,7 +37,12 @@ import {
   selectKeyNumberedStopsForRoute,
   selectKeyNumberedStopsForTrip,
 } from '../utils/mapOverlay';
-import { buildGoogleMapsStopUrl, formatDistance, getStopsForRoute } from '../utils/routing';
+import {
+  buildGoogleMapsStopUrl,
+  findNearestStops,
+  formatDistance,
+  getStopsForRoute,
+} from '../utils/routing';
 import { getRouteServiceStatus } from '../utils/schedule';
 
 type BasemapId = 'street' | 'osm' | 'osm_hot' | 'satellite';
@@ -65,7 +71,22 @@ interface TransitMapProps {
   destStopIdx: number | null;
   activePlan: TripPlan | null;
   pickTarget: PickTarget;
-  userLocation: { lat: number; lng: number; label: string } | null;
+  userLocation: {
+    lat: number;
+    lng: number;
+    label: string;
+    accuracy?: number;
+    heading?: number | null;
+    isLive?: boolean;
+  } | null;
+  gpsLiveActive?: boolean;
+  gpsBusy?: boolean;
+  gpsFollowUser?: boolean;
+  liveWalkTargetCoords?: [number, number] | null;
+  onUserDragMap?: () => void;
+  onRecenterGps?: () => void;
+  onToggleLiveGps?: () => void;
+  liveGpsOverlay?: ReactNode;
   focusTarget: MapFocusTarget | null;
   themeMode?: 'blanco' | 'negro';
   liveCorridas: Record<string, CorridaRecord>;
@@ -465,6 +486,14 @@ export function TransitMap({
   activePlan,
   pickTarget,
   userLocation,
+  gpsLiveActive = false,
+  gpsBusy = false,
+  gpsFollowUser = true,
+  liveWalkTargetCoords = null,
+  onUserDragMap,
+  onRecenterGps,
+  onToggleLiveGps,
+  liveGpsOverlay,
   focusTarget,
   themeMode = 'blanco',
   liveCorridas,
@@ -496,6 +525,7 @@ export function TransitMap({
   const reportsLayerRef = useRef<L.LayerGroup | null>(null);
   const poiAbortRef = useRef<AbortController | null>(null);
   const poiTimerRef = useRef<number | null>(null);
+  const liveCenteredRef = useRef(false);
 
   const [basemap, setBasemap] = useState<BasemapId>('osm');
   const [currentZoom, setCurrentZoom] = useState<number>(12);
@@ -511,6 +541,7 @@ export function TransitMap({
     onCancelPick,
     onToggleFavoriteStop,
     onVoteReport,
+    onUserDragMap,
     liveCorridas,
   });
   callbacksRef.current = {
@@ -523,6 +554,7 @@ export function TransitMap({
     onCancelPick,
     onToggleFavoriteStop,
     onVoteReport,
+    onUserDragMap,
     liveCorridas,
   };
 
@@ -573,11 +605,26 @@ export function TransitMap({
       setCurrentZoom(map.getZoom());
     });
 
+    map.on('dragstart', () => {
+      callbacksRef.current.onUserDragMap?.();
+    });
+
     map.on('click', (e: L.LeafletMouseEvent) => {
-      if (callbacksRef.current.pickTarget === 'location') {
+      const target = callbacksRef.current.pickTarget;
+      if (target === 'location') {
         callbacksRef.current.onMapPickLocation(e.latlng.lat, e.latlng.lng);
-      } else if (callbacksRef.current.pickTarget === 'report') {
+      } else if (target === 'report') {
         callbacksRef.current.onMapPickReportLocation(e.latlng.lat, e.latlng.lng);
+      } else if (target === 'origin' || target === 'dest') {
+        const nearest = findNearestStops(e.latlng.lat, e.latlng.lng, 1)[0];
+        if (nearest) {
+          if (target === 'origin') {
+            callbacksRef.current.onSelectOrigin(nearest.stopIdx);
+          } else {
+            callbacksRef.current.onSelectDest(nearest.stopIdx);
+          }
+          callbacksRef.current.onCancelPick();
+        }
       }
     });
 
@@ -761,9 +808,94 @@ export function TransitMap({
     if (!layer || !map) return;
     layer.clearLayers();
 
+    if (!userLocation || !userLocation.isLive) {
+      liveCenteredRef.current = false;
+    }
+
     if (!userLocation) return;
 
-    L.circleMarker([userLocation.lat, userLocation.lng], {
+    const coords: [number, number] = [userLocation.lat, userLocation.lng];
+
+    if (
+      userLocation.isLive &&
+      typeof userLocation.accuracy === 'number' &&
+      Number.isFinite(userLocation.accuracy) &&
+      userLocation.accuracy > 0
+    ) {
+      L.circle(coords, {
+        radius: Math.max(12, Math.min(250, userLocation.accuracy)),
+        color: '#2563EB',
+        weight: 1.5,
+        opacity: 0.45,
+        fillColor: '#3B82F6',
+        fillOpacity: 0.14,
+        interactive: false,
+      }).addTo(layer);
+    }
+
+    if (
+      userLocation.isLive &&
+      liveWalkTargetCoords &&
+      L.latLng(coords).distanceTo(L.latLng(liveWalkTargetCoords)) > 20
+    ) {
+      L.polyline([coords, liveWalkTargetCoords], {
+        color: '#FFFFFF',
+        weight: 6.5,
+        opacity: 0.92,
+        dashArray: '2 10',
+        interactive: false,
+      }).addTo(layer);
+      L.polyline([coords, liveWalkTargetCoords], {
+        color: '#2563EB',
+        weight: 3.8,
+        opacity: 0.95,
+        dashArray: '6 8',
+        interactive: false,
+      })
+        .bindTooltip('Camina desde tu ubicación hacia esta parada')
+        .addTo(layer);
+    }
+
+    if (userLocation.isLive) {
+      const hasHeading =
+        typeof userLocation.heading === 'number' &&
+        Number.isFinite(userLocation.heading);
+      const coneHtml = hasHeading
+        ? `<div style="position:absolute;inset:0;transform:rotate(${Math.round(userLocation.heading as number)}deg);pointer-events:none;">
+             <div style="position:absolute;top:-12px;left:50%;transform:translateX(-50%);width:0;height:0;border-left:9px solid transparent;border-right:9px solid transparent;border-bottom:16px solid rgba(37,99,235,0.42);"></div>
+           </div>`
+        : '';
+
+      const liveIcon = L.divIcon({
+        className: 'platabus-live-gps-icon',
+        html: `
+          <div style="position:relative;width:36px;height:36px;display:flex;align-items:center;justify-content:center;">
+            ${coneHtml}
+            <span class="platabus-gps-pulse" style="position:absolute;width:24px;height:24px;border-radius:9999px;background:rgba(37,99,235,0.34);"></span>
+            <span style="position:relative;width:15px;height:15px;border-radius:9999px;background:#2563EB;border:3px solid #FFFFFF;box-shadow:0 1px 6px rgba(15,23,42,0.45);"></span>
+          </div>
+        `,
+        iconSize: [36, 36],
+        iconAnchor: [18, 18],
+      });
+
+      L.marker(coords, { icon: liveIcon, zIndexOffset: 1100 })
+        .bindTooltip(userLocation.label)
+        .addTo(layer);
+
+      if (!liveCenteredRef.current) {
+        liveCenteredRef.current = true;
+        map.flyTo(coords, Math.max(map.getZoom(), 16), { duration: 0.7 });
+      } else if (gpsFollowUser) {
+        const distFromCenter = map.getCenter().distanceTo(L.latLng(coords));
+        if (distFromCenter > 15) {
+          map.panTo(coords, { animate: true, duration: 0.45 });
+        }
+      }
+      return;
+    }
+
+    L.circleMarker(coords, {
       radius: 9,
       color: '#FFFFFF',
       weight: 2.5,
@@ -773,8 +905,8 @@ export function TransitMap({
       .bindTooltip(userLocation.label)
       .addTo(layer);
 
-    map.flyTo([userLocation.lat, userLocation.lng], 15, { duration: 0.6 });
-  }, [userLocation]);
+    map.flyTo(coords, 15, { duration: 0.6 });
+  }, [userLocation, liveWalkTargetCoords, gpsFollowUser]);
 
   // Render Waze-style citizen reports as visible markers on the map
   useEffect(() => {
@@ -1000,7 +1132,13 @@ export function TransitMap({
     if (!layer) return;
     layer.clearLayers();
 
-    if (activePlan && !selectedRouteCode) return;
+    if (
+      activePlan &&
+      !selectedRouteCode &&
+      pickTarget !== 'origin' &&
+      pickTarget !== 'dest'
+    )
+      return;
 
     const selectedTraceIdxs = selectedRouteCode
       ? new Set(
@@ -1030,7 +1168,7 @@ export function TransitMap({
         if (!stop.official && !showProposedStops) return;
 
         const hasVisibleTrace =
-          stop.traces.length === 0 ||
+          stop.traces.length > 0 &&
           stop.traces.some((ti) => {
             const tr = PLATABUS_NETWORK.traces[ti];
             if (!tr) return false;
@@ -1414,12 +1552,12 @@ export function TransitMap({
         <div className="bg-[#00736B] text-white text-xs px-3.5 py-2 flex items-center justify-between z-20">
           <span>
             {pickTarget === 'origin'
-              ? 'Haz clic en una parada o terminal del mapa para fijarla como Origen.'
+              ? 'Toca cualquier punto o parada del mapa para fijar tu Origen.'
               : pickTarget === 'dest'
-                ? 'Haz clic en una parada o terminal del mapa para fijarla como Destino.'
+                ? 'Toca cualquier punto o parada del mapa para fijar tu Destino.'
                 : pickTarget === 'report'
                   ? 'Toca el punto exacto del mapa donde ocurre el incidente.'
-                  : 'Haz clic en cualquier calle o punto del mapa para buscar paradas cercanas.'}
+                  : 'Toca cualquier calle o punto del mapa para ver qué rutas agarrar ahí.'}
           </span>
           <button
             type="button"
@@ -1464,24 +1602,94 @@ export function TransitMap({
           </div>
         )}
 
+        {/* Live GPS guidance card overlay when tracking is active (hidden temporarily while picking on map so stops stay unobstructed) */}
+        {gpsLiveActive && liveGpsOverlay && !pickTarget && (
+          <div className="absolute top-2 left-2 right-2 sm:top-auto sm:right-auto sm:bottom-3 sm:left-3 sm:w-[340px] max-w-[370px] z-20 pointer-events-auto">
+            {liveGpsOverlay}
+          </div>
+        )}
+
         {/* Discrete floating hint when zoomed out (businesses stay always enabled) */}
-        {currentZoom < 15 && (
+        {currentZoom < 15 && !(gpsLiveActive && liveGpsOverlay) && (
           <div className="absolute bottom-3 left-2.5 sm:left-3 z-20 pointer-events-none bg-white/90 dark:bg-[#0D1B26]/90 backdrop-blur-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl px-2 py-1 text-[10px] font-semibold text-slate-600 dark:text-slate-200 shadow-xs max-w-[55vw] sm:max-w-none truncate">
             Acerca el mapa para ver negocios
           </div>
         )}
 
-        {/* Floating Waze-style Report Incident CTA */}
-        <button
-          type="button"
-          onClick={handleOpenQuickReport}
-          aria-label="Reportar incidente ciudadano en el mapa"
-          className="absolute bottom-3 sm:bottom-4 right-2.5 sm:right-3 z-20 min-h-[38px] sm:min-h-[42px] px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-full bg-[#0B1F2E] hover:bg-[#00736B] dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-[11px] sm:text-xs font-bold shadow-lg border-2 border-white/90 dark:border-white/40 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-        >
-          <Megaphone className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-          <span className="hidden sm:inline">Reportar incidente</span>
-          <span className="sm:hidden">Reportar</span>
-        </button>
+        {/* Bottom-right floating action stack: Re-center, Live GPS & Report Incident */}
+        <div className="absolute bottom-3 sm:bottom-4 right-2.5 sm:right-3 z-20 flex flex-col items-end gap-2">
+          {gpsLiveActive && userLocation && (
+            <button
+              type="button"
+              onClick={() => {
+                onRecenterGps?.();
+                mapRef.current?.flyTo(
+                  [userLocation.lat, userLocation.lng],
+                  Math.max(mapRef.current.getZoom(), 16),
+                  { duration: 0.5 }
+                );
+              }}
+              aria-label="Seguir mi ubicación GPS"
+              title={gpsFollowUser ? 'Siguiendo tu ubicación' : 'Centrar y seguir mi ubicación'}
+              className={`w-9 h-9 rounded-full shadow-md border inline-flex items-center justify-center cursor-pointer transition-colors ${
+                gpsFollowUser
+                  ? 'bg-blue-600 text-white border-white/90'
+                  : 'bg-white/95 hover:bg-blue-50 dark:bg-[#0D1B26]/95 dark:hover:bg-[#132635] text-blue-700 dark:text-blue-300 border-[#DCE6E6] dark:border-[#243B4B]'
+              }`}
+            >
+              <Crosshair className="w-4 h-4" />
+            </button>
+          )}
+
+          {onToggleLiveGps && (
+            <button
+              type="button"
+              onClick={onToggleLiveGps}
+              aria-pressed={gpsLiveActive}
+              aria-label={
+                gpsLiveActive
+                  ? 'Detener navegación GPS en vivo'
+                  : 'Activar navegación GPS en vivo'
+              }
+              className={`min-h-[38px] sm:min-h-[42px] px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-full text-[11px] sm:text-xs font-bold shadow-lg border-2 inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                gpsLiveActive
+                  ? 'bg-blue-600 hover:bg-blue-700 text-white border-white/95'
+                  : 'bg-white/95 hover:bg-blue-50 dark:bg-[#0D1B26]/95 dark:hover:bg-[#132635] text-[#0B1F2E] dark:text-white border-[#00736B]/50 dark:border-teal-500/70'
+              }`}
+            >
+              {gpsLiveActive ? (
+                <span className="w-2 h-2 rounded-full bg-white platabus-gps-pulse shrink-0" />
+              ) : (
+                <Navigation className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+              )}
+              <span className="hidden sm:inline">
+                {gpsBusy && !userLocation?.isLive
+                  ? 'Buscando GPS...'
+                  : gpsLiveActive
+                  ? 'GPS activo'
+                  : 'GPS en vivo'}
+              </span>
+              <span className="sm:hidden">
+                {gpsBusy && !userLocation?.isLive
+                  ? 'GPS...'
+                  : gpsLiveActive
+                  ? 'En vivo'
+                  : 'GPS'}
+              </span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleOpenQuickReport}
+            aria-label="Reportar incidente ciudadano en el mapa"
+            className="min-h-[38px] sm:min-h-[42px] px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-full bg-[#0B1F2E] hover:bg-[#00736B] dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-[11px] sm:text-xs font-bold shadow-lg border-2 border-white/90 dark:border-white/40 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+          >
+            <Megaphone className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <span className="hidden sm:inline">Reportar incidente</span>
+            <span className="sm:hidden">Reportar</span>
+          </button>
+        </div>
 
         {/* Leaflet Canvas (explicit absolute fill guarantees height on iOS/Android/tablet) */}
         <div ref={containerRef} className="absolute inset-0 w-full h-full z-10" />

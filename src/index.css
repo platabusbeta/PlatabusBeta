@@ -178,6 +178,22 @@ html.dark .leaflet-popup-close-button {
   animation: platabus-incident-pulse 2.2s ease-out infinite;
 }
 
+@keyframes platabus-gps-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 14px rgba(37, 99, 235, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0);
+  }
+}
+
+.platabus-gps-pulse {
+  animation: platabus-gps-pulse 1.8s ease-out infinite;
+}
+
 .platabus-poi-label {
   background: rgba(255, 255, 255, 0.94);
   color: #0b1f2e;
@@ -201,7 +217,8 @@ html.dark .platabus-poi-label {
   .platabus-alert-blink,
   .platabus-toast-in,
   .platabus-panel-in,
-  .platabus-incident-pulse {
+  .platabus-incident-pulse,
+  .platabus-gps-pulse {
     animation: none;
   }
 }

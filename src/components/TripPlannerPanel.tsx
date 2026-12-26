@@ -65,6 +65,12 @@ import {
   isVoiceInputSupported,
   listenForSpanishQuery,
 } from '../utils/speech';
+import { GpsSourceMode, LiveGpsCard } from './LiveGpsCard';
+import {
+  LiveTripGuidance,
+  NearbyBoardingStop,
+  NearbyDestOption,
+} from '../utils/liveGps';
 
 interface TripPlannerPanelProps {
   originStopIdx: number | null;
@@ -82,7 +88,23 @@ interface TripPlannerPanelProps {
   recentTrips: SavedTrip[];
   gpsBusy: boolean;
   gpsMessage: string | null;
-  userLocation: { lat: number; lng: number; label: string } | null;
+  userLocation: {
+    lat: number;
+    lng: number;
+    label: string;
+    accuracy?: number;
+    heading?: number | null;
+    isLive?: boolean;
+  } | null;
+  gpsLiveActive?: boolean;
+  gpsSource?: GpsSourceMode;
+  gpsSimPlaying?: boolean;
+  gpsMoving?: boolean;
+  gpsVoiceEnabled?: boolean;
+  liveGuidance?: LiveTripGuidance | null;
+  nearbyLiveStops?: NearbyBoardingStop[];
+  towardDestOptions?: NearbyDestOption[];
+  onSwitchToNearbyOption?: (stopIdx: number) => void;
   onSelectOrigin: (stopIdx: number | null) => void;
   onSelectDest: (stopIdx: number | null) => void;
   onSwapOriginDest: () => void;
@@ -94,6 +116,11 @@ interface TripPlannerPanelProps {
   onOpenGuidedTrip: () => void;
   onStartPick: (target: 'origin' | 'dest' | 'location') => void;
   onRequestGps: () => void;
+  onToggleLiveGps?: () => void;
+  onStartTripNavigation?: () => void;
+  onToggleGpsSim?: () => void;
+  onToggleGpsVoice?: () => void;
+  onRecalculateFromGps?: () => void;
   onFocusStop: (stopIdx: number) => void;
   onToggleFavoriteStop: (stopIdx: number) => void;
   onReplaySavedTrip: (trip: SavedTrip) => void;
@@ -132,6 +159,15 @@ export function TripPlannerPanel({
   gpsBusy,
   gpsMessage,
   userLocation,
+  gpsLiveActive = false,
+  gpsSource = 'none',
+  gpsSimPlaying = false,
+  gpsMoving = false,
+  gpsVoiceEnabled = false,
+  liveGuidance = null,
+  nearbyLiveStops = [],
+  towardDestOptions = [],
+  onSwitchToNearbyOption,
   onSelectOrigin,
   onSelectDest,
   onSwapOriginDest,
@@ -143,6 +179,11 @@ export function TripPlannerPanel({
   onOpenGuidedTrip,
   onStartPick,
   onRequestGps,
+  onToggleLiveGps,
+  onStartTripNavigation,
+  onToggleGpsSim,
+  onToggleGpsVoice,
+  onRecalculateFromGps,
   onFocusStop,
   onToggleFavoriteStop,
   onReplaySavedTrip,
@@ -811,12 +852,24 @@ export function TripPlannerPanel({
         <div className="flex flex-wrap gap-2 pt-2 border-t border-[#EDF2F2] dark:border-[#1E3240]">
           <button
             type="button"
-            onClick={onRequestGps}
-            disabled={gpsBusy}
-            className="flex-1 min-w-[125px] px-3 py-2 rounded-xl border border-[#DCE6E6] dark:border-[#1E3240] bg-white dark:bg-[#10202D] hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] text-xs font-medium text-[#0B1F2E] dark:text-white inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            onClick={onToggleLiveGps ?? onRequestGps}
+            aria-pressed={gpsLiveActive}
+            className={`flex-1 min-w-[135px] px-3 py-2 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+              gpsLiveActive
+                ? 'bg-blue-600 hover:bg-blue-700 border-blue-600 text-white shadow-sm'
+                : 'border-[#DCE6E6] dark:border-[#1E3240] bg-white dark:bg-[#10202D] hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] text-[#0B1F2E] dark:text-white'
+            }`}
           >
-            <Navigation className="w-3.5 h-3.5 text-[#00736B] dark:text-teal-400 shrink-0" />
-            {gpsBusy ? 'Buscando GPS...' : 'Mi ubicación GPS'}
+            {gpsLiveActive ? (
+              <span className="w-2 h-2 rounded-full bg-white platabus-gps-pulse shrink-0" />
+            ) : (
+              <Navigation className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+            )}
+            {gpsBusy && !userLocation?.isLive
+              ? 'Buscando GPS...'
+              : gpsLiveActive
+              ? 'Detener GPS en vivo'
+              : 'GPS en vivo'}
           </button>
           <button
             type="button"
@@ -834,8 +887,57 @@ export function TripPlannerPanel({
           </p>
         )}
 
-        {/* Nearest stops when location is known */}
-        {nearestStops.length > 0 && (
+        {/* Live GPS navigation card */}
+        {gpsLiveActive && (
+          <LiveGpsCard
+            guidance={liveGuidance}
+            nearbyStops={nearbyLiveStops}
+            towardDestOptions={towardDestOptions}
+            destStopName={destStop?.name ?? null}
+            isMoving={gpsMoving}
+            accuracyMeters={
+              typeof userLocation?.accuracy === 'number'
+                ? userLocation.accuracy
+                : null
+            }
+            gpsSource={gpsSource}
+            simPlaying={gpsSimPlaying}
+            voiceEnabled={gpsVoiceEnabled}
+            canRecalculate={destStopIdx !== null && !!userLocation}
+            originStopIdx={originStopIdx}
+            destStopIdx={destStopIdx}
+            onToggleVoice={() => onToggleGpsVoice?.()}
+            onSpeakNow={() => {
+              if (liveGuidance) {
+                onSpeakText(liveGuidance.speechText, 'live-gps');
+              } else if (nearbyLiveStops[0]) {
+                const top = nearbyLiveStops[0];
+                const codes = top.routes.slice(0, 4).map((r) => r.code).join(', ');
+                onSpeakText(
+                  `La parada más cercana es ${top.stopName}, a ${formatDistance(top.distanceMeters)}. Aquí pasan: ${codes}.`,
+                  'live-gps'
+                );
+              }
+            }}
+            onRecalculate={() => onRecalculateFromGps?.()}
+            onToggleSim={onToggleGpsSim}
+            onStopGps={() => onToggleLiveGps?.()}
+            onSelectOriginStop={(idx) => {
+              onSelectOrigin(idx);
+              onFocusStop(idx);
+            }}
+            onSelectDestStop={(idx) => {
+              onSelectDest(idx);
+              onFocusStop(idx);
+            }}
+            onSwitchToOption={onSwitchToNearbyOption}
+            onPickDestOnMap={() => onStartPick('dest')}
+            onFocusStop={onFocusStop}
+          />
+        )}
+
+        {/* Nearest stops when location is known (manual pin or one-shot GPS) */}
+        {!gpsLiveActive && nearestStops.length > 0 && (
           <div className="space-y-1.5 pt-1">
             <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-300 uppercase tracking-wide">
               Paradas más cercanas a tu ubicación
@@ -937,10 +1039,34 @@ export function TripPlannerPanel({
             </div>
 
             {/* Primary Giant Guided Step-by-Step CTA */}
+            {onStartTripNavigation && (
+              <button
+                type="button"
+                onClick={gpsLiveActive ? onToggleLiveGps : onStartTripNavigation}
+                className={`w-full min-h-[48px] px-4 py-2.5 rounded-2xl text-white text-sm font-bold inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-colors ${
+                  gpsLiveActive
+                    ? 'bg-blue-600 hover:bg-blue-700'
+                    : 'bg-[#00736B] hover:bg-[#005F58]'
+                }`}
+              >
+                {gpsLiveActive ? (
+                  <>
+                    <span className="w-2.5 h-2.5 rounded-full bg-white platabus-gps-pulse shrink-0" />
+                    Siguiendo viaje en vivo · Detener GPS
+                  </>
+                ) : (
+                  <>
+                    <Navigation className="w-4 h-4 shrink-0" />
+                    Seguir viaje paso a paso (GPS)
+                  </>
+                )}
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onOpenGuidedTrip}
-              className="w-full min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#0B1F2E] hover:bg-[#143046] dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-sm font-bold inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-colors"
+              className="w-full min-h-[44px] px-4 py-2 rounded-2xl bg-[#0B1F2E] hover:bg-[#143046] dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-colors"
             >
               <ListChecks className="w-4 h-4 shrink-0" />
               Ver guía paso a paso grande

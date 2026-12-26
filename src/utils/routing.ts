@@ -462,6 +462,7 @@ export function findNearestStops(
       stop,
       distanceMeters: haversineMeters([lat, lng], stop.ll),
     }))
+    .filter((x) => x.stop.traces.length > 0)
     .sort((a, b) => a.distanceMeters - b.distanceMeters)
     .slice(0, limitCount);
 }
@@ -482,6 +483,7 @@ export function searchStops(
   const tokens = q.split(/\s+/).filter(Boolean);
   const matches: Array<{ stopIdx: number; stop: Stop; score: number }> = [];
   stops.forEach((stop, stopIdx) => {
+    if (stop.traces.length === 0) return;
     const nameN = normalizeText(stop.name);
     const codeN = normalizeText(stop.code);
     const hintN = normalizeText(stop.coloniaHint ?? '');

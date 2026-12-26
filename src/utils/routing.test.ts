@@ -76,13 +76,10 @@ test('verifies exact 1:1 parity of all Alimentadora/Auxiliar traces and Troncal 
       if (ht.code === 'TR1' && ht.variant === 1) {
         assert.deepEqual(appTrace.line.slice(0, 489), ht.line.slice(0, 489));
       } else if (ht.code === 'TR1' && ht.variant === 2) {
-        assert.deepEqual(
-          appTrace.line.slice(appTrace.line.length - (ht.line.length - 89)),
-          ht.line.slice(89)
-        );
+        assert.deepEqual(appTrace.line, ht.line);
       } else if (ht.code === 'TR2' && ht.variant === 1) {
         assert.deepEqual(
-          appTrace.line.slice(28, 28 + (1196 - 49)),
+          appTrace.line.slice(1, 1 + (1196 - 49)),
           ht.line.slice(49, 1196)
         );
       }
@@ -92,7 +89,7 @@ test('verifies exact 1:1 parity of all Alimentadora/Auxiliar traces and Troncal 
   });
 });
 
-test('routes TR1 and TR2 along Calzada Siglo XXI through EX-29, EX-30, EX-38, EX-39, and Terminal Guadalupe', () => {
+test('routes TR1 outbound (Gpe→Zac) via Avenida Villa de Guadalupe, TR1 return (Zac→Gpe) via Calzada Siglo XXI, and TR2 northbound-only to Terminal Guadalupe on Calzada Siglo XXI', () => {
   const minDistToTrace = (code: string, variant: number, ll: [number, number]) => {
     const tr = PLATABUS_NETWORK.traces.find((t) => t.code === code && t.variant === variant);
     assert.ok(tr, `Missing trace ${code} v${variant}`);
@@ -105,30 +102,76 @@ test('routes TR1 and TR2 along Calzada Siglo XXI through EX-29, EX-30, EX-38, EX
   const ex39 = PLATABUS_NETWORK.stops.find((s) => s.code === 'EX-39')!;
   const termGpe = PLATABUS_NETWORK.stops.find((s) => s.code === 'TERM-GPE')!;
 
-  // No Siglo XXI official stops left orphaned
-  for (const s of [ex29, ex30, ex38, ex39]) {
-    assert.ok(s.traces.length >= 2, `Stop ${s.code} should belong to TR1 and TR2`);
-  }
+  // Northbound Siglo XXI official stops belong to TR1 v1 and TR2 v1; southbound Siglo XXI stops are retired
+  assert.ok(ex29.traces.length >= 2, 'EX-29 should belong to TR1 v1 and TR2 v1');
+  assert.ok(ex30.traces.length >= 2, 'EX-30 should belong to TR1 v1 and TR2 v1');
+  assert.equal(ex38.traces.length, 0, 'EX-38 (southbound Siglo XXI) should be retired');
+  assert.equal(ex39.traces.length, 0, 'EX-39 (southbound Siglo XXI) should be retired');
 
-  // TR1 v1 (NB) & TR1 v2 (SB) & TR2 v1 (loop) pass directly on Calzada Siglo XXI
+  // TR1 v1 (NB, return to TERM-GPE) passes directly on Calzada Siglo XXI
   assert.ok(minDistToTrace('TR1', 1, ex29.ll) <= 15);
   assert.ok(minDistToTrace('TR1', 1, ex30.ll) <= 15);
   assert.ok(minDistToTrace('TR1', 1, termGpe.ll) <= 15);
 
+  // TR1 v2 (SB, outbound from TERM-GPE to Zacatecas) passes along Avenida Villa de Guadalupe
+  const villaDeGuadalupePoint: [number, number] = [22.76481, -102.48215];
   assert.ok(minDistToTrace('TR1', 2, termGpe.ll) <= 15);
-  assert.ok(minDistToTrace('TR1', 2, ex38.ll) <= 15);
-  assert.ok(minDistToTrace('TR1', 2, ex39.ll) <= 15);
+  assert.ok(minDistToTrace('TR1', 2, villaDeGuadalupePoint) <= 50);
+  // TR1 v1 and TR2 v1 stay on Calzada Siglo XXI (not Villa de Guadalupe)
+  assert.ok(minDistToTrace('TR1', 1, villaDeGuadalupePoint) > 500);
+  assert.ok(minDistToTrace('TR2', 1, villaDeGuadalupePoint) > 500);
 
+  // TR2 v1 passes directly on Calzada Siglo XXI northbound only (EX-29 -> EX-30 -> TERM-GPE)
   assert.ok(minDistToTrace('TR2', 1, ex29.ll) <= 15);
   assert.ok(minDistToTrace('TR2', 1, ex30.ll) <= 15);
-  assert.ok(minDistToTrace('TR2', 1, ex38.ll) <= 15);
-  assert.ok(minDistToTrace('TR2', 1, ex39.ll) <= 15);
+  assert.ok(minDistToTrace('TR2', 1, termGpe.ll) <= 15);
+  assert.ok(minDistToTrace('TR2', 1, ex38.ll) > 20, 'TR2 should not follow southbound lane past EX-38');
+  assert.ok(minDistToTrace('TR2', 1, ex39.ll) > 20, 'TR2 should not follow southbound lane past EX-39');
 
-  // Must NOT cut through Av. Villa de Guadalupe residential street [22.76481, -102.48215]
-  const wrongInnerStreet: [number, number] = [22.76481, -102.48215];
-  assert.ok(minDistToTrace('TR1', 1, wrongInnerStreet) > 500);
-  assert.ok(minDistToTrace('TR1', 2, wrongInnerStreet) > 500);
-  assert.ok(minDistToTrace('TR2', 1, wrongInnerStreet) > 500);
+  // All Avenida Villa de Guadalupe stops must be active on TR1 v2 (and NOT falsely linked to TR1 v1)
+  const villaStops = [
+    'P-296',
+    'P-297',
+    'P-298',
+    'P-637',
+    'P-638',
+    'P-639',
+    'P-668',
+    'P-669',
+    'P-670',
+  ];
+  for (const code of villaStops) {
+    const s = PLATABUS_NETWORK.stops.find((st) => st.code === code)!;
+    const codes = s.traces.map((ti) => `${PLATABUS_NETWORK.traces[ti].code}#${PLATABUS_NETWORK.traces[ti].variant}`);
+    assert.deepEqual(codes, ['TR1#2'], `Stop ${code} should belong strictly to TR1#2`);
+  }
+  const sharedAl16Stop = PLATABUS_NETWORK.stops.find((st) => st.code === 'P-204')!;
+  const sharedAl16Codes = sharedAl16Stop.traces.map(
+    (ti) => `${PLATABUS_NETWORK.traces[ti].code}#${PLATABUS_NETWORK.traces[ti].variant}`
+  );
+  assert.ok(sharedAl16Codes.includes('TR1#2'));
+  assert.ok(!sharedAl16Codes.includes('TR1#1'));
+  assert.ok(sharedAl16Codes.includes('AL16#1'));
+
+  // Retired TR2 southbound Siglo XXI and north-of-terminal stops stay pruned
+  for (const code of [
+    'EX-38',
+    'EX-39',
+    'P-387',
+    'INV-007',
+    'PR-0066',
+    'PR-0067',
+    'PR-0068',
+    'PR-0069',
+    'PR-0070',
+    'PR-0071',
+    'PR-0072',
+    'PR-0073',
+    'PR-0105',
+  ]) {
+    const s = PLATABUS_NETWORK.stops.find((st) => st.code === code)!;
+    assert.equal(s.traces.length, 0, `Retired stop ${code} should not remain linked to any trace`);
+  }
 
   // Verify routing to/from Siglo XXI stops and AL11 transfer at Martínez Domínguez
   const ex30Idx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === 'EX-30');
@@ -161,14 +204,16 @@ test('orders Terminal Zacatecas and Terminal Guadalupe accurately along TR1, TR2
   const tr1V2 = getStopsForRoute('TR1', 2);
   assert.equal(tr1V2[0].stop.code, 'TERM-GPE');
   assert.equal(tr1V2[tr1V2.length - 1].stop.code, 'TERM-HG');
-  assert.ok(tr1V2.some((x) => x.stop.code === 'EX-38'));
-  assert.ok(tr1V2.some((x) => x.stop.code === 'EX-39'));
+  assert.ok(tr1V2.some((x) => x.stop.code === 'P-298'));
+  assert.ok(tr1V2.some((x) => x.stop.code === 'P-667'));
 
   const tr2V1 = getStopsForRoute('TR2', 1);
-  assert.equal(tr2V1[0].stop.code, 'TERM-GPE');
-  assert.equal(tr2V1[tr2V1.length - 1].stop.code, 'EX-30');
-  assert.ok(tr2V1.some((x) => x.stop.code === 'EX-38'));
-  assert.ok(tr2V1.some((x) => x.stop.code === 'EX-39'));
+  assert.equal(tr2V1[0].stop.code, 'EX-42');
+  assert.equal(tr2V1[tr2V1.length - 1].stop.code, 'TERM-GPE');
+  assert.ok(tr2V1.some((x) => x.stop.code === 'EX-29'));
+  assert.ok(tr2V1.some((x) => x.stop.code === 'EX-30'));
+  assert.ok(!tr2V1.some((x) => x.stop.code === 'EX-38'));
+  assert.ok(!tr2V1.some((x) => x.stop.code === 'EX-39'));
   assert.ok(tr2V1.some((x) => x.stop.code === 'EX-29'));
 
   const al13V1 = getStopsForRoute('AL13', 1);
