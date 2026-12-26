@@ -35,6 +35,7 @@ import {
   ScheduleMode,
   Stop,
   TripPlan,
+  WalkStreetStep,
 } from '../types/transit';
 import {
   calculateTripFare,
@@ -100,8 +101,11 @@ interface TripPlannerPanelProps {
   gpsSource?: GpsSourceMode;
   gpsSimPlaying?: boolean;
   gpsMoving?: boolean;
+  tripStarted?: boolean;
   gpsVoiceEnabled?: boolean;
   liveGuidance?: LiveTripGuidance | null;
+  liveWalkSteps?: WalkStreetStep[];
+  liveWalkSource?: 'osm' | 'grid' | null;
   nearbyLiveStops?: NearbyBoardingStop[];
   towardDestOptions?: NearbyDestOption[];
   onSwitchToNearbyOption?: (stopIdx: number) => void;
@@ -163,8 +167,11 @@ export function TripPlannerPanel({
   gpsSource = 'none',
   gpsSimPlaying = false,
   gpsMoving = false,
+  tripStarted = false,
   gpsVoiceEnabled = false,
   liveGuidance = null,
+  liveWalkSteps = [],
+  liveWalkSource = null,
   nearbyLiveStops = [],
   towardDestOptions = [],
   onSwitchToNearbyOption,
@@ -891,10 +898,14 @@ export function TripPlannerPanel({
         {gpsLiveActive && (
           <LiveGpsCard
             guidance={liveGuidance}
+            activePlan={activePlan}
+            walkSteps={liveWalkSteps}
+            walkSource={liveWalkSource}
             nearbyStops={nearbyLiveStops}
             towardDestOptions={towardDestOptions}
             destStopName={destStop?.name ?? null}
             isMoving={gpsMoving}
+            tripStarted={tripStarted}
             accuracyMeters={
               typeof userLocation?.accuracy === 'number'
                 ? userLocation.accuracy
@@ -906,6 +917,7 @@ export function TripPlannerPanel({
             canRecalculate={destStopIdx !== null && !!userLocation}
             originStopIdx={originStopIdx}
             destStopIdx={destStopIdx}
+            onStartTrip={onStartTripNavigation}
             onToggleVoice={() => onToggleGpsVoice?.()}
             onSpeakNow={() => {
               if (liveGuidance) {
@@ -1038,26 +1050,26 @@ export function TripPlannerPanel({
               )}
             </div>
 
-            {/* Primary Giant Guided Step-by-Step CTA */}
+            {/* Primary Giant Turn-by-Turn Start Trip CTA */}
             {onStartTripNavigation && (
               <button
                 type="button"
-                onClick={gpsLiveActive ? onToggleLiveGps : onStartTripNavigation}
-                className={`w-full min-h-[48px] px-4 py-2.5 rounded-2xl text-white text-sm font-bold inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-colors ${
-                  gpsLiveActive
-                    ? 'bg-blue-600 hover:bg-blue-700'
-                    : 'bg-[#00736B] hover:bg-[#005F58]'
+                onClick={tripStarted ? onToggleLiveGps : onStartTripNavigation}
+                className={`w-full min-h-[48px] px-4 py-2.5 rounded-2xl text-white text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-colors ${
+                  tripStarted
+                    ? 'bg-rose-600 hover:bg-rose-700'
+                    : 'bg-blue-600 hover:bg-blue-700'
                 }`}
               >
-                {gpsLiveActive ? (
+                {tripStarted ? (
                   <>
                     <span className="w-2.5 h-2.5 rounded-full bg-white platabus-gps-pulse shrink-0" />
-                    Siguiendo viaje en vivo · Detener GPS
+                    Terminar viaje
                   </>
                 ) : (
                   <>
-                    <Navigation className="w-4 h-4 shrink-0" />
-                    Seguir viaje paso a paso (GPS)
+                    <Navigation className="w-4 h-4 fill-white shrink-0" />
+                    Iniciar viaje
                   </>
                 )}
               </button>

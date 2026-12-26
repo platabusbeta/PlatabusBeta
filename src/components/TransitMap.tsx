@@ -82,7 +82,7 @@ interface TransitMapProps {
   gpsLiveActive?: boolean;
   gpsBusy?: boolean;
   gpsFollowUser?: boolean;
-  liveWalkTargetCoords?: [number, number] | null;
+  liveWalkPath?: [number, number][] | null;
   onUserDragMap?: () => void;
   onRecenterGps?: () => void;
   onToggleLiveGps?: () => void;
@@ -489,7 +489,7 @@ export function TransitMap({
   gpsLiveActive = false,
   gpsBusy = false,
   gpsFollowUser = true,
-  liveWalkTargetCoords = null,
+  liveWalkPath = null,
   onUserDragMap,
   onRecenterGps,
   onToggleLiveGps,
@@ -833,26 +833,25 @@ export function TransitMap({
       }).addTo(layer);
     }
 
-    if (
-      userLocation.isLive &&
-      liveWalkTargetCoords &&
-      L.latLng(coords).distanceTo(L.latLng(liveWalkTargetCoords)) > 20
-    ) {
-      L.polyline([coords, liveWalkTargetCoords], {
+    if (userLocation.isLive && liveWalkPath && liveWalkPath.length >= 2) {
+      L.polyline(liveWalkPath, {
         color: '#FFFFFF',
-        weight: 6.5,
-        opacity: 0.92,
-        dashArray: '2 10',
+        weight: 7,
+        opacity: 0.94,
+        lineJoin: 'round',
+        lineCap: 'round',
         interactive: false,
       }).addTo(layer);
-      L.polyline([coords, liveWalkTargetCoords], {
+      L.polyline(liveWalkPath, {
         color: '#2563EB',
-        weight: 3.8,
-        opacity: 0.95,
-        dashArray: '6 8',
+        weight: 4.2,
+        opacity: 0.98,
+        dashArray: '8 7',
+        lineJoin: 'round',
+        lineCap: 'round',
         interactive: false,
       })
-        .bindTooltip('Camina desde tu ubicación hacia esta parada')
+        .bindTooltip('Ruta a pie por calles desde tu ubicación')
         .addTo(layer);
     }
 
@@ -906,7 +905,7 @@ export function TransitMap({
       .addTo(layer);
 
     map.flyTo(coords, 15, { duration: 0.6 });
-  }, [userLocation, liveWalkTargetCoords, gpsFollowUser]);
+  }, [userLocation, liveWalkPath, gpsFollowUser]);
 
   // Render Waze-style citizen reports as visible markers on the map
   useEffect(() => {

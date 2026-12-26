@@ -1,7 +1,13 @@
 import {
+  ArrowUp,
+  Bus,
   ChevronDown,
   ChevronUp,
+  CornerUpLeft,
+  CornerUpRight,
   Crosshair,
+  Flag,
+  Footprints,
   LocateFixed,
   MapPin,
   Navigation,
@@ -15,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { PLATABUS_NETWORK } from '../data/platabusNetwork';
+import { TripPlan, WalkStreetStep } from '../types/transit';
 import {
   LiveTripGuidance,
   NearbyBoardingStop,
@@ -31,10 +38,14 @@ export type GpsSourceMode = 'none' | 'real' | 'manual' | 'preview';
 
 interface LiveGpsCardProps {
   guidance: LiveTripGuidance | null;
+  activePlan?: TripPlan | null;
+  walkSteps?: WalkStreetStep[];
+  walkSource?: 'osm' | 'grid' | null;
   nearbyStops: NearbyBoardingStop[];
   towardDestOptions?: NearbyDestOption[];
   destStopName?: string | null;
   isMoving?: boolean;
+  tripStarted?: boolean;
   accuracyMeters: number | null;
   gpsSource: GpsSourceMode;
   voiceEnabled: boolean;
@@ -43,6 +54,7 @@ interface LiveGpsCardProps {
   canRecalculate: boolean;
   originStopIdx: number | null;
   destStopIdx: number | null;
+  onStartTrip?: () => void;
   onToggleVoice: () => void;
   onSpeakNow: () => void;
   onRecalculate: () => void;
@@ -63,12 +75,88 @@ function sourceBadgeText(gpsSource: GpsSourceMode, simPlaying: boolean): string 
   return 'GPS activo';
 }
 
+function pickManeuverIcon(instruction: string, stage: LiveTripGuidance['stage']) {
+  const txt = instruction.toLowerCase();
+  if (stage === 'arrived') return <Flag className="w-6 h-6 text-white shrink-0" />;
+  if (stage === 'board_now' || stage === 'on_ride' || stage === 'approaching_alight' || stage === 'alight_now') {
+    return <Bus className="w-6 h-6 text-white shrink-0" />;
+  }
+  if (txt.includes('izquierda')) return <CornerUpLeft className="w-6 h-6 text-white shrink-0" />;
+  if (txt.includes('derecha')) return <CornerUpRight className="w-6 h-6 text-white shrink-0" />;
+  if (txt.includes('camina') || txt.includes('acera') || txt.includes('banqueta')) {
+    return <ArrowUp className="w-6 h-6 text-white shrink-0" />;
+  }
+  return <Footprints className="w-6 h-6 text-white shrink-0" />;
+}
+
+function buildAllTripInstructions(
+  plan: TripPlan | null,
+  walkSteps: WalkStreetStep[]
+): Array<{ label: string; detail: string; kind: 'walk' | 'bus' | 'dest' }> {
+  const items: Array<{ label: string; detail: string; kind: 'walk' | 'bus' | 'dest' }> = [];
+
+  if (walkSteps.length > 0) {
+    for (const st of walkSteps) {
+      if (st.distanceMeters === 0 && items.length > 0) continue;
+      items.push({
+        label: st.instruction,
+        detail: st.distanceMeters > 0 ? formatDistance(st.distanceMeters) : 'Llegas a la parada',
+        kind: 'walk',
+      });
+    }
+  }
+
+  if (plan) {
+    for (const seg of plan.segments) {
+      if (seg.type === 'walk') {
+        const toName = PLATABUS_NETWORK.stops[seg.toStopIdx]?.name ?? 'siguiente parada';
+        if (seg.steps && seg.steps.length > 0) {
+          for (const s of seg.steps) {
+            if (s.distanceMeters === 0) continue;
+            items.push({
+              label: s.instruction,
+              detail: formatDistance(s.distanceMeters),
+              kind: 'walk',
+            });
+          }
+        } else if (walkSteps.length === 0) {
+          items.push({
+            label: `Camina hacia ${toName}`,
+            detail: `${formatDistance(seg.distanceMeters)} (~${seg.estimatedWalkMin} min)`,
+            kind: 'walk',
+          });
+        }
+      } else {
+        const board = PLATABUS_NETWORK.stops[seg.fromStopIdx]?.name ?? '';
+        const alight = PLATABUS_NETWORK.stops[seg.toStopIdx]?.name ?? '';
+        items.push({
+          label: `Aborda ${seg.routeCode} en ${board}`,
+          detail: `Baja en ${alight} (~${seg.estimatedRideMin} min)`,
+          kind: 'bus',
+        });
+      }
+    }
+    const finalStop = PLATABUS_NETWORK.stops[plan.destStopIdx]?.name ?? 'tu destino';
+    items.push({
+      label: `Llegada a ${finalStop}`,
+      detail: `Tiempo total aprox. ${plan.totalEstimatedMin} min`,
+      kind: 'dest',
+    });
+  }
+
+  return items;
+}
+
 export function LiveGpsCard({
   guidance,
+  activePlan = null,
+  walkSteps = [],
+  walkSource = null,
   nearbyStops,
   towardDestOptions = [],
   destStopName = null,
   isMoving = false,
+  tripStarted = false,
   accuracyMeters,
   gpsSource,
   voiceEnabled,
@@ -77,6 +165,7 @@ export function LiveGpsCard({
   canRecalculate,
   originStopIdx,
   destStopIdx,
+  onStartTrip,
   onToggleVoice,
   onSpeakNow,
   onRecalculate,
@@ -90,6 +179,7 @@ export function LiveGpsCard({
 }: LiveGpsCardProps) {
   const [destQuery, setDestQuery] = useState('');
   const [showDestSearch, setShowDestSearch] = useState(false);
+  const [showSteps, setShowSteps] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
 
   const coloniaMatches = useMemo(
@@ -102,6 +192,11 @@ export function LiveGpsCard({
     if (q.length < 2) return [];
     return searchStops(q, 5).filter((m) => m.stop.traces.length > 0);
   }, [destQuery]);
+
+  const allSteps = useMemo(
+    () => buildAllTripInstructions(activePlan, walkSteps),
+    [activePlan, walkSteps]
+  );
 
   const handleChooseDest = (idx: number) => {
     setDestQuery('');
@@ -121,7 +216,9 @@ export function LiveGpsCard({
           <span className="w-2.5 h-2.5 rounded-full bg-blue-600 platabus-gps-pulse shrink-0" />
           <span className="text-xs font-bold text-[#0B1F2E] dark:text-white truncate">
             {guidance
-              ? guidance.headline
+              ? walkSteps[0] && (guidance.stage === 'walk_to_stop' || guidance.stage === 'walk_transfer')
+                ? walkSteps[0].instruction
+                : guidance.headline
               : nearbyStops[0]
                 ? `Cerca de ${nearbyStops[0].stopName}`
                 : 'GPS activo'}
@@ -138,14 +235,119 @@ export function LiveGpsCard({
       guidance.stage === 'approaching_alight' ||
       guidance.stage === 'off_route';
 
+    const isWalkingStage =
+      guidance.stage === 'walk_to_stop' ||
+      guidance.stage === 'walk_transfer' ||
+      guidance.stage === 'walk_to_dest';
+
+    const activeWalkStep =
+      isWalkingStage && walkSteps.length > 0 ? walkSteps[0] : null;
+    const nextWalkStep =
+      isWalkingStage && walkSteps.length > 1
+        ? walkSteps[1]
+        : activePlan?.segments.find((s) => s.type === 'ride') && isWalkingStage
+          ? {
+              instruction: `Aborda ${activePlan.segments.find((s) => s.type === 'ride')?.type === 'ride' ? (activePlan.segments.find((s) => s.type === 'ride') as { routeCode: string }).routeCode : ''}`,
+              distanceMeters: 0,
+            }
+          : null;
+
+    const primaryTitle = activeWalkStep
+      ? activeWalkStep.instruction
+      : guidance.headline;
+    const primaryDist = activeWalkStep
+      ? activeWalkStep.distanceMeters > 0
+        ? formatDistance(activeWalkStep.distanceMeters)
+        : null
+      : guidance.remainingMeters > 0 && guidance.stage !== 'arrived'
+        ? formatDistance(guidance.remainingMeters)
+        : null;
+
+    const bannerBg =
+      guidance.stage === 'alight_now'
+        ? 'bg-rose-600'
+        : guidance.stage === 'approaching_alight' || guidance.stage === 'off_route'
+          ? 'bg-amber-600'
+          : guidance.stage === 'arrived'
+            ? 'bg-emerald-600'
+            : '#00736B';
+
     return (
       <div
-        className={`rounded-2xl border shadow-md overflow-hidden ${
+        className={`rounded-2xl border shadow-lg overflow-hidden ${
           isAlert
             ? 'bg-amber-50/98 dark:bg-[#1B222C]/98 border-amber-400 dark:border-amber-500'
-            : 'bg-white/98 dark:bg-[#0D1B26]/98 border-[#00736B]/40 dark:border-teal-500/60'
+            : 'bg-white/98 dark:bg-[#0D1B26]/98 border-[#00736B]/50 dark:border-teal-500/60'
         }`}
       >
+        {/* Google-Maps-style turn-by-turn navigation header */}
+        <div
+          className={`px-3 py-2.5 text-white flex items-start gap-2.5 ${
+            bannerBg.startsWith('#') ? '' : bannerBg
+          }`}
+          style={bannerBg.startsWith('#') ? { backgroundColor: bannerBg } : undefined}
+        >
+          <div className="w-10 h-10 rounded-xl bg-white/18 flex items-center justify-center shrink-0 mt-0.5">
+            {pickManeuverIcon(primaryTitle, guidance.stage)}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-white/90">
+              <span>{sourceBadgeText(gpsSource, simPlaying)}</span>
+              {isMoving && !simPlaying && (
+                <span className="px-1.5 py-0.2 rounded bg-white/25 text-white text-[9px]">
+                  En movimiento
+                </span>
+              )}
+              {primaryDist && (
+                <span className="px-1.5 py-0.2 rounded bg-black/20 font-mono-num text-[10px]">
+                  {primaryDist}
+                </span>
+              )}
+              {accuracyMeters !== null && accuracyMeters > 0 && gpsSource === 'real' && !compact && (
+                <span className="opacity-80 font-mono-num">
+                  ±{Math.round(accuracyMeters)} m
+                </span>
+              )}
+            </div>
+            <div
+              className={`font-extrabold leading-snug text-white mt-0.5 ${
+                compact ? 'text-[13px] sm:text-sm' : 'text-sm sm:text-[15px]'
+              }`}
+            >
+              {primaryTitle}
+            </div>
+            <div className="text-[11px] text-white/90 leading-snug mt-0.5">
+              {nextWalkStep
+                ? `Luego: ${nextWalkStep.instruction}`
+                : guidance.detail}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0">
+            {compact && (
+              <button
+                type="button"
+                onClick={() => setCollapsed(true)}
+                title="Minimizar panel GPS"
+                aria-label="Minimizar panel GPS"
+                className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+              >
+                <ChevronUp className="w-3.5 h-3.5" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onStopGps}
+              title="Finalizar viaje"
+              aria-label="Finalizar viaje"
+              className="p-1.5 rounded-lg bg-white/15 hover:bg-rose-600 text-white cursor-pointer"
+            >
+              <Square className="w-3.5 h-3.5 fill-current" />
+            </button>
+          </div>
+        </div>
+
+        {/* Progress strip */}
         <div className="h-1.5 w-full bg-[#E6EEEE] dark:bg-[#1E3240]" aria-hidden="true">
           <div
             className="h-full transition-all duration-500"
@@ -157,108 +359,73 @@ export function LiveGpsCard({
         </div>
 
         <div className={compact ? 'p-2.5 space-y-2' : 'p-3 space-y-2.5'}>
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0 space-y-0.5">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-blue-700 dark:text-blue-300">
-                  <span className="w-2 h-2 rounded-full bg-blue-600 platabus-gps-pulse inline-block" />
-                  {sourceBadgeText(gpsSource, simPlaying)}
-                </span>
-                {isMoving && !simPlaying && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950/70 text-blue-800 dark:text-blue-200 text-[9px] font-bold">
-                    En movimiento
-                  </span>
-                )}
-                <span
-                  className="px-2 py-0.5 rounded-full text-[10px] font-bold text-white whitespace-nowrap"
-                  style={{ backgroundColor: guidance.accentColor }}
-                >
-                  {guidance.actionBadge}
-                </span>
-                {accuracyMeters !== null && accuracyMeters > 0 && gpsSource === 'real' && !compact && (
-                  <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono-num">
-                    ±{Math.round(accuracyMeters)} m
-                  </span>
-                )}
-              </div>
-              <div
-                className={`font-bold text-[#0B1F2E] dark:text-white leading-snug ${
-                  compact ? 'text-xs sm:text-sm' : 'text-sm'
-                }`}
-              >
-                {guidance.headline}
-              </div>
-              <div className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
-                {guidance.detail}
-              </div>
-              {gpsSource === 'preview' && !simPlaying && (
-                <div className="text-[10px] text-sky-800 dark:text-sky-200 bg-sky-50 dark:bg-sky-950/60 border border-sky-200/80 dark:border-sky-800 rounded-lg px-2 py-1 mt-1">
-                  En cuanto tu GPS detecte señal y avance, el punto azul se moverá solo desde donde estás.
-                </div>
-              )}
-              {(guidance.stage === 'walk_to_stop' || guidance.stage === 'board_now') &&
-                towardDestOptions.length > 0 &&
-                destStopName && (
-                  <div className="mt-1.5 rounded-xl border border-emerald-200/90 dark:border-teal-800 bg-emerald-50/80 dark:bg-teal-950/40 p-2 space-y-1">
-                    <div className="text-[10px] font-bold text-[#00736B] dark:text-teal-300">
-                      Te queda cerca rumbo a {destStopName}:
-                    </div>
-                    {towardDestOptions.slice(0, compact ? 1 : 2).map((opt) => (
-                      <div
-                        key={`near-opt-${opt.stopIdx}-${opt.route.code}`}
-                        className="flex items-center justify-between gap-2 text-[10px]"
-                      >
-                        <div className="min-w-0 flex items-center gap-1.5">
-                          <span
-                            className="px-1.5 py-0.5 rounded font-bold text-white shrink-0"
-                            style={{ backgroundColor: opt.route.color }}
-                          >
-                            {opt.route.code}
-                          </span>
-                          <span className="text-[#0B1F2E] dark:text-slate-100 truncate">
-                            <b>{opt.stopName}</b> · {formatDistance(opt.distanceMeters)} (~{opt.totalMin} min)
-                          </span>
-                        </div>
-                        {opt.stopIdx !== originStopIdx && onSwitchToOption && (
-                          <button
-                            type="button"
-                            onClick={() => onSwitchToOption(opt.stopIdx)}
-                            className="px-2 py-0.5 rounded bg-[#00736B] hover:bg-[#005F58] text-white font-bold cursor-pointer shrink-0"
-                          >
-                            Usar
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-            </div>
+          {/* Prominent Iniciar viaje CTA when trip is planned but not started yet */}
+          {!tripStarted && onStartTrip && (
+            <button
+              type="button"
+              onClick={onStartTrip}
+              className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-colors"
+            >
+              <Navigation className="w-4 h-4 fill-white shrink-0" />
+              Iniciar viaje
+            </button>
+          )}
 
-            <div className="flex items-center gap-1 shrink-0">
-              {compact && (
-                <button
-                  type="button"
-                  onClick={() => setCollapsed(true)}
-                  title="Minimizar panel GPS"
-                  aria-label="Minimizar panel GPS"
-                  className="p-1.5 rounded-lg border border-[#DCE6E6] dark:border-[#243B4B] text-slate-600 dark:text-slate-300 hover:bg-[#F4F7F7] dark:hover:bg-[#132635] cursor-pointer"
-                >
-                  <ChevronUp className="w-3.5 h-3.5" />
-                </button>
-              )}
+          {gpsSource === 'preview' && !simPlaying && (
+            <div className="text-[10px] text-sky-800 dark:text-sky-200 bg-sky-50 dark:bg-sky-950/60 border border-sky-200/80 dark:border-sky-800 rounded-lg px-2 py-1">
+              Sin señal GPS en movimiento aún. Cuando avances te guiará solo, o usa <b>Simular</b>.
+            </div>
+          )}
+
+          {(guidance.stage === 'walk_to_stop' || guidance.stage === 'board_now') &&
+            towardDestOptions.length > 0 &&
+            destStopName && (
+              <div className="rounded-xl border border-emerald-200/90 dark:border-teal-800 bg-emerald-50/80 dark:bg-teal-950/40 p-2 space-y-1">
+                <div className="text-[10px] font-bold text-[#00736B] dark:text-teal-300">
+                  Te queda cerca rumbo a {destStopName}:
+                </div>
+                {towardDestOptions.slice(0, compact ? 1 : 2).map((opt) => (
+                  <div
+                    key={`near-opt-${opt.stopIdx}-${opt.route.code}`}
+                    className="flex items-center justify-between gap-2 text-[10px]"
+                  >
+                    <div className="min-w-0 flex items-center gap-1.5">
+                      <span
+                        className="px-1.5 py-0.5 rounded font-bold text-white shrink-0"
+                        style={{ backgroundColor: opt.route.color }}
+                      >
+                        {opt.route.code}
+                      </span>
+                      <span className="text-[#0B1F2E] dark:text-slate-100 truncate">
+                        <b>{opt.stopName}</b> · {formatDistance(opt.distanceMeters)} (~{opt.totalMin} min)
+                      </span>
+                    </div>
+                    {opt.stopIdx !== originStopIdx && onSwitchToOption && (
+                      <button
+                        type="button"
+                        onClick={() => onSwitchToOption(opt.stopIdx)}
+                        className="px-2 py-0.5 rounded bg-[#00736B] hover:bg-[#005F58] text-white font-bold cursor-pointer shrink-0"
+                      >
+                        Usar
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+          {/* Controls row */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {allSteps.length > 0 && (
               <button
                 type="button"
-                onClick={onStopGps}
-                title="Detener GPS"
-                aria-label="Detener GPS"
-                className="p-1.5 rounded-lg border border-[#DCE6E6] dark:border-[#243B4B] text-slate-600 dark:text-slate-300 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/60 dark:hover:text-rose-300 cursor-pointer"
+                onClick={() => setShowSteps((v) => !v)}
+                className="px-2.5 py-1 rounded-lg bg-[#0B1F2E] hover:bg-[#143046] dark:bg-teal-700 dark:hover:bg-teal-600 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
               >
-                <Square className="w-3.5 h-3.5 fill-current" />
+                {showSteps ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                {showSteps ? 'Ocultar pasos' : `Instrucciones (${allSteps.length})`}
               </button>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
+            )}
             {onToggleSim && (
               <button
                 type="button"
@@ -266,7 +433,7 @@ export function LiveGpsCard({
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
                   simPlaying
                     ? 'bg-blue-600 hover:bg-blue-700 text-white'
-                    : 'bg-[#0B1F2E] hover:bg-[#00736B] dark:bg-teal-600 dark:hover:bg-teal-500 text-white'
+                    : 'border border-[#DCE6E6] dark:border-[#243B4B] bg-[#F4F7F7] dark:bg-[#132635] text-[#0B1F2E] dark:text-white hover:bg-[#E6EEEE]'
                 }`}
               >
                 {simPlaying ? (
@@ -277,7 +444,7 @@ export function LiveGpsCard({
                 ) : (
                   <>
                     <Play className="w-3 h-3" />
-                    {guidance.stage === 'arrived' ? 'Repetir recorrido' : 'Simular recorrido'}
+                    {guidance.stage === 'arrived' ? 'Repetir' : 'Simular'}
                   </>
                 )}
               </button>
@@ -299,7 +466,7 @@ export function LiveGpsCard({
             <button
               type="button"
               onClick={onSpeakNow}
-              className="px-2.5 py-1 rounded-lg border border-[#DCE6E6] dark:border-[#243B4B] bg-[#F4F7F7] dark:bg-[#132635] text-[#0B1F2E] dark:text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer hover:bg-[#E6EEEE] dark:hover:bg-[#1A3346]"
+              className="px-2 py-1 rounded-lg border border-[#DCE6E6] dark:border-[#243B4B] bg-[#F4F7F7] dark:bg-[#132635] text-[#0B1F2E] dark:text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer hover:bg-[#E6EEEE]"
             >
               <Volume2 className="w-3 h-3" />
               Leer
@@ -308,17 +475,13 @@ export function LiveGpsCard({
               type="button"
               onClick={onToggleVoice}
               aria-pressed={voiceEnabled}
-              className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+              className={`px-2 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
                 voiceEnabled
                   ? 'bg-emerald-50 dark:bg-teal-950/60 border-[#00736B]/50 dark:border-teal-500 text-[#00736B] dark:text-teal-200'
                   : 'border-[#DCE6E6] dark:border-[#243B4B] text-slate-600 dark:text-slate-300'
               }`}
             >
-              {voiceEnabled ? (
-                <Volume2 className="w-3 h-3" />
-              ) : (
-                <VolumeX className="w-3 h-3" />
-              )}
+              {voiceEnabled ? <Volume2 className="w-3 h-3" /> : <VolumeX className="w-3 h-3" />}
               {voiceEnabled ? 'Voz: Sí' : 'Voz: No'}
             </button>
             {onPickDestOnMap && (
@@ -331,26 +494,66 @@ export function LiveGpsCard({
                 className="px-2 py-1 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-200 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer hover:bg-rose-100"
               >
                 <MapPin className="w-3 h-3" />
-                Cambiar destino
+                Destino
               </button>
             )}
             {onFocusStop && (
               <button
                 type="button"
                 onClick={() => onFocusStop(guidance.targetStopIdx)}
-                className="px-2 py-1 rounded-lg border border-[#DCE6E6] dark:border-[#243B4B] text-[#0B1F2E] dark:text-slate-200 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer hover:bg-[#F4F7F7] dark:hover:bg-[#132635]"
+                className="px-2 py-1 rounded-lg border border-[#DCE6E6] dark:border-[#243B4B] text-[#0B1F2E] dark:text-slate-200 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer hover:bg-[#F4F7F7]"
               >
                 <LocateFixed className="w-3 h-3" />
-                Ver parada
+                Parada
               </button>
             )}
           </div>
+
+          {/* Expandable turn-by-turn instruction list */}
+          {showSteps && allSteps.length > 0 && (
+            <div className="max-h-48 overflow-y-auto rounded-xl border border-[#E2EAEA] dark:border-[#1E3240] bg-[#F8FAFA] dark:bg-[#10202D] divide-y divide-[#E6EEEE] dark:divide-[#1E3240]">
+              {allSteps.map((st, idx) => (
+                <div key={`nav-step-${idx}`} className="px-2.5 py-2 flex items-start gap-2 text-[11px]">
+                  <span
+                    className={`w-5 h-5 rounded-full text-white flex items-center justify-center shrink-0 mt-0.5 ${
+                      st.kind === 'bus'
+                        ? 'bg-[#00736B]'
+                        : st.kind === 'dest'
+                          ? 'bg-emerald-600'
+                          : 'bg-blue-600'
+                    }`}
+                  >
+                    {st.kind === 'bus' ? (
+                      <Bus className="w-3 h-3" />
+                    ) : st.kind === 'dest' ? (
+                      <Flag className="w-3 h-3" />
+                    ) : (
+                      <Footprints className="w-3 h-3" />
+                    )}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="font-semibold text-[#0B1F2E] dark:text-white leading-snug">
+                      {st.label}
+                    </div>
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                      {st.detail}
+                    </div>
+                  </div>
+                </div>
+              ))}
+              {walkSource === 'grid' && (
+                <div className="px-2.5 py-1.5 text-[10px] text-slate-500 dark:text-slate-400">
+                  Trazo por cuadras aproximado (sin conexión al servidor de calles).
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     );
   }
 
-  // No active trip yet: show nearest boarding options + inline destination picker!
+  // No active trip yet: show nearest boarding options + inline destination picker
   const currentOriginName =
     originStopIdx !== null ? PLATABUS_NETWORK.stops[originStopIdx]?.name : null;
   const currentDestName =
@@ -396,7 +599,7 @@ export function LiveGpsCard({
         </div>
       </div>
 
-      {/* Inline quick destination selector so user is never stuck picking a destination */}
+      {/* Inline quick destination selector */}
       <div className="rounded-xl border border-rose-200 dark:border-rose-900/70 bg-rose-50/70 dark:bg-rose-950/30 p-2 space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-bold text-rose-800 dark:text-rose-200 inline-flex items-center gap-1">

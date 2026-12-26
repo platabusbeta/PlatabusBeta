@@ -113,7 +113,11 @@ import {
   speakText,
   stopSpeaking,
 } from './utils/speech';
-import { fetchStreetWalkingRoute } from './utils/walking';
+import {
+  buildOrthogonalWalkFallback,
+  fetchStreetWalkingRoute,
+  WalkingRouteResult,
+} from './utils/walking';
 
 const AdminPanel = lazy(() =>
   import('./components/AdminPanel').then((mod) => ({ default: mod.AdminPanel }))
@@ -223,6 +227,10 @@ export default function App() {
   const [gpsSimPlaying, setGpsSimPlaying] = useState(false);
   const [gpsFollowUser, setGpsFollowUser] = useState(true);
   const [gpsMoving, setGpsMoving] = useState(false);
+  const [tripStarted, setTripStarted] = useState(false);
+  const [liveWalkRoute, setLiveWalkRoute] = useState<WalkingRouteResult | null>(null);
+  const liveWalkAnchorRef = useRef<{ lat: number; lng: number; stopIdx: number } | null>(null);
+  const liveWalkReqRef = useRef(0);
   const [gpsVoiceEnabled, setGpsVoiceEnabled] = useState(false);
   const gpsWatchIdRef = useRef<number | null>(null);
   const lastGpsSpeechKeyRef = useRef<string | null>(null);
@@ -683,6 +691,9 @@ export default function App() {
     setGpsBusy(false);
     setGpsSimPlaying(false);
     setGpsLiveActive(false);
+    setTripStarted(false);
+    setLiveWalkRoute(null);
+    liveWalkAnchorRef.current = null;
     setGpsSource('none');
     lastGpsSpeechKeyRef.current = null;
     setUserLocation((prev) => (prev ? { ...prev, isLive: false } : null));
@@ -797,6 +808,7 @@ export default function App() {
   const handleStartTripNavigation = useCallback(() => {
     if (!activePlan) return;
     setGpsLiveActive(true);
+    setTripStarted(true);
     setGpsFollowUser(true);
     setGpsSimPlaying(false);
     lastGpsSpeechKeyRef.current = null;
@@ -930,7 +942,7 @@ export default function App() {
     );
   }, [gpsLiveActive, userLocation, destStopIdx, liveCorridas]);
 
-  const liveWalkTargetCoords = useMemo<[number, number] | null>(() => {
+  const liveWalkTargetStopIdx = useMemo<number | null>(() => {
     if (!gpsLiveActive || !userLocation || !activePlan) return null;
     if (
       liveGuidance &&
@@ -938,14 +950,54 @@ export default function App() {
         liveGuidance.stage === 'walk_transfer' ||
         liveGuidance.stage === 'walk_to_dest')
     ) {
-      return PLATABUS_NETWORK.stops[liveGuidance.targetStopIdx]?.ll ?? null;
+      return liveGuidance.targetStopIdx;
     }
     const orig = PLATABUS_NETWORK.stops[activePlan.originStopIdx];
-    if (orig && haversineMeters([userLocation.lat, userLocation.lng], orig.ll) > 30) {
-      return orig.ll;
+    if (orig && haversineMeters([userLocation.lat, userLocation.lng], orig.ll) > 25) {
+      return activePlan.originStopIdx;
     }
     return null;
   }, [gpsLiveActive, userLocation, activePlan, liveGuidance]);
+
+  useEffect(() => {
+    if (!gpsLiveActive || !userLocation || liveWalkTargetStopIdx === null) {
+      setLiveWalkRoute(null);
+      liveWalkAnchorRef.current = null;
+      return;
+    }
+    const targetStop = PLATABUS_NETWORK.stops[liveWalkTargetStopIdx];
+    if (!targetStop) return;
+
+    const anchor = liveWalkAnchorRef.current;
+    const distFromAnchor = anchor
+      ? haversineMeters([anchor.lat, anchor.lng], [userLocation.lat, userLocation.lng])
+      : Infinity;
+    if (anchor && anchor.stopIdx === liveWalkTargetStopIdx && distFromAnchor < 20) {
+      return;
+    }
+
+    const fromPt: [number, number] = [userLocation.lat, userLocation.lng];
+    liveWalkAnchorRef.current = {
+      lat: userLocation.lat,
+      lng: userLocation.lng,
+      stopIdx: liveWalkTargetStopIdx,
+    };
+
+    // Immediately show street-aligned orthogonal fallback while OSRM responds (never diagonal!)
+    setLiveWalkRoute(buildOrthogonalWalkFallback(fromPt, targetStop.ll, targetStop.name));
+
+    const reqId = ++liveWalkReqRef.current;
+    void fetchStreetWalkingRoute(fromPt, targetStop.ll, targetStop.name).then((res) => {
+      if (liveWalkReqRef.current === reqId) {
+        setLiveWalkRoute(res);
+      }
+    });
+  }, [gpsLiveActive, userLocation?.lat, userLocation?.lng, liveWalkTargetStopIdx]);
+
+  // Reset tripStarted when active plan changes to a different destination
+  useEffect(() => {
+    if (!activePlan) setTripStarted(false);
+  }, [activePlan]);
 
   const handleSwitchToNearbyOption = (stopIdx: number) => {
     setOriginStopIdx(stopIdx);
@@ -990,6 +1042,19 @@ export default function App() {
 
   const handleSpeakLiveGps = () => {
     if (liveGuidance) {
+      const isWalking =
+        liveGuidance.stage === 'walk_to_stop' ||
+        liveGuidance.stage === 'walk_transfer' ||
+        liveGuidance.stage === 'walk_to_dest';
+      if (isWalking && liveWalkRoute && liveWalkRoute.steps.length > 0) {
+        const first = liveWalkRoute.steps[0];
+        const second = liveWalkRoute.steps[1];
+        const spoken = second
+          ? `${first.instruction}, ${formatDistance(first.distanceMeters)}. Luego ${second.instruction}.`
+          : `${first.instruction}, ${formatDistance(first.distanceMeters)}.`;
+        handleSpeak(spoken, 'live-gps');
+        return;
+      }
       handleSpeak(liveGuidance.speechText, 'live-gps');
     } else if (nearbyLiveStops[0]) {
       const top = nearbyLiveStops[0];
@@ -1863,8 +1928,11 @@ export default function App() {
               gpsSource={gpsSource}
               gpsSimPlaying={gpsSimPlaying}
               gpsMoving={gpsMoving}
+              tripStarted={tripStarted}
               gpsVoiceEnabled={gpsVoiceEnabled}
               liveGuidance={liveGuidance}
+              liveWalkSteps={liveWalkRoute?.steps ?? []}
+              liveWalkSource={liveWalkRoute?.streetSource ?? null}
               nearbyLiveStops={nearbyLiveStops}
               towardDestOptions={towardDestOptions}
               onSwitchToNearbyOption={handleSwitchToNearbyOption}
@@ -2049,7 +2117,7 @@ export default function App() {
             gpsLiveActive={gpsLiveActive}
             gpsBusy={gpsBusy}
             gpsFollowUser={gpsFollowUser}
-            liveWalkTargetCoords={liveWalkTargetCoords}
+            liveWalkPath={liveWalkRoute?.path ?? null}
             onUserDragMap={() => setGpsFollowUser(false)}
             onRecenterGps={() => setGpsFollowUser(true)}
             onToggleLiveGps={handleToggleLiveGps}
@@ -2058,6 +2126,9 @@ export default function App() {
                 <LiveGpsCard
                   compact
                   guidance={liveGuidance}
+                  activePlan={activePlan}
+                  walkSteps={liveWalkRoute?.steps ?? []}
+                  walkSource={liveWalkRoute?.streetSource ?? null}
                   nearbyStops={nearbyLiveStops}
                   towardDestOptions={towardDestOptions}
                   destStopName={
@@ -2066,6 +2137,7 @@ export default function App() {
                       : null
                   }
                   isMoving={gpsMoving}
+                  tripStarted={tripStarted}
                   accuracyMeters={
                     typeof userLocation?.accuracy === 'number'
                       ? userLocation.accuracy
@@ -2077,6 +2149,7 @@ export default function App() {
                   canRecalculate={destStopIdx !== null && !!userLocation}
                   originStopIdx={originStopIdx}
                   destStopIdx={destStopIdx}
+                  onStartTrip={handleStartTripNavigation}
                   onToggleVoice={() => setGpsVoiceEnabled((v) => !v)}
                   onSpeakNow={handleSpeakLiveGps}
                   onRecalculate={handleRecalculateFromGps}
