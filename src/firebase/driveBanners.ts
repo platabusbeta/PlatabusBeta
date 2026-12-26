@@ -15,6 +15,11 @@ const EXTENSION_MIME_MAP: Record<string, string> = {
   '.tiff': 'image/tiff',
   '.heic': 'image/heic',
   '.heif': 'image/heif',
+  '.mp4': 'video/mp4',
+  '.m4v': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mov': 'video/quicktime',
+  '.ogv': 'video/ogg',
 };
 
 export interface DriveUploadResult {
@@ -22,6 +27,7 @@ export interface DriveUploadResult {
   imageUrl: string;
   fileName: string;
   sharedPublicly: boolean;
+  isVideo?: boolean;
   shareWarning?: string;
 }
 
@@ -44,8 +50,26 @@ export function inferImageMimeType(file: Pick<File, 'name' | 'type'>): string | 
     return rawType;
   }
   const match = (file.name || '').toLowerCase().match(/\.[a-z0-9]+$/);
-  if (match && EXTENSION_MIME_MAP[match[0]]) {
+  if (match && EXTENSION_MIME_MAP[match[0]]?.startsWith('image/')) {
     return EXTENSION_MIME_MAP[match[0]];
+  }
+  return null;
+}
+
+export function inferBannerMediaMimeType(
+  file: Pick<File, 'name' | 'type'>
+): { mimeType: string; isVideo: boolean } | null {
+  const rawType = (file.type || '').trim().toLowerCase();
+  if (rawType.startsWith('image/')) {
+    return { mimeType: rawType, isVideo: false };
+  }
+  if (rawType.startsWith('video/')) {
+    return { mimeType: rawType, isVideo: true };
+  }
+  const match = (file.name || '').toLowerCase().match(/\.[a-z0-9]+$/);
+  if (match && EXTENSION_MIME_MAP[match[0]]) {
+    const mapped = EXTENSION_MIME_MAP[match[0]];
+    return { mimeType: mapped, isVideo: mapped.startsWith('video/') };
   }
   return null;
 }
@@ -216,15 +240,20 @@ export async function uploadBannerToDrive(
   accessToken: string,
   bannerTitle?: string
 ): Promise<DriveUploadResult> {
-  const mimeType = inferImageMimeType(file);
-  if (!mimeType) {
+  const media = inferBannerMediaMimeType(file);
+  if (!media) {
     throw new Error(
-      'Selecciona una imagen válida (PNG, JPG, WebP, GIF, BMP, AVIF o SVG).'
+      'Selecciona una imagen (PNG, JPG, WebP, GIF, AVIF) o un video (MP4, WebM, MOV).'
     );
   }
-  const MAX_BYTES = 15 * 1024 * 1024;
+  const { mimeType, isVideo } = media;
+  const MAX_BYTES = isVideo ? 50 * 1024 * 1024 : 15 * 1024 * 1024;
   if (file.size > MAX_BYTES) {
-    throw new Error('La imagen supera el límite de 15 MB.');
+    throw new Error(
+      isVideo
+        ? 'El video supera el límite de 50 MB.'
+        : 'La imagen supera el límite de 15 MB.'
+    );
   }
   if (file.size === 0) {
     throw new Error('El archivo seleccionado está vacío.');
@@ -299,9 +328,12 @@ export async function uploadBannerToDrive(
 
   return {
     fileId: uploaded.id,
-    imageUrl: buildPrimaryDriveImageUrl(uploaded.id),
+    imageUrl: isVideo
+      ? `https://drive.google.com/file/d/${encodeURIComponent(uploaded.id)}/preview`
+      : buildPrimaryDriveImageUrl(uploaded.id),
     fileName: uploaded.name || safeName,
     sharedPublicly,
+    isVideo,
     shareWarning,
   };
 }

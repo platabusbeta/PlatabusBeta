@@ -80,6 +80,11 @@ import {
   selectRoutesByPreset,
   toggleRouteSelection,
 } from '../utils/routeSelection';
+import {
+  isExternalPseudoDriveId,
+  parseBannerMedia,
+  parseVideoLinkInput,
+} from '../utils/bannerMedia';
 import { normalizeText } from '../utils/routing';
 
 interface AdminPanelProps {
@@ -243,6 +248,17 @@ function AdminBannerThumb({ banner }: { banner: BannerRecord }) {
   }, [candidates]);
 
   const currentSrc = candidates[idx];
+  const media = parseBannerMedia(banner);
+
+  if (media.isVideo && (failed || !currentSrc || media.kind === 'direct_video')) {
+    return (
+      <div className="rounded-xl overflow-hidden border border-[#E2EAEA] dark:border-[#1E3240] bg-[#0B1F2E] text-white px-3 py-4 flex items-center justify-center gap-2 text-xs font-semibold">
+        <span className="px-2 py-0.5 rounded bg-teal-600 text-[10px] font-bold">VIDEO 9:16</span>
+        <span className="truncate">{media.displayTitle}</span>
+      </div>
+    );
+  }
+
   if (failed || !currentSrc) {
     return (
       <div className="rounded-xl border border-amber-200 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 px-3 py-3 text-[11px] text-amber-900 dark:text-amber-200 space-y-1">
@@ -252,7 +268,7 @@ function AdminBannerThumb({ banner }: { banner: BannerRecord }) {
         <div>
           Ábrela en Drive y cambia el acceso a &ldquo;Cualquier persona con el enlace&rdquo; (Lector) para que sea visible aquí y en el sitio público.
         </div>
-        {banner.driveFileId && (
+        {banner.driveFileId && !isExternalPseudoDriveId(banner.driveFileId) && (
           <a
             href={`https://drive.google.com/file/d/${encodeURIComponent(banner.driveFileId)}/view`}
             target="_blank"
@@ -268,9 +284,9 @@ function AdminBannerThumb({ banner }: { banner: BannerRecord }) {
   }
 
   return (
-    <div className="rounded-xl overflow-hidden border border-[#E2EAEA] dark:border-[#1E3240] bg-[#F4F7F7] dark:bg-[#07121A]">
+    <div className="relative rounded-xl overflow-hidden border border-[#E2EAEA] dark:border-[#1E3240] bg-[#0B1F2E] w-[96px] aspect-[9/16] mx-auto">
       <img
-        src={currentSrc}
+        src={media.posterCandidates[idx] ?? currentSrc}
         alt={banner.altText || banner.title}
         referrerPolicy="no-referrer"
         onError={() => {
@@ -280,8 +296,11 @@ function AdminBannerThumb({ banner }: { banner: BannerRecord }) {
             setFailed(true);
           }
         }}
-        className="block w-full h-auto max-h-40 object-contain mx-auto"
+        className="block w-full h-full object-cover"
       />
+      <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/70 text-[9px] font-bold text-white">
+        {media.isVideo ? 'VIDEO' : '9:16'}
+      </span>
     </div>
   );
 }
@@ -349,11 +368,13 @@ export function AdminPanel({
   const [sugNotesDraft, setSugNotesDraft] = useState<Record<string, string>>({});
   const [confirmDeleteSugId, setConfirmDeleteSugId] = useState<string | null>(null);
 
-  // Banners (Google Drive) state
+  // Banners / 9:16 Posters & Videos state
   const bannerFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [bannerMode, setBannerMode] = useState<'drive' | 'video_link'>('drive');
   const [bannerTitle, setBannerTitle] = useState('');
   const [bannerAltText, setBannerAltText] = useState('');
   const [bannerLinkUrl, setBannerLinkUrl] = useState('');
+  const [bannerVideoUrl, setBannerVideoUrl] = useState('');
   const [bannerOrder, setBannerOrder] = useState<number>(0);
   const [bannerFile, setBannerFile] = useState<File | null>(null);
   const [bannerPreviewUrl, setBannerPreviewUrl] = useState<string | null>(null);
@@ -1004,15 +1025,62 @@ export function AdminPanel({
 
   const handleUploadBannerSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!bannerFile) {
-      const msg = 'Selecciona una imagen de tu dispositivo para subir el banner.';
+    const cleanTitle = bannerTitle.trim();
+    if (cleanTitle.length < 2) {
+      const msg = 'Escribe un título de al menos 2 caracteres.';
       setFeedback({ type: 'err', text: msg });
       setBannerFeedback({ type: 'err', text: msg });
       return;
     }
-    const cleanTitle = bannerTitle.trim();
-    if (cleanTitle.length < 2) {
-      const msg = 'Escribe un título de al menos 2 caracteres para el banner.';
+
+    const clampedOrder = Number.isFinite(bannerOrder)
+      ? Math.max(0, Math.min(1000, Math.round(bannerOrder)))
+      : banners.length;
+
+    // Mode 1: Direct video URL (YouTube Shorts, YouTube, Drive video, or MP4)
+    if (bannerMode === 'video_link') {
+      const parsedVideo = parseVideoLinkInput(bannerVideoUrl);
+      if (!parsedVideo.ok) {
+        setFeedback({ type: 'err', text: parsedVideo.error });
+        setBannerFeedback({ type: 'err', text: parsedVideo.error });
+        return;
+      }
+      setUploadingBanner(true);
+      setFeedback(null);
+      setBannerFeedback(null);
+      setBannerUploadStep('Publicando video...');
+      try {
+        await createBannerRecord({
+          title: cleanTitle,
+          driveFileId: parsedVideo.driveFileId,
+          imageUrl: parsedVideo.imageUrl,
+          altText: `${parsedVideo.altPrefix}${bannerAltText.trim() || cleanTitle}`.slice(0, 200),
+          linkUrl: parsedVideo.linkUrl,
+          active: true,
+          displayOrder: clampedOrder,
+        });
+        setBannerTitle('');
+        setBannerAltText('');
+        setBannerLinkUrl('');
+        setBannerVideoUrl('');
+        setBannerOrder(Math.min(1000, banners.length + 1));
+        const msg = 'Video publicado en la galería vertical 9:16.';
+        setFeedback({ type: 'ok', text: msg });
+        setBannerFeedback({ type: 'ok', text: msg });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'No se pudo publicar el video.';
+        setFeedback({ type: 'err', text: msg });
+        setBannerFeedback({ type: 'err', text: msg });
+      } finally {
+        setUploadingBanner(false);
+        setBannerUploadStep(null);
+      }
+      return;
+    }
+
+    // Mode 2: Upload 9:16 image poster or video file to Google Drive
+    if (!bannerFile) {
+      const msg = 'Selecciona una imagen 9:16 o un video MP4/WebM/MOV para subir.';
       setFeedback({ type: 'err', text: msg });
       setBannerFeedback({ type: 'err', text: msg });
       return;
@@ -1027,28 +1095,25 @@ export function AdminPanel({
     if (!token) {
       setDriveConnected(false);
       const msg =
-        'Primero conecta tu cuenta de Google Drive para subir y guardar el banner.';
+        'Primero conecta tu cuenta de Google Drive para subir y guardar el archivo.';
       setFeedback({ type: 'err', text: msg });
       setBannerFeedback({ type: 'err', text: msg, needsDriveAuth: true });
       return;
     }
 
-    const clampedOrder = Number.isFinite(bannerOrder)
-      ? Math.max(0, Math.min(1000, Math.round(bannerOrder)))
-      : banners.length;
-
     setUploadingBanner(true);
     setFeedback(null);
     setBannerFeedback(null);
-    setBannerUploadStep('1/2 Subiendo imagen a Google Drive...');
+    setBannerUploadStep('1/2 Subiendo archivo a Google Drive...');
     try {
       const uploaded = await uploadBannerToDrive(bannerFile, token, cleanTitle);
       setBannerUploadStep('2/2 Publicando en el sitio...');
+      const altPrefix = uploaded.isVideo ? '[VIDEO] ' : '';
       await createBannerRecord({
         title: cleanTitle,
         driveFileId: uploaded.fileId,
         imageUrl: uploaded.imageUrl,
-        altText: (bannerAltText.trim() || cleanTitle).slice(0, 200),
+        altText: `${altPrefix}${bannerAltText.trim() || cleanTitle}`.slice(0, 200),
         linkUrl: linkCheck.value,
         active: true,
         displayOrder: clampedOrder,
@@ -1060,15 +1125,16 @@ export function AdminPanel({
       setBannerLinkUrl('');
       setBannerOrder(Math.min(1000, banners.length + 1));
 
+      const kindLabel = uploaded.isVideo ? 'Video' : 'Poster 9:16';
       if (uploaded.shareWarning) {
-        setFeedback({ type: 'ok', text: 'Banner subido y publicado (requiere revisar permiso público en Drive).' });
+        setFeedback({ type: 'ok', text: `${kindLabel} subido y publicado (requiere revisar permiso público en Drive).` });
         setBannerFeedback({
           type: 'warn',
-          text: `Banner guardado y publicado. ${uploaded.shareWarning}`,
+          text: `${kindLabel} guardado y publicado. ${uploaded.shareWarning}`,
           driveFileId: uploaded.fileId,
         });
       } else {
-        const msg = 'Banner subido a Google Drive y publicado debajo de los avisos en vivo.';
+        const msg = `${kindLabel} subido a Google Drive y publicado en la galería vertical 9:16.`;
         setFeedback({ type: 'ok', text: msg });
         setBannerFeedback({ type: 'ok', text: msg, driveFileId: uploaded.fileId });
       }
@@ -1077,7 +1143,7 @@ export function AdminPanel({
       if (isAuthErr) {
         setDriveConnected(false);
       }
-      const msg = err instanceof Error ? err.message : 'No se pudo subir el banner.';
+      const msg = err instanceof Error ? err.message : 'No se pudo subir el archivo.';
       setFeedback({ type: 'err', text: msg });
       setBannerFeedback({ type: 'err', text: msg, needsDriveAuth: isAuthErr });
     } finally {
@@ -1165,7 +1231,9 @@ export function AdminPanel({
     let driveNote = '';
     const token = getDriveAccessToken();
     try {
-      if (token && banner.driveFileId) {
+      const hasRealDriveFile =
+        Boolean(banner.driveFileId) && !isExternalPseudoDriveId(banner.driveFileId);
+      if (token && hasRealDriveFile) {
         try {
           driveRemoved = await deleteBannerFromDrive(banner.driveFileId, token);
         } catch (driveErr) {
@@ -1176,7 +1244,7 @@ export function AdminPanel({
             driveNote = ' (no se pudo borrar la copia en Drive).';
           }
         }
-      } else if (banner.driveFileId) {
+      } else if (hasRealDriveFile) {
         driveNote = ' (conecta Drive si también deseas borrar la copia almacenada allí).';
       }
       await deleteBannerRecord(banner.id);
@@ -1352,7 +1420,7 @@ export function AdminPanel({
             ['resumen', `Resumen (${stats.totalRoutes})`],
             ['corrida', 'Corridas'],
             ['avisos', `Avisos (${stats.activeAlertsCount})`],
-            ['banners', `Banners (${activeBannersCount})`],
+            ['banners', `Posters y Videos (${activeBannersCount})`],
             ['sugerencias', `Buzón (${stats.pendingSuggestionsCount})`],
           ] as const
         ).map(([key, label]) => (
@@ -2299,10 +2367,10 @@ export function AdminPanel({
               <div>
                 <h3 className="text-sm font-bold text-[#0B1F2E] dark:text-white flex items-center gap-1.5">
                   <ImageIcon className="w-4 h-4 text-[#00736B] dark:text-teal-400" />
-                  Banners en Google Drive
+                  Posters 9:16 y Videos
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Sube imágenes de cualquier tamaño o proporción. Se guardan en tu carpeta &ldquo;PlataBús Banners&rdquo; de Drive y aparecen justo debajo de los avisos en vivo.
+                  Sube posters verticales (9:16) o videos a Google Drive, o pega un enlace de YouTube Shorts / YouTube / MP4.
                 </p>
               </div>
               {onConnectGoogleDrive && (
@@ -2326,9 +2394,34 @@ export function AdminPanel({
               )}
             </div>
 
-            {!driveConnected && (
+            <div className="inline-flex items-center gap-1 bg-[#F4F7F7] dark:bg-[#10202D] p-1 rounded-xl border border-[#E2EAEA] dark:border-[#1E3240]">
+              {(
+                [
+                  ['drive', 'Subir archivo (Drive)'],
+                  ['video_link', 'Enlace de video'],
+                ] as const
+              ).map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => {
+                    setBannerMode(mode);
+                    setBannerFeedback(null);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                    bannerMode === mode
+                      ? 'bg-[#00736B] text-white'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-[#0B1F2E] dark:hover:text-white'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {bannerMode === 'drive' && !driveConnected && (
               <div className="rounded-xl border border-amber-200 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
-                Conecta tu cuenta de Google Drive para poder subir nuevas imágenes o borrar archivos desde Drive. Los banners ya publicados siguen visibles para todos los usuarios.
+                Conecta tu cuenta de Google Drive para subir posters 9:16 o videos. Si usas un enlace de YouTube Shorts o MP4 no necesitas conectar Drive.
               </div>
             )}
 
@@ -2340,7 +2433,7 @@ export function AdminPanel({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                    Título del banner
+                    Título
                   </label>
                   <input
                     type="text"
@@ -2349,58 +2442,90 @@ export function AdminPanel({
                     maxLength={120}
                     value={bannerTitle}
                     onChange={(e) => setBannerTitle(e.target.value)}
-                    placeholder="Ej. Aviso ruta Tacoaleche"
+                    placeholder="Ej. Nuevos horarios TR1"
                     className="w-full px-3 py-1.5 text-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl bg-white dark:bg-[#07121A] text-[#0B1F2E] dark:text-white"
                   />
                 </div>
+                {bannerMode === 'drive' ? (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                      Enlace opcional (https://...)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="url"
+                      maxLength={500}
+                      value={bannerLinkUrl}
+                      onChange={(e) => setBannerLinkUrl(e.target.value)}
+                      placeholder="https://..."
+                      className="w-full px-3 py-1.5 text-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl bg-white dark:bg-[#07121A] text-[#0B1F2E] dark:text-white"
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                      Orden
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={1000}
+                      value={bannerOrder}
+                      onChange={(e) => setBannerOrder(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-full px-3 py-1.5 text-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl bg-white dark:bg-[#07121A] text-[#0B1F2E] dark:text-white"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {bannerMode === 'drive' ? (
+                <div className="grid grid-cols-1 sm:grid-cols-[1fr_110px] gap-2.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                      Imagen 9:16 (máx. 15 MB) o Video MP4/WebM/MOV (máx. 50 MB)
+                    </label>
+                    <input
+                      ref={bannerFileInputRef}
+                      type="file"
+                      accept="image/*,video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.png,.jpg,.jpeg,.webp,.gif,.avif"
+                      onChange={(e) => handlePickBannerFile(e.target.files?.[0] ?? null)}
+                      className="w-full text-xs text-slate-700 dark:text-slate-200 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:bg-[#EDF2F2] dark:file:bg-[#10202D] file:text-[#0B1F2E] dark:file:text-white file:font-semibold file:cursor-pointer border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl p-1 bg-white dark:bg-[#07121A]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                      Orden
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={1000}
+                      value={bannerOrder}
+                      onChange={(e) => setBannerOrder(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-full px-3 py-1.5 text-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl bg-white dark:bg-[#07121A] text-[#0B1F2E] dark:text-white"
+                    />
+                  </div>
+                </div>
+              ) : (
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                    Enlace opcional (https://...)
+                    URL del video (YouTube Shorts, YouTube, Google Drive o .mp4)
                   </label>
                   <input
-                    type="text"
-                    inputMode="url"
+                    type="url"
                     maxLength={500}
-                    value={bannerLinkUrl}
-                    onChange={(e) => setBannerLinkUrl(e.target.value)}
-                    placeholder="https://..."
+                    value={bannerVideoUrl}
+                    onChange={(e) => setBannerVideoUrl(e.target.value)}
+                    placeholder="https://youtube.com/shorts/... o https://drive.google.com/file/d/..."
                     className="w-full px-3 py-1.5 text-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl bg-white dark:bg-[#07121A] text-[#0B1F2E] dark:text-white"
                   />
                 </div>
-              </div>
+              )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-[1fr_110px] gap-2.5">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                    Imagen (cualquier tamaño, máx. 15 MB)
-                  </label>
-                  <input
-                    ref={bannerFileInputRef}
-                    type="file"
-                    accept="image/*,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.svg"
-                    onChange={(e) => handlePickBannerFile(e.target.files?.[0] ?? null)}
-                    className="w-full text-xs text-slate-700 dark:text-slate-200 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:bg-[#EDF2F2] dark:file:bg-[#10202D] file:text-[#0B1F2E] dark:file:text-white file:font-semibold file:cursor-pointer border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl p-1 bg-white dark:bg-[#07121A]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                    Orden
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={1000}
-                    value={bannerOrder}
-                    onChange={(e) => setBannerOrder(Math.max(0, Number(e.target.value) || 0))}
-                    className="w-full px-3 py-1.5 text-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl bg-white dark:bg-[#07121A] text-[#0B1F2E] dark:text-white"
-                  />
-                </div>
-              </div>
-
-              {bannerPreviewUrl && (
+              {bannerMode === 'drive' && bannerPreviewUrl && (
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                    <span>Vista previa (respeta proporción original)</span>
+                    <span>Vista previa vertical (9:16)</span>
                     <button
                       type="button"
                       onClick={() => {
@@ -2409,15 +2534,25 @@ export function AdminPanel({
                       }}
                       className="text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
                     >
-                      Quitar imagen
+                      Quitar archivo
                     </button>
                   </div>
-                  <div className="rounded-2xl overflow-hidden border border-[#E2EAEA] dark:border-[#1E3240] bg-white dark:bg-[#07121A]">
-                    <img
-                      src={bannerPreviewUrl}
-                      alt={bannerTitle || 'Vista previa del banner'}
-                      className="block w-full h-auto object-contain"
-                    />
+                  <div className="rounded-2xl overflow-hidden border border-[#E2EAEA] dark:border-[#1E3240] bg-black w-[160px] aspect-[9/16] mx-auto">
+                    {bannerFile?.type.startsWith('video/') ? (
+                      <video
+                        src={bannerPreviewUrl}
+                        controls
+                        muted
+                        playsInline
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <img
+                        src={bannerPreviewUrl}
+                        alt={bannerTitle || 'Vista previa 9:16'}
+                        className="block w-full h-full object-cover"
+                      />
+                    )}
                   </div>
                 </div>
               )}
@@ -2446,7 +2581,7 @@ export function AdminPanel({
                         {connectingDrive ? 'Conectando...' : 'Conectar Google Drive'}
                       </button>
                     )}
-                    {bannerFeedback.driveFileId && (
+                    {bannerFeedback.driveFileId && !isExternalPseudoDriveId(bannerFeedback.driveFileId) && (
                       <a
                         href={`https://drive.google.com/file/d/${encodeURIComponent(bannerFeedback.driveFileId)}/view`}
                         target="_blank"
@@ -2463,24 +2598,29 @@ export function AdminPanel({
 
               <button
                 type="submit"
-                disabled={uploadingBanner || !bannerFile}
+                disabled={
+                  uploadingBanner ||
+                  (bannerMode === 'drive' ? !bannerFile : !bannerVideoUrl.trim())
+                }
                 className="w-full py-2 px-4 rounded-xl bg-[#00736B] hover:bg-[#005F58] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 <UploadCloud className="w-4 h-4" />
                 {uploadingBanner
-                  ? bannerUploadStep || 'Subiendo a Google Drive...'
-                  : 'Subir y publicar banner'}
+                  ? bannerUploadStep || 'Publicando...'
+                  : bannerMode === 'drive'
+                    ? 'Subir y publicar en 9:16'
+                    : 'Publicar video en 9:16'}
               </button>
             </form>
           </div>
 
           <div className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-4 space-y-2.5">
             <h3 className="text-sm font-bold text-[#0B1F2E] dark:text-white">
-              Banners publicados ({banners.length})
+              Posters y videos publicados ({banners.length})
             </h3>
             {banners.length === 0 ? (
               <p className="text-xs text-slate-500 dark:text-slate-400 py-4 text-center">
-                Aún no has agregado banners. Sube una imagen arriba para mostrarla debajo de los avisos en vivo.
+                Aún no has agregado posters ni videos. Sube uno arriba para mostrarlo en la galería 9:16.
               </p>
             ) : (
               <div className="space-y-2.5">
@@ -2597,7 +2737,7 @@ export function AdminPanel({
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                             </button>
-                            {b.driveFileId && (
+                            {b.driveFileId && !isExternalPseudoDriveId(b.driveFileId) && (
                               <a
                                 href={`https://drive.google.com/file/d/${encodeURIComponent(b.driveFileId)}/view`}
                                 target="_blank"

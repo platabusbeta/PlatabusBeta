@@ -946,7 +946,7 @@ export default function App() {
       stopGpsWatch();
       setGpsMoving(false);
       lastRealPosRef.current = null;
-      setGpsMessage('GPS en vivo detenido.');
+      setGpsMessage(null);
       return;
     }
 
@@ -956,6 +956,12 @@ export default function App() {
     lastAcceptedTimeRef.current = 0;
     lastRealPosRef.current = null;
     lastGpsSpeechKeyRef.current = null;
+
+    window.setTimeout(() => {
+      document
+        .getElementById('transit-map-section')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
 
     if (!navigator.geolocation) {
       if (!userLocation) {
@@ -979,6 +985,19 @@ export default function App() {
     }
     startRealGpsWatch(keepCurrentLoc);
   }, [gpsLiveActive, userLocation, stopGpsWatch, startRealGpsWatch]);
+
+  const handleEndTrip = useCallback(() => {
+    stopGpsWatch();
+    handleStopSpeaking();
+    setGpsMoving(false);
+    setGpsMessage(null);
+    setActivePlan(null);
+    setGuidedTripOpen(false);
+    setPickTarget(null);
+    lastRealPosRef.current = null;
+    simStepIdxRef.current = 0;
+    simWaypointsRef.current = [];
+  }, [stopGpsWatch, handleStopSpeaking]);
 
   const handleStartTripNavigation = useCallback(() => {
     if (!activePlan) return;
@@ -1526,7 +1545,7 @@ export default function App() {
             className="min-w-0 shrink flex flex-col items-start justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00736B]/40 rounded-lg py-0.5"
           >
             <h1 className="sr-only">PlataBús · Página Ciudadana</h1>
-            <div className="flex items-center">
+            <div className="flex items-center gap-1.5">
               <img
                 src="/assets/aistudio/platabus_wordmark_clean.png"
                 alt="PlataBús"
@@ -1537,6 +1556,9 @@ export default function App() {
                 alt="PlataBús"
                 className="h-[18px] sm:h-[21px] w-auto object-contain object-left hidden dark:block invert brightness-200"
               />
+              <span className="px-1.5 py-0.5 rounded-md bg-[#00736B] dark:bg-teal-500/25 border border-[#00736B]/20 dark:border-teal-400/50 text-white dark:text-teal-200 text-[10px] font-extrabold leading-none tracking-wider shrink-0">
+                V3
+              </span>
             </div>
             <span className="text-[10px] sm:text-[11px] font-semibold leading-none tracking-wide text-[#00736B] dark:text-teal-300 mt-1 whitespace-nowrap">
               Página Ciudadana
@@ -2084,11 +2106,14 @@ export default function App() {
       <main
         className={`flex-1 w-full mx-auto px-2 sm:px-6 ${
           activeTab === 'planner'
-            ? 'max-w-[1480px] py-2 sm:py-3.5 grid grid-cols-1 lg:grid-cols-[440px_1fr] gap-3 sm:gap-5 items-start'
+            ? gpsLiveActive
+              ? 'max-w-[1480px] py-2 sm:py-3.5 grid grid-cols-1 gap-3 items-start'
+              : 'max-w-[1480px] py-2 sm:py-3.5 grid grid-cols-1 lg:grid-cols-[440px_1fr] gap-3 sm:gap-5 items-start'
             : 'max-w-4xl py-3 sm:py-4'
         }`}
       >
-        {/* Left Workspace Column (or Centered Single Column outside Planner) */}
+        {/* Left Workspace Column (hidden while GPS mode is active on Planner) */}
+        {!(activeTab === 'planner' && gpsLiveActive) && (
         <section
           key={activeTab}
           className={`platabus-panel-in space-y-3 min-w-0 ${
@@ -2301,6 +2326,7 @@ export default function App() {
             </Suspense>
           )}
         </section>
+        )}
 
         {/* Right Map & Layer Control Column (Planner only) */}
         {activeTab === 'planner' && (
@@ -2363,6 +2389,7 @@ export default function App() {
                   onRecalculate={handleRecalculateFromGps}
                   onToggleSim={handleToggleGpsSim}
                   onStopGps={handleToggleLiveGps}
+                  onEndTrip={handleEndTrip}
                   onSelectOriginStop={handleSelectOriginSmart}
                   onSelectDestStop={handleSelectDestSmart}
                   onSwitchToOption={handleSwitchToNearbyOption}
@@ -2728,11 +2755,13 @@ export default function App() {
         )}
       </main>
 
-      {/* Dynamic Interactive SaaS Discovery Bar (Planner only) */}
+      {/* 9:16 Vertical Posters & Videos Section (Planner only) */}
       {activeTab === 'planner' && (
       <DynamicHighlightsBar
         totalRoutes={ROUTE_CATALOG.length}
         totalStops={PLATABUS_NETWORK.stops.length}
+        mediaItems={activeBanners}
+        isAdmin={isAdmin}
         onQuickTrip={(originCode, destCode) => {
           const origIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === originCode);
           const destIdx = PLATABUS_NETWORK.stops.findIndex((s) => s.code === destCode);
@@ -2743,11 +2772,6 @@ export default function App() {
           setSelectedRouteCode(null);
           setFocusTarget(null);
           handleCalculateTrip(origIdx, destIdx);
-          window.setTimeout(() => scrollToTransitMap(), 80);
-        }}
-        onPreviewRoute={(routeCode) => {
-          setActiveTab('planner');
-          handleQuickPreviewRoute(routeCode);
           window.setTimeout(() => scrollToTransitMap(), 80);
         }}
         onExploreAllRoutes={() => {
@@ -2761,6 +2785,10 @@ export default function App() {
         }}
         onOpenTutorial={() => {
           setActiveTab('tutorial');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        onOpenAdminMedia={() => {
+          setActiveTab('admin');
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
       />

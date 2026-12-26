@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { buildDriveImageUrls } from '../firebase/driveBanners';
 import { BannerRecord } from '../types/transit';
+import { parseBannerMedia } from '../utils/bannerMedia';
 
 interface BannerStripProps {
   banners: BannerRecord[];
@@ -64,10 +65,11 @@ function BannerImage({ banner }: { banner: BannerRecord }) {
 }
 
 export function BannerStrip({ banners }: BannerStripProps) {
+  const imageBanners = banners.filter((b) => !parseBannerMedia(b).isVideo);
   const [activeIdx, setActiveIdx] = useState(0);
   const [paused, setPaused] = useState(false);
 
-  const safeLen = banners.length;
+  const safeLen = imageBanners.length;
   const currentIdx = safeLen > 0 ? activeIdx % safeLen : 0;
 
   useEffect(() => {
@@ -80,7 +82,7 @@ export function BannerStrip({ banners }: BannerStripProps) {
 
   if (safeLen === 0) return null;
 
-  const current = banners[currentIdx];
+  const current = imageBanners[currentIdx];
 
   return (
     <section
@@ -111,7 +113,7 @@ export function BannerStrip({ banners }: BannerStripProps) {
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
             <div className="absolute bottom-2 left-1/2 -translate-x-1/2 px-2 py-1 rounded-full bg-[#0B1F2E]/55 backdrop-blur-xs flex items-center gap-1.5">
-              {banners.map((b, i) => (
+              {imageBanners.map((b, i) => (
                 <button
                   key={b.id}
                   type="button"
