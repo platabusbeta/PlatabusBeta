@@ -718,3 +718,45 @@ export function shouldAcceptGpsFix({
   }
   return { accept: true, nextBestAccuracy: bestAccuracy };
 }
+
+// Service area covering Zacatecas–Guadalupe, Morelos, Calera/Aeropuerto (ZCL), Tacoaleche, and Trancoso
+export const GPS_SERVICE_AREA_BOUNDS = {
+  south: 22.62,
+  north: 22.99,
+  west: -102.79,
+  east: -102.28,
+} as const;
+
+export function isInsideServiceArea(lat: number, lng: number): boolean {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+  return (
+    lat >= GPS_SERVICE_AREA_BOUNDS.south &&
+    lat <= GPS_SERVICE_AREA_BOUNDS.north &&
+    lng >= GPS_SERVICE_AREA_BOUNDS.west &&
+    lng <= GPS_SERVICE_AREA_BOUNDS.east
+  );
+}
+
+export function isGpsTimestampFresh(
+  timestampMs: number | undefined,
+  nowMs: number,
+  maxAgeMs = 30000
+): boolean {
+  if (typeof timestampMs !== 'number' || !Number.isFinite(timestampMs)) return true;
+  return nowMs - timestampMs <= maxAgeMs;
+}
+
+/**
+ * Only trust movement-derived compass bearing when GPS accuracy is tight enough
+ * that stationary jitter cannot point the direction cone to a wrong street.
+ */
+export function shouldComputeDerivedHeading(
+  movedMeters: number,
+  accuracyMeters: number
+): boolean {
+  if (!Number.isFinite(movedMeters) || movedMeters < 10) return false;
+  if (!Number.isFinite(accuracyMeters) || accuracyMeters <= 0) return movedMeters >= 12;
+  if (accuracyMeters > 65) return false;
+  return movedMeters >= Math.max(10, accuracyMeters * 0.55);
+}
+

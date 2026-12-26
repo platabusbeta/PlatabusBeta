@@ -137,3 +137,29 @@ test('shouldAcceptGpsFix rejects sudden coarse jumps but recovers after 15s', as
   assert.equal(sharper.accept, true);
   assert.equal(sharper.nextBestAccuracy, 8);
 });
+
+test('isInsideServiceArea accepts Zacatecas-Guadalupe and rejects distant ISP/city locations', async () => {
+  const { isInsideServiceArea } = await import('./liveGps.ts');
+  assert.equal(isInsideServiceArea(22.768, -102.573), true); // Zacatecas
+  assert.equal(isInsideServiceArea(22.748, -102.519), true); // Guadalupe
+  assert.equal(isInsideServiceArea(22.897, -102.687), true); // Aeropuerto ZCL
+  assert.equal(isInsideServiceArea(21.885, -102.291), false); // Aguascalientes
+  assert.equal(isInsideServiceArea(19.432, -99.133), false); // CDMX
+});
+
+test('isGpsTimestampFresh rejects stale cached fixes older than 30s', async () => {
+  const { isGpsTimestampFresh } = await import('./liveGps.ts');
+  const now = 1_700_000_000_000;
+  assert.equal(isGpsTimestampFresh(now - 5_000, now), true);
+  assert.equal(isGpsTimestampFresh(now - 45_000, now), false);
+});
+
+test('shouldComputeDerivedHeading blocks wrong-direction cone on noisy GPS jitter', async () => {
+  const { shouldComputeDerivedHeading } = await import('./liveGps.ts');
+  // 18m jump with 120m coarse accuracy is noise, NOT real heading
+  assert.equal(shouldComputeDerivedHeading(18, 120), false);
+  // 6m jitter with 10m accuracy is too small to derive reliable heading
+  assert.equal(shouldComputeDerivedHeading(6, 10), false);
+  // 14m real walk with 12m accuracy IS reliable
+  assert.equal(shouldComputeDerivedHeading(14, 12), true);
+});

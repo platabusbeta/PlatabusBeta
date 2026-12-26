@@ -392,7 +392,7 @@ export function LiveGpsCard({
           {accQuality?.needsManualTip && accuracyMeters !== null && onAdjustMyLocation && (
             <div className="flex items-center justify-between gap-2 text-[10px] text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/60 border border-amber-300/80 dark:border-amber-700 rounded-lg px-2 py-1">
               <span className="leading-snug">
-                GPS aproximado (±{Math.round(accuracyMeters)} m). ¿No es tu esquina?
+                GPS aproximado (±{Math.round(accuracyMeters)} m). Activa «Ubicación precisa» o fija tu esquina.
               </span>
               <button
                 type="button"

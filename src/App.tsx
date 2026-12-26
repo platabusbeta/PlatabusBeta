@@ -93,8 +93,11 @@ import {
   evaluateNearbyBoarding,
   findNearbyOptionsTowardDest,
   GuidanceWaypoint,
+  isGpsTimestampFresh,
+  isInsideServiceArea,
   sampleTripGuidanceWaypoints,
   shouldAcceptGpsFix,
+  shouldComputeDerivedHeading,
 } from './utils/liveGps';
 import {
   findNearestStops,
@@ -238,6 +241,14 @@ export default function App() {
   const lastRealPosRef = useRef<{ lat: number; lng: number; time: number } | null>(null);
   const bestAccuracyRef = useRef<number | null>(null);
   const lastAcceptedTimeRef = useRef<number>(0);
+  const gpsWatchStartTimeRef = useRef<number>(0);
+  const gpsHasFixInSessionRef = useRef<boolean>(false);
+  const pendingCoarseFixRef = useRef<{
+    lat: number;
+    lng: number;
+    accuracy: number;
+  } | null>(null);
+  const coarseFallbackTimerRef = useRef<number | null>(null);
   const gpsSourceRef = useRef<GpsSourceMode>('none');
   gpsSourceRef.current = gpsSource;
   const gpsSimPlayingRef = useRef(false);
@@ -670,6 +681,12 @@ export default function App() {
         setGpsBusy(false);
         const { latitude, longitude, accuracy } = pos.coords;
         const acc = Number.isFinite(accuracy) && accuracy > 0 ? accuracy : undefined;
+        if (!isInsideServiceArea(latitude, longitude)) {
+          setGpsMessage(
+            `El GPS marcó una ubicación fuera de Zacatecas–Guadalupe${acc ? ` (±${Math.round(acc)} m)` : ''}. Activa «Ubicación precisa» o usa "Marcar punto en mapa".`
+          );
+          return;
+        }
         bestAccuracyRef.current = acc ?? null;
         lastAcceptedTimeRef.current = Date.now();
         lastRealPosRef.current = { lat: latitude, lng: longitude, time: Date.now() };
@@ -681,7 +698,7 @@ export default function App() {
         });
         if (acc !== undefined && acc > 80) {
           setGpsMessage(
-            `Señal aproximada (±${Math.round(acc)} m). Si no es tu calle exacta, usa "Marcar punto en mapa".`
+            `Señal aproximada (±${Math.round(acc)} m). Activa «Ubicación precisa» en tu teléfono o usa "Marcar punto en mapa".`
           );
         } else {
           setGpsMessage('Ubicación detectada. Elige una de las paradas más cercanas.');
@@ -702,8 +719,15 @@ export default function App() {
       navigator.geolocation.clearWatch(gpsWatchIdRef.current);
       gpsWatchIdRef.current = null;
     }
+    if (coarseFallbackTimerRef.current !== null) {
+      window.clearTimeout(coarseFallbackTimerRef.current);
+      coarseFallbackTimerRef.current = null;
+    }
+    pendingCoarseFixRef.current = null;
     bestAccuracyRef.current = null;
     lastAcceptedTimeRef.current = 0;
+    gpsWatchStartTimeRef.current = 0;
+    gpsHasFixInSessionRef.current = false;
     lastRealPosRef.current = null;
     setGpsBusy(false);
     setGpsSimPlaying(false);
@@ -718,6 +742,10 @@ export default function App() {
 
   useEffect(() => {
     return () => {
+      if (coarseFallbackTimerRef.current !== null) {
+        window.clearTimeout(coarseFallbackTimerRef.current);
+        coarseFallbackTimerRef.current = null;
+      }
       if (gpsWatchIdRef.current !== null && navigator.geolocation) {
         navigator.geolocation.clearWatch(gpsWatchIdRef.current);
         gpsWatchIdRef.current = null;
@@ -728,20 +756,99 @@ export default function App() {
   const startRealGpsWatch = useCallback((silentFallback: boolean) => {
     if (!navigator.geolocation || gpsWatchIdRef.current !== null) return;
     if (!silentFallback) setGpsBusy(true);
+    gpsWatchStartTimeRef.current = Date.now();
+    gpsHasFixInSessionRef.current = false;
 
     const watchId = navigator.geolocation.watchPosition(
       (pos) => {
         const { latitude, longitude, accuracy, heading } = pos.coords;
-        setGpsBusy(false);
         if (gpsSimPlayingRef.current) return;
 
-        // Filter out sudden coarse cell-tower/Wi-Fi jumps that degrade an accurate GPS lock
         const now = Date.now();
+        const warmupElapsedMs = now - (gpsWatchStartTimeRef.current || now);
+        const incomingAccuracy = Number.isFinite(accuracy) && accuracy > 0 ? accuracy : 0;
+
+        // 1) Ignore stale cached fixes from mobile OS during initial satellite warm-up
+        if (!isGpsTimestampFresh(pos.timestamp, now, 30000) && warmupElapsedMs < 10000) {
+          setGpsMessage('Actualizando tu ubicación GPS... espera un momento.');
+          return;
+        }
+
+        // 2) Reject out-of-area fixes (VPN, ISP, coarse cell tower outside Zacatecas–Guadalupe)
+        //    so the app never clamps to a fake edge street or claims you are near a wrong stop.
+        if (!isInsideServiceArea(latitude, longitude)) {
+          setGpsBusy(false);
+          setGpsMoving(false);
+          setGpsMessage(
+            `El GPS de tu teléfono marcó una ubicación fuera de Zacatecas–Guadalupe${incomingAccuracy > 0 ? ` (±${Math.round(incomingAccuracy)} m)` : ''}. Activa «Ubicación precisa» en Ajustes o toca tu calle en el mapa.`
+          );
+          return;
+        }
+
+        // 3) Hold back ultra-coarse cell-tower fixes (>350 m) during the 12s GPS warm-up
+        //    so the blue dot doesn't jump to another street before satellites lock.
+        if (
+          !gpsHasFixInSessionRef.current &&
+          incomingAccuracy > 350 &&
+          warmupElapsedMs < 12000
+        ) {
+          const prevCoarse = pendingCoarseFixRef.current;
+          if (!prevCoarse || incomingAccuracy < prevCoarse.accuracy) {
+            pendingCoarseFixRef.current = {
+              lat: latitude,
+              lng: longitude,
+              accuracy: incomingAccuracy,
+            };
+          }
+          setGpsBusy(true);
+          setGpsMessage(
+            `Afinando señal GPS satelital (±${Math.round(incomingAccuracy)} m)... sal a cielo abierto o toca Ajustar punto.`
+          );
+          if (coarseFallbackTimerRef.current === null) {
+            coarseFallbackTimerRef.current = window.setTimeout(() => {
+              coarseFallbackTimerRef.current = null;
+              if (gpsHasFixInSessionRef.current || gpsWatchIdRef.current === null) return;
+              const bestCoarse = pendingCoarseFixRef.current;
+              pendingCoarseFixRef.current = null;
+              if (!bestCoarse) return;
+              setGpsBusy(false);
+              gpsHasFixInSessionRef.current = true;
+              bestAccuracyRef.current = bestCoarse.accuracy;
+              lastAcceptedTimeRef.current = Date.now();
+              lastRealPosRef.current = {
+                lat: bestCoarse.lat,
+                lng: bestCoarse.lng,
+                time: Date.now(),
+              };
+              setGpsSource('real');
+              setUserLocation({
+                lat: bestCoarse.lat,
+                lng: bestCoarse.lng,
+                label: 'Ubicación aproximada',
+                accuracy: bestCoarse.accuracy,
+                heading: null,
+                isLive: true,
+              });
+              setGpsMessage(
+                `Tu teléfono solo reportó ubicación aproximada (±${Math.round(bestCoarse.accuracy)} m). Activa «Ubicación precisa» o toca Ajustar punto.`
+              );
+            }, Math.max(1500, 12000 - warmupElapsedMs));
+          }
+          return;
+        }
+
+        if (coarseFallbackTimerRef.current !== null) {
+          window.clearTimeout(coarseFallbackTimerRef.current);
+          coarseFallbackTimerRef.current = null;
+        }
+        pendingCoarseFixRef.current = null;
+        setGpsBusy(false);
+
+        // 4) Filter out sudden coarse cell-tower/Wi-Fi jumps that degrade an accurate GPS lock
         const prev = lastRealPosRef.current;
         const moved = prev
           ? haversineMeters([prev.lat, prev.lng], [latitude, longitude])
           : 0;
-        const incomingAccuracy = Number.isFinite(accuracy) && accuracy > 0 ? accuracy : 0;
         const elapsedSinceAcceptedMs =
           lastAcceptedTimeRef.current > 0 ? now - lastAcceptedTimeRef.current : 0;
         const filter = shouldAcceptGpsFix({
@@ -755,16 +862,22 @@ export default function App() {
         }
         bestAccuracyRef.current = filter.nextBestAccuracy;
         lastAcceptedTimeRef.current = now;
+        gpsHasFixInSessionRef.current = true;
 
-        // Derive real heading & movement status from consecutive accepted GPS fixes
-        let derivedHeading: number | null =
-          heading !== null && Number.isFinite(heading) ? heading : null;
+        // 5) Only derive compass bearing & movement status when accuracy is tight enough
+        //    that stationary jitter cannot rotate the arrow toward another street.
+        const reliableHeading =
+          heading !== null &&
+          Number.isFinite(heading) &&
+          (incomingAccuracy === 0 || incomingAccuracy <= 65);
+        let derivedHeading: number | null = reliableHeading ? heading : null;
         if (prev) {
           const elapsedSec = (now - prev.time) / 1000;
-          if (derivedHeading === null && moved >= 4) {
+          const realMove = shouldComputeDerivedHeading(moved, incomingAccuracy);
+          if (derivedHeading === null && realMove) {
             derivedHeading = computeBearingDeg([prev.lat, prev.lng], [latitude, longitude]);
           }
-          if (moved >= 7 && elapsedSec <= 30) {
+          if (realMove && elapsedSec <= 30) {
             setGpsMoving(true);
             lastRealPosRef.current = { lat: latitude, lng: longitude, time: now };
           } else if (elapsedSec > 20) {
@@ -784,7 +897,11 @@ export default function App() {
           heading: derivedHeading,
           isLive: true,
         });
-        if (incomingAccuracy > 80) {
+        if (incomingAccuracy > 250) {
+          setGpsMessage(
+            `Ubicación aproximada (±${Math.round(incomingAccuracy)} m). Activa «Ubicación precisa» en tu teléfono o toca Ajustar punto.`
+          );
+        } else if (incomingAccuracy > 80) {
           setGpsMessage(
             `Señal GPS aproximada (±${Math.round(incomingAccuracy)} m). Acércate a exterior o toca Ajustar punto.`
           );
@@ -801,7 +918,7 @@ export default function App() {
         if (silentFallback) return;
         if (err.code === err.PERMISSION_DENIED) {
           setGpsMessage(
-            'Tu navegador bloqueó el GPS. Activa el permiso de ubicación o toca "Marcar punto en mapa" para señalar dónde estás.'
+            'Tu navegador bloqueó el GPS. Activa el permiso con «Ubicación precisa» o toca "Marcar punto en mapa".'
           );
         } else {
           setGpsMessage(
@@ -827,6 +944,7 @@ export default function App() {
     setGpsFollowUser(true);
     bestAccuracyRef.current = null;
     lastAcceptedTimeRef.current = 0;
+    lastRealPosRef.current = null;
     lastGpsSpeechKeyRef.current = null;
 
     if (!navigator.geolocation) {
@@ -839,13 +957,17 @@ export default function App() {
       return;
     }
 
-    // Keep user's exact existing real/manual position — never teleport onto the stop!
-    if (!userLocation) {
-      setGpsMessage('Obteniendo tu ubicación exacta... al moverte el punto azul te seguirá en vivo.');
+    // Clear stale simulated preview so real GPS never shows a fake street/address
+    const keepCurrentLoc =
+      !!userLocation && (gpsSourceRef.current === 'real' || gpsSourceRef.current === 'manual');
+    if (!keepCurrentLoc) {
+      setUserLocation(null);
+      setGpsSource('none');
+      setGpsMessage('Buscando señal GPS precisa... espera unos segundos.');
     } else {
       setGpsMessage(null);
     }
-    startRealGpsWatch(!!userLocation);
+    startRealGpsWatch(keepCurrentLoc);
   }, [gpsLiveActive, userLocation, stopGpsWatch, startRealGpsWatch]);
 
   const handleStartTripNavigation = useCallback(() => {
@@ -854,17 +976,23 @@ export default function App() {
     setTripStarted(true);
     setGpsFollowUser(true);
     setGpsSimPlaying(false);
+    bestAccuracyRef.current = null;
+    lastAcceptedTimeRef.current = 0;
+    lastRealPosRef.current = null;
     lastGpsSpeechKeyRef.current = null;
 
-    // Never jump away from the user's real or pinned location!
-    if (userLocation) {
+    // Keep only real or manually pinned location; discard simulated preview coordinates
+    const hasTrustedLoc =
+      !!userLocation && (gpsSourceRef.current === 'real' || gpsSourceRef.current === 'manual');
+    if (hasTrustedLoc) {
       setUserLocation((prev) => (prev ? { ...prev, isLive: true } : prev));
       setGpsMessage(null);
       startRealGpsWatch(true);
     } else if (navigator.geolocation) {
-      setGpsSource('preview');
+      setUserLocation(null);
+      setGpsSource('none');
       setGpsMessage(
-        'Obteniendo tu ubicación real para iniciar el recorrido desde donde estás...'
+        'Obteniendo tu ubicación GPS real para iniciar el recorrido desde donde estás...'
       );
       startRealGpsWatch(false);
     } else {
@@ -2170,6 +2298,7 @@ export default function App() {
             gpsLiveActive={gpsLiveActive}
             gpsBusy={gpsBusy}
             gpsFollowUser={gpsFollowUser}
+            gpsMessage={gpsMessage}
             liveWalkPath={liveWalkRoute?.path ?? null}
             onUserDragMap={() => setGpsFollowUser(false)}
             onRecenterGps={() => setGpsFollowUser(true)}

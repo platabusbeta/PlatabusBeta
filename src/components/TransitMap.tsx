@@ -33,6 +33,7 @@ import {
   formatReportClock,
   isReportExpired,
 } from '../utils/citizenReports';
+import { isInsideServiceArea } from '../utils/liveGps';
 import {
   sampleDirectionalArrows,
   selectKeyNumberedStopsForRoute,
@@ -83,6 +84,7 @@ interface TransitMapProps {
   gpsLiveActive?: boolean;
   gpsBusy?: boolean;
   gpsFollowUser?: boolean;
+  gpsMessage?: string | null;
   liveWalkPath?: [number, number][] | null;
   onUserDragMap?: () => void;
   onRecenterGps?: () => void;
@@ -490,6 +492,7 @@ export function TransitMap({
   gpsLiveActive = false,
   gpsBusy = false,
   gpsFollowUser = true,
+  gpsMessage = null,
   liveWalkPath = null,
   onUserDragMap,
   onRecenterGps,
@@ -824,13 +827,15 @@ export function TransitMap({
       Number.isFinite(userLocation.accuracy) &&
       userLocation.accuracy > 0
     ) {
+      const isCoarse = userLocation.accuracy > 150;
       L.circle(coords, {
-        radius: Math.max(12, Math.min(250, userLocation.accuracy)),
-        color: '#2563EB',
-        weight: 1.5,
-        opacity: 0.45,
-        fillColor: '#3B82F6',
-        fillOpacity: 0.14,
+        radius: Math.max(12, Math.min(1200, userLocation.accuracy)),
+        color: isCoarse ? '#D97706' : '#2563EB',
+        weight: isCoarse ? 2 : 1.5,
+        dashArray: isCoarse ? '6 5' : undefined,
+        opacity: isCoarse ? 0.75 : 0.45,
+        fillColor: isCoarse ? '#F59E0B' : '#3B82F6',
+        fillOpacity: isCoarse ? 0.12 : 0.14,
         interactive: false,
       }).addTo(layer);
     }
@@ -858,9 +863,14 @@ export function TransitMap({
     }
 
     if (userLocation.isLive) {
+      const acc =
+        typeof userLocation.accuracy === 'number' && Number.isFinite(userLocation.accuracy)
+          ? userLocation.accuracy
+          : 0;
       const hasHeading =
         typeof userLocation.heading === 'number' &&
-        Number.isFinite(userLocation.heading);
+        Number.isFinite(userLocation.heading) &&
+        (acc === 0 || acc <= 120);
       const coneHtml = hasHeading
         ? `<div style="position:absolute;inset:0;transform:rotate(${Math.round(userLocation.heading as number)}deg);pointer-events:none;">
              <div style="position:absolute;top:-12px;left:50%;transform:translateX(-50%);width:0;height:0;border-left:9px solid transparent;border-right:9px solid transparent;border-bottom:16px solid rgba(37,99,235,0.42);"></div>
@@ -884,13 +894,16 @@ export function TransitMap({
         .bindTooltip(userLocation.label)
         .addTo(layer);
 
-      if (!liveCenteredRef.current) {
-        liveCenteredRef.current = true;
-        map.flyTo(coords, Math.max(map.getZoom(), 16), { duration: 0.7 });
-      } else if (gpsFollowUser) {
-        const distFromCenter = map.getCenter().distanceTo(L.latLng(coords));
-        if (distFromCenter > 15) {
-          map.panTo(coords, { animate: true, duration: 0.45 });
+      if (isInsideServiceArea(coords[0], coords[1])) {
+        if (!liveCenteredRef.current) {
+          liveCenteredRef.current = true;
+          const targetZoom = acc > 200 ? 14 : acc > 60 ? 15 : 16;
+          map.flyTo(coords, Math.max(map.getZoom(), targetZoom), { duration: 0.7 });
+        } else if (gpsFollowUser) {
+          const distFromCenter = map.getCenter().distanceTo(L.latLng(coords));
+          if (distFromCenter > 15) {
+            map.panTo(coords, { animate: true, duration: 0.45 });
+          }
         }
       }
       return;
@@ -906,7 +919,9 @@ export function TransitMap({
       .bindTooltip(userLocation.label)
       .addTo(layer);
 
-    map.flyTo(coords, 15, { duration: 0.6 });
+    if (isInsideServiceArea(coords[0], coords[1])) {
+      map.flyTo(coords, 15, { duration: 0.6 });
+    }
   }, [userLocation, liveWalkPath, gpsFollowUser]);
 
   // Render Waze-style citizen reports as visible markers on the map
@@ -1605,6 +1620,17 @@ export function TransitMap({
       {floatingControls && mobileFiltersOpen && (
         <div className="lg:hidden px-2 py-1.5 bg-white/95 dark:bg-[#0D1B26]/95 border-b border-[#E2EAEA] dark:border-[#1E3240] z-20">
           {floatingControls}
+        </div>
+      )}
+
+      {/* Clear GPS warm-up / low-accuracy / out-of-area status strip right above the map */}
+      {gpsLiveActive && gpsMessage && !pickTarget && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="px-2.5 py-1.5 text-[11px] font-medium bg-amber-50 dark:bg-amber-950/75 border-b border-amber-200 dark:border-amber-800 text-amber-950 dark:text-amber-100 z-20"
+        >
+          {gpsMessage}
         </div>
       )}
 
