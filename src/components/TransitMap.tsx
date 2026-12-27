@@ -9,9 +9,11 @@ import {
   Navigation,
   RotateCcw,
   SlidersHorizontal,
+  X,
 } from 'lucide-react';
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ALIMENTADORA_SWATCHES,
   getRouteColor,
   PLATABUS_NETWORK,
   ROUTE_BY_CODE,
@@ -21,6 +23,7 @@ import {
   CorridaRecord,
   MapFocusTarget,
   RouteCategory,
+  Stop,
   TripPlan,
   TripRideSegment,
   TripWalkSegment,
@@ -97,6 +100,8 @@ interface TransitMapProps {
   onSelectOrigin: (stopIdx: number) => void;
   onSelectDest: (stopIdx: number) => void;
   onSelectRoute?: (code: string) => void;
+  onSelectVariant?: (variant: number | 'all') => void;
+  onClearRoute?: () => void;
   onMapPickLocation: (lat: number, lng: number) => void;
   onMapPickReportLocation: (lat: number, lng: number) => void;
   onOpenReportModal: (coords?: { lat: number; lng: number }) => void;
@@ -215,6 +220,73 @@ function buildScheduleBlockHtml(
   return `<div style="margin-top:6px;padding-top:4px;">${rows}${extra}</div>`;
 }
 
+function getPrimaryStopVisual(stop: Stop): {
+  color: string;
+  routeCode: string | null;
+  colorLabel: string;
+  kind: 'terminal' | 'suburban' | 'airport' | 'official' | 'alimentadora';
+} {
+  if (stop.isTerminal) {
+    return { color: '#0B1F2E', routeCode: null, colorLabel: 'Terminal oficial', kind: 'terminal' };
+  }
+  if (stop.code.startsWith('SU-TAC-')) {
+    return { color: '#EA580C', routeCode: 'TACO01', colorLabel: 'Naranja suburbano', kind: 'suburban' };
+  }
+  if (stop.code.startsWith('SU-TR-')) {
+    return { color: '#2563EB', routeCode: 'TRAN01', colorLabel: 'Azul suburbano', kind: 'suburban' };
+  }
+  if (stop.code.startsWith('SU-')) {
+    return { color: '#111827', routeCode: 'SU01', colorLabel: 'Negro aeropuerto', kind: 'airport' };
+  }
+  for (const ti of stop.traces) {
+    const tr = PLATABUS_NETWORK.traces[ti];
+    if (tr && tr.category === 'alimentadora') {
+      return {
+        color: getRouteColor(tr.code, tr.category),
+        routeCode: tr.code,
+        colorLabel: getRouteColorName(tr.code, tr.category),
+        kind: stop.official ? 'official' : 'alimentadora',
+      };
+    }
+  }
+  return {
+    color: '#0F172A',
+    routeCode: null,
+    colorLabel: 'Oficial',
+    kind: stop.official ? 'official' : 'alimentadora',
+  };
+}
+
+function getCorridorBadgePoint(
+  line: [number, number][],
+  fraction: number
+): [number, number] | null {
+  if (line.length === 0) return null;
+  const idx = Math.max(0, Math.min(line.length - 1, Math.round((line.length - 1) * fraction)));
+  return line[idx] ?? null;
+}
+
+function createCorridorBadgeIcon(
+  code: string,
+  color: string,
+  category: RouteCategory
+): L.DivIcon {
+  const isIntercity = category === 'suburbana';
+  const isAirport = category === 'aeropuerto';
+  const borderStyle = isIntercity ? '2px dashed #FFFFFF' : '2px solid #FFFFFF';
+  const tagText = isAirport ? `✈ ${code}` : code;
+  return L.divIcon({
+    className: 'platabus-corridor-badge',
+    html: `
+      <div class="platabus-corridor-badge-inner" style="display:inline-flex;align-items:center;justify-content:center;padding:2px 7px;border-radius:9999px;background:${color};color:#FFFFFF;border:${borderStyle};box-shadow:0 2px 8px rgba(11,31,46,0.34);font-family:'Plus Jakarta Sans','DM Sans',system-ui,sans-serif;font-size:10px;font-weight:800;letter-spacing:0.02em;white-space:nowrap;cursor:pointer;line-height:1.25;">
+        ${escapeHtml(tagText)}
+      </div>
+    `,
+    iconSize: [52, 20],
+    iconAnchor: [26, 10],
+  });
+}
+
 function buildStopPopupElement(
   stopIdx: number,
   isFav: boolean,
@@ -233,6 +305,7 @@ function buildStopPopupElement(
   const popupNode = document.createElement('div');
   popupNode.className = 'min-w-[240px] space-y-2 text-slate-900 dark:text-white';
 
+  const visual = getPrimaryStopVisual(stop);
   const typeText = stop.isTerminal
     ? 'Terminal Oficial PlataBús'
     : stop.code.startsWith('SU-TAC-')
@@ -243,7 +316,9 @@ function buildStopPopupElement(
           ? 'Parada Ruta Aeropuerto (negro)'
           : stop.official
             ? 'Parada oficial'
-            : 'Parada alimentadora (rosa)';
+            : visual.routeCode
+              ? `Parada alimentadora ${visual.routeCode} (${visual.colorLabel})`
+              : 'Parada alimentadora';
 
   const scheduleHtml = buildScheduleBlockHtml(uniqueRouteCodes, liveCorridas);
 
@@ -505,6 +580,8 @@ export function TransitMap({
   onSelectOrigin,
   onSelectDest,
   onSelectRoute,
+  onSelectVariant,
+  onClearRoute,
   onMapPickLocation,
   onMapPickReportLocation,
   onOpenReportModal,
@@ -535,6 +612,7 @@ export function TransitMap({
   const [currentZoom, setCurrentZoom] = useState<number>(12);
   const [isExpanded, setIsExpanded] = useState(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [hoveredRouteCode, setHoveredRouteCode] = useState<string | null>(null);
 
   const callbacksRef = useRef({
     pickTarget,
@@ -962,7 +1040,27 @@ export function TransitMap({
     const svgRenderer = svgRendererRef.current ?? undefined;
     const focusTraceBounds: L.LatLngBoundsExpression[] = [];
 
-    PLATABUS_NETWORK.traces.forEach((trace) => {
+    const badgePlaced = new Set<string>();
+    const badgeConfig: Record<string, { fraction: number }> = {
+      TR1: { fraction: 0.44 },
+      TR2: { fraction: 0.62 },
+      SU01: { fraction: 0.56 },
+      TRAN01: { fraction: 0.46 },
+      TACO01: { fraction: 0.4 },
+    };
+
+    // Draw alimentadoras first, then suburbanas, aeropuerto, and troncales on top for crisp visual hierarchy
+    const drawOrder: Record<RouteCategory, number> = {
+      alimentadora: 0,
+      suburbana: 1,
+      aeropuerto: 2,
+      troncal: 3,
+    };
+    const orderedTraces = [...PLATABUS_NETWORK.traces].sort(
+      (a, b) => drawOrder[a.category] - drawOrder[b.category]
+    );
+
+    orderedTraces.forEach((trace) => {
       const isFocused = selectedRouteCode === trace.code;
       const matchesVariant =
         selectedVariant === 'all' || trace.variant === selectedVariant;
@@ -980,6 +1078,7 @@ export function TransitMap({
             color: routeColor,
             weight: 2,
             opacity: 0.14,
+            interactive: false,
           }).addTo(layer);
         }
         return;
@@ -991,6 +1090,7 @@ export function TransitMap({
             color: routeColor,
             weight: 2,
             opacity: 0.12,
+            interactive: false,
           }).addTo(layer);
         }
         return;
@@ -1005,8 +1105,10 @@ export function TransitMap({
         L.polyline(trace.line, {
           renderer: svgRenderer,
           color: '#FFFFFF',
-          weight: 10,
-          opacity: 0.92,
+          weight: 10.5,
+          opacity: 0.94,
+          lineJoin: 'round',
+          lineCap: 'round',
           interactive: false,
         }).addTo(layer);
 
@@ -1015,14 +1117,16 @@ export function TransitMap({
           color: baseColor,
           weight: 6.5,
           opacity: 0.98,
+          lineJoin: 'round',
+          lineCap: 'round',
         }).addTo(layer);
 
         L.polyline(trace.line, {
           renderer: svgRenderer,
-          color: '#FFFFFF',
+          color: trace.category === 'aeropuerto' ? '#FACC15' : '#FFFFFF',
           weight: 2.8,
-          dashArray: '10 14',
-          opacity: 0.88,
+          dashArray: trace.category === 'suburbana' ? '8 10' : '10 14',
+          opacity: 0.92,
           className: 'platabus-route-flow',
           interactive: false,
         }).addTo(layer);
@@ -1050,41 +1154,71 @@ export function TransitMap({
 
         focusTraceBounds.push(trace.line);
       } else {
-        if (trace.category === 'aeropuerto' || trace.category === 'suburbana') {
-          L.polyline(trace.line, {
-            color: '#FFFFFF',
-            weight: 6.5,
-            opacity: 0.85,
-            interactive: false,
-          }).addTo(layer);
-        }
-        const defaultWeight =
-          trace.category === 'troncal'
-            ? 4.5
-            : trace.category === 'aeropuerto' || trace.category === 'suburbana'
-              ? 4
-              : 3;
-        const defaultOpacity =
-          trace.category === 'aeropuerto' || trace.category === 'suburbana'
-            ? 0.94
-            : 0.82;
+        const isTrunk = trace.category === 'troncal';
+        const isAirport = trace.category === 'aeropuerto';
+        const isSuburban = trace.category === 'suburbana';
+
+        // Crisp white outer casing so multicolor alimentadoras & corridors separate cleanly at intersections
+        L.polyline(trace.line, {
+          color: '#FFFFFF',
+          weight: isTrunk ? 8.5 : isSuburban ? 8 : isAirport ? 7.5 : 5.4,
+          opacity: isTrunk || isSuburban || isAirport ? 0.92 : 0.72,
+          lineJoin: 'round',
+          lineCap: 'round',
+          interactive: false,
+        }).addTo(layer);
+
+        const defaultWeight = isTrunk ? 5.2 : isSuburban ? 4.8 : isAirport ? 4.4 : 3.2;
+        const defaultOpacity = isTrunk || isSuburban || isAirport ? 0.97 : 0.9;
 
         const line = L.polyline(trace.line, {
           color: baseColor,
           weight: defaultWeight,
           opacity: defaultOpacity,
+          lineJoin: 'round',
+          lineCap: 'round',
         }).addTo(layer);
 
+        // Distinct inner pattern for Troncal (live flow), Suburban (intercity rail/highway dash), and Airport (gold dash)
+        if (isTrunk) {
+          L.polyline(trace.line, {
+            renderer: svgRenderer,
+            color: '#FFFFFF',
+            weight: 1.9,
+            dashArray: '8 20',
+            opacity: 0.72,
+            className: 'platabus-trunk-flow',
+            interactive: false,
+          }).addTo(layer);
+        } else if (isSuburban) {
+          L.polyline(trace.line, {
+            color: '#FFFFFF',
+            weight: 1.8,
+            dashArray: '6 10',
+            opacity: 0.92,
+            lineCap: 'butt',
+            interactive: false,
+          }).addTo(layer);
+        } else if (isAirport) {
+          L.polyline(trace.line, {
+            color: '#FACC15',
+            weight: 1.9,
+            dashArray: '7 11',
+            opacity: 0.95,
+            lineCap: 'butt',
+            interactive: false,
+          }).addTo(layer);
+        }
+
         line.on('mouseover', () => {
-          line.setStyle({ weight: defaultWeight + 2.5, opacity: 1 });
+          line.setStyle({ weight: defaultWeight + 2.8, opacity: 1 });
+          line.bringToFront();
+          setHoveredRouteCode(trace.code);
         });
         line.on('mouseout', () => {
           line.setStyle({ weight: defaultWeight, opacity: defaultOpacity });
+          setHoveredRouteCode((prev) => (prev === trace.code ? null : prev));
         });
-        line.bindTooltip(
-          `${trace.code} · ${trace.name} (Trazado ${trace.variant}) — clic para horarios`,
-          { sticky: true }
-        );
         line.bindPopup(() =>
           buildRoutePopupElement(
             trace.code,
@@ -1093,6 +1227,29 @@ export function TransitMap({
             callbacksRef.current.onSelectRoute
           )
         );
+
+        // Place one crisp clickable corridor badge for major Trunk, Airport, and Suburban corridors
+        if (
+          !selectedRouteCode &&
+          !activePlan &&
+          badgeConfig[trace.code] &&
+          !badgePlaced.has(trace.code) &&
+          trace.variant === 1
+        ) {
+          const pt = getCorridorBadgePoint(trace.line, badgeConfig[trace.code].fraction);
+          if (pt) {
+            badgePlaced.add(trace.code);
+            const badge = L.marker(pt, {
+              icon: createCorridorBadgeIcon(trace.code, baseColor, trace.category),
+              zIndexOffset: 760,
+            });
+            badge.on('click', () => {
+              callbacksRef.current.onSelectRoute?.(trace.code);
+            });
+            badge.bindTooltip(`${trace.code} · ${trace.name} — clic para enfocar`);
+            badge.addTo(layer);
+          }
+        }
       }
     });
 
@@ -1197,24 +1354,21 @@ export function TransitMap({
 
       const isOrigin = originStopIdx === stopIdx;
       const isDest = destStopIdx === stopIdx;
+      const visual = getPrimaryStopVisual(stop);
+      const isSuOrAirport = visual.kind === 'suburban' || visual.kind === 'airport';
 
-      const isSuStop = stop.code.startsWith('SU-');
       const fillColor = isOrigin
         ? '#16A34A'
         : isDest
           ? '#DC2626'
-          : isSuStop
-            ? '#111827'
-            : stop.official
-              ? '#0F172A'
-              : '#DB2777';
+          : visual.color;
 
       const marker = L.circleMarker(stop.ll, {
-        radius: isOrigin || isDest ? 8 : isSuStop ? 6.5 : stop.official ? 5.5 : 4,
+        radius: isOrigin || isDest ? 8.5 : isSuOrAirport ? 6.5 : stop.official ? 5.6 : 4.4,
         color: '#FFFFFF',
-        weight: stop.official || isOrigin || isDest ? 2 : 1.4,
+        weight: stop.official || isOrigin || isDest || isSuOrAirport ? 2.2 : 1.5,
         fillColor,
-        fillOpacity: stop.official || isOrigin || isDest ? 0.96 : 0.92,
+        fillOpacity: 0.96,
       });
 
       marker.on('click', () => {
@@ -1488,6 +1642,50 @@ export function TransitMap({
     return `https://www.google.com/maps/@${ll[0]},${ll[1]},13z`;
   }, [focusTarget]);
 
+  const hoveredRouteInfo = useMemo(() => {
+    if (!hoveredRouteCode || selectedRouteCode || activePlan) return null;
+    const info = getRouteScheduleInfo(hoveredRouteCode, liveCorridas);
+    return {
+      ...info,
+      colorName: getRouteColorName(info.code, info.category),
+      categoryText:
+        info.category === 'troncal'
+          ? 'Troncal'
+          : info.category === 'aeropuerto'
+            ? 'Aeropuerto'
+            : info.category === 'suburbana'
+              ? 'Suburbana'
+              : 'Alimentadora',
+    };
+  }, [hoveredRouteCode, selectedRouteCode, activePlan, liveCorridas]);
+
+  const focusedRouteInfo = useMemo(() => {
+    if (!selectedRouteCode || activePlan) return null;
+    const meta = ROUTE_BY_CODE[selectedRouteCode];
+    if (!meta) return null;
+    const info = getRouteScheduleInfo(selectedRouteCode, liveCorridas);
+    const variants = Array.from(
+      new Set(
+        PLATABUS_NETWORK.traces
+          .filter((t) => t.code === selectedRouteCode)
+          .map((t) => t.variant)
+      )
+    ).sort((a, b) => a - b);
+    return {
+      ...info,
+      colorName: getRouteColorName(info.code, info.category),
+      variants,
+      categoryText:
+        info.category === 'troncal'
+          ? 'Troncal'
+          : info.category === 'aeropuerto'
+            ? 'Aeropuerto'
+            : info.category === 'suburbana'
+              ? 'Suburbana'
+              : 'Alimentadora',
+    };
+  }, [selectedRouteCode, activePlan, liveCorridas]);
+
   return (
     <div
       className={`relative bg-[#E6EEEE] dark:bg-[#0B1B26] border border-[#E2EAEA] dark:border-[#1E3240] overflow-hidden flex flex-col ${
@@ -1658,8 +1856,102 @@ export function TransitMap({
           </div>
         )}
 
+        {/* Dynamic route hover HUD (shows color, code, frequency & live status on pointer over) */}
+        {hoveredRouteInfo && !gpsLiveActive && (
+          <div className="hidden sm:flex absolute bottom-12 left-3 z-20 pointer-events-none platabus-panel-in items-center gap-2.5 bg-white/95 dark:bg-[#0D1B26]/95 backdrop-blur-md border border-[#DCE6E6] dark:border-[#243B4B] rounded-2xl px-3 py-2 shadow-lg max-w-[330px]">
+            <span
+              className="px-2 py-1 rounded-lg text-white text-[11px] font-extrabold shrink-0 shadow-xs"
+              style={{ backgroundColor: hoveredRouteInfo.color }}
+            >
+              {hoveredRouteInfo.code}
+            </span>
+            <div className="min-w-0 leading-tight">
+              <div className="text-xs font-bold text-[#0B1F2E] dark:text-white truncate">
+                {hoveredRouteInfo.name}
+              </div>
+              <div className="text-[11px] text-slate-600 dark:text-slate-300 truncate">
+                {hoveredRouteInfo.categoryText} · {hoveredRouteInfo.colorName} · Cada{' '}
+                {hoveredRouteInfo.freq} min
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Compact floating card for focused route with color swatch & variant toggle */}
+        {focusedRouteInfo && !gpsLiveActive && !pickTarget && (
+          <div className="absolute bottom-2.5 left-2 sm:bottom-3 sm:left-3 z-20 platabus-panel-in bg-white/95 dark:bg-[#0D1B26]/95 backdrop-blur-md border border-[#DCE6E6] dark:border-[#243B4B] rounded-2xl shadow-lg px-3 py-2.5 max-w-[290px] sm:max-w-[330px] space-y-2">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  className="px-2 py-1 rounded-lg text-white text-[11px] font-extrabold shrink-0 shadow-xs"
+                  style={{ backgroundColor: focusedRouteInfo.color }}
+                >
+                  {focusedRouteInfo.code}
+                </span>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-[#0B1F2E] dark:text-white truncate">
+                    {focusedRouteInfo.name}
+                  </div>
+                  <div className="text-[11px] text-slate-600 dark:text-slate-300 truncate">
+                    {focusedRouteInfo.categoryText} · {focusedRouteInfo.colorName}
+                  </div>
+                </div>
+              </div>
+              {onClearRoute && (
+                <button
+                  type="button"
+                  onClick={onClearRoute}
+                  aria-label="Cerrar ruta enfocada"
+                  title="Ver todas las rutas"
+                  className="p-1 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-300 font-mono-num">
+              <span>Cada {focusedRouteInfo.freq} min</span>
+              <span>
+                {focusedRouteInfo.firstRun} – {focusedRouteInfo.lastRun}
+              </span>
+            </div>
+            {focusedRouteInfo.variants.length > 1 && onSelectVariant && (
+              <div className="flex items-center gap-1 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => onSelectVariant('all')}
+                  className={`flex-1 px-2 py-1 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors ${
+                    selectedVariant === 'all'
+                      ? 'bg-[#0B1F2E] text-white dark:bg-teal-600'
+                      : 'bg-[#F4F7F7] dark:bg-[#10202D] text-[#0B1F2E] dark:text-slate-200 hover:bg-[#E6EEEE] dark:hover:bg-[#172C3D]'
+                  }`}
+                >
+                  Todas
+                </button>
+                {focusedRouteInfo.variants.map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    onClick={() => onSelectVariant(v)}
+                    className={`flex-1 px-2 py-1 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors ${
+                      selectedVariant === v
+                        ? 'text-white'
+                        : 'bg-[#F4F7F7] dark:bg-[#10202D] text-[#0B1F2E] dark:text-slate-200 hover:bg-[#E6EEEE] dark:hover:bg-[#172C3D]'
+                    }`}
+                    style={
+                      selectedVariant === v ? { backgroundColor: focusedRouteInfo.color } : undefined
+                    }
+                  >
+                    Trazado {v}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Discrete floating hint when zoomed out (businesses stay always enabled) */}
-        {currentZoom < 15 && !(gpsLiveActive && liveGpsOverlay) && (
+        {currentZoom < 15 && !(gpsLiveActive && liveGpsOverlay) && !focusedRouteInfo && !hoveredRouteInfo && (
           <div className="absolute bottom-2.5 left-2 sm:bottom-3 sm:left-3 z-20 pointer-events-none bg-white/90 dark:bg-[#0D1B26]/90 backdrop-blur-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl px-2 py-1 text-[10px] font-semibold text-slate-600 dark:text-slate-200 shadow-xs max-w-[55vw] sm:max-w-none truncate">
             Acerca el mapa para ver negocios
           </div>
@@ -1748,31 +2040,50 @@ export function TransitMap({
       <div className="bg-white/95 dark:bg-[#0D1B26]/95 backdrop-blur-sm border-t border-[#E2EAEA] dark:border-[#1E3240] px-3 py-2 flex flex-nowrap overflow-x-auto lg:flex-wrap lg:overflow-visible items-center justify-between gap-x-4 gap-y-1.5 text-[11px] sm:text-xs z-20">
         <div className="flex flex-nowrap lg:flex-wrap items-center gap-x-3.5 sm:gap-x-4 gap-y-1 shrink-0">
           <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1F2E] dark:text-slate-100 whitespace-nowrap">
-            <span className="w-4 h-1 rounded-full bg-[#DB2777] inline-block" />
-            <span className="w-2.5 h-2.5 rounded-full bg-[#DB2777] border border-white ring-1 ring-[#DB2777] inline-block" />
-            Alimentadora / Auxiliar (Rosa)
+            <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+              {ALIMENTADORA_SWATCHES.map((hex) => (
+                <span
+                  key={hex}
+                  className="w-2 h-2 rounded-full border border-white/80"
+                  style={{ backgroundColor: hex }}
+                />
+              ))}
+            </span>
+            Alimentadoras (Multicolor)
           </span>
           <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1F2E] dark:text-slate-100 whitespace-nowrap">
             <span className="w-4 h-1.5 rounded-full bg-[#16A34A] inline-block" />
             Troncal (Verde)
           </span>
           <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1F2E] dark:text-slate-100 whitespace-nowrap">
-            <span className="w-4 h-1.5 rounded-full bg-[#111827] border border-white ring-1 ring-slate-400 inline-block" />
+            <span
+              className="w-5 h-1.5 rounded-full inline-block"
+              style={{
+                backgroundImage:
+                  'repeating-linear-gradient(90deg, #111827 0 6px, #FACC15 6px 10px)',
+              }}
+            />
             Aeropuerto (Negro)
           </span>
           <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1F2E] dark:text-slate-100 whitespace-nowrap">
-            <span className="w-4 h-1.5 rounded-full bg-[#2563EB] inline-block" />
+            <span
+              aria-hidden="true"
+              className="w-5 border-t-[3px] border-dashed border-[#2563EB] inline-block"
+            />
             TRAN01 · Trancoso (Azul)
           </span>
           <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1F2E] dark:text-slate-100 whitespace-nowrap">
-            <span className="w-4 h-1.5 rounded-full bg-[#EA580C] inline-block" />
+            <span
+              aria-hidden="true"
+              className="w-5 border-t-[3px] border-dashed border-[#EA580C] inline-block"
+            />
             TACO01 · Tacoaleche (Naranja)
           </span>
           <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1F2E] dark:text-slate-100 whitespace-nowrap">
             <span className="w-4 h-4 rounded-md bg-[#0B1F2E] dark:bg-teal-500 text-white text-[10px] font-extrabold inline-flex items-center justify-center">
               T
             </span>
-            Terminales oficiales
+            Terminales
           </span>
           <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1F2E] dark:text-slate-100 whitespace-nowrap">
             <span className="w-2.5 h-2.5 rounded-full bg-sky-600 border border-white inline-block" />
@@ -1784,12 +2095,12 @@ export function TransitMap({
                 aria-hidden="true"
                 className="w-5 border-t-[3px] border-dashed border-amber-600 inline-block"
               />
-              Caminata (líneas, sin flechas)
+              Caminata (a pie)
             </span>
           )}
         </div>
         <span className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-          Toca cualquier parada, terminal o trazo para horarios y frecuencia
+          Pasa el cursor o toca cualquier ruta para horarios y frecuencia
         </span>
       </div>
     </div>

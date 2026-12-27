@@ -2414,6 +2414,11 @@ export default function App() {
               setSelectedVariant('all');
               setSelectedRouteCode(code);
             }}
+            onSelectVariant={(variant) => setSelectedVariant(variant)}
+            onClearRoute={() => {
+              setSelectedRouteCode(null);
+              setSelectedVariant('all');
+            }}
             onMapPickLocation={handleMapPickLocation}
             onMapPickReportLocation={handleMapPickReportLocation}
             onOpenReportModal={handleOpenReportModal}
@@ -2428,9 +2433,9 @@ export default function App() {
                     type="button"
                     onClick={() => toggleCategory('alimentadora')}
                     aria-pressed={visibleCategories.alimentadora}
-                    className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer border transition-colors whitespace-nowrap shrink-0 ${
+                    className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer border transition-colors whitespace-nowrap shrink-0 ${
                       visibleCategories.alimentadora
-                        ? 'bg-[#DB2777] text-white border-[#DB2777]'
+                        ? 'bg-gradient-to-r from-[#0D9488] via-[#9333EA] to-[#DB2777] text-white border-transparent shadow-xs'
                         : 'bg-[#F4F7F7] dark:bg-[#10202D] text-[#0B1F2E] dark:text-slate-300 border-[#DCE6E6] dark:border-[#1E3240]'
                     }`}
                   >
@@ -2519,9 +2524,9 @@ export default function App() {
                       type="checkbox"
                       checked={showProposedStops}
                       onChange={(e) => setShowProposedStops(e.target.checked)}
-                      className="rounded border-[#DCE6E6] accent-[#DB2777]"
+                      className="rounded border-[#DCE6E6] accent-[#9333EA]"
                     />
-                    Paradas alimentadoras (rosa)
+                    Paradas alimentadoras (color)
                   </label>
                   <label className="inline-flex items-center gap-1 cursor-pointer select-none whitespace-nowrap">
                     <input

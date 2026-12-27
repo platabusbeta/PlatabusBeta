@@ -25,16 +25,84 @@ import {
 } from '../types/transit';
 
 export const CATEGORY_COLORS: Record<RouteCategory, string> = {
-  alimentadora: '#DB2777', // Rosa
+  alimentadora: '#C026D3', // Base multicolor (cada ruta AL01–AL25 tiene su propio color)
   troncal: '#16A34A', // Verde
   aeropuerto: '#111827', // Negro
   suburbana: '#2563EB', // Azul (Trancoso TRAN01; Tacoaleche TACO01 usa #EA580C naranja)
 };
 
+// Colores únicos para cada Alimentadora / Auxiliar (AL01–AL25),
+// estrictamente separados de Troncales (#16A34A verde), Aeropuerto (#111827 negro)
+// y Suburbanas (TRAN01 #2563EB azul, TACO01 #EA580C naranja).
 export const ROUTE_COLOR_OVERRIDES: Record<string, string> = {
+  // Suburbanas (reservados y fijos)
   TRAN01: '#2563EB', // Azul · Trancoso
   TACO01: '#EA580C', // Naranja · Tacoaleche
+  // Auxiliares
+  AL01: '#0D9488', // Turquesa
+  AL02: '#0891B2', // Cian
+  // Alimentadoras (paleta metro multicolor de alto contraste)
+  AL03: '#7C3AED', // Violeta
+  AL04: '#DB2777', // Rosa fuerte
+  AL05: '#BE123C', // Carmesí
+  AL06: '#9333EA', // Morado
+  AL07: '#0E7490', // Aguamarina oscuro
+  AL08: '#C026D3', // Fucsia
+  AL09: '#E11D48', // Frambuesa
+  AL10: '#6D28D9', // Púrpura
+  AL11: '#A21CAF', // Magenta oscuro
+  AL12: '#9F1239', // Vino
+  AL13: '#0F766E', // Petróleo
+  AL14: '#8B5CF6', // Lavanda intenso
+  AL15: '#EC4899', // Rosa mexicano
+  AL16: '#B91C1C', // Rubí
+  AL17: '#5B21B6', // Uva
+  AL18: '#06B6D4', // Aqua
+  AL19: '#D946EF', // Orquídea
+  AL20: '#BE185D', // Bugambilia
+  AL21: '#115E59', // Jade oscuro
+  AL22: '#7E22CE', // Amatista
+  AL23: '#9D174D', // Cereza
+  AL24: '#86198F', // Ciruela
+  AL25: '#CA8A04', // Dorado mostaza
 };
+
+export const ALIMENTADORA_COLOR_NAMES: Record<string, string> = {
+  AL01: 'Turquesa',
+  AL02: 'Cian',
+  AL03: 'Violeta',
+  AL04: 'Rosa fuerte',
+  AL05: 'Carmesí',
+  AL06: 'Morado',
+  AL07: 'Aguamarina oscuro',
+  AL08: 'Fucsia',
+  AL09: 'Frambuesa',
+  AL10: 'Púrpura',
+  AL11: 'Magenta oscuro',
+  AL12: 'Vino',
+  AL13: 'Petróleo',
+  AL14: 'Lavanda intenso',
+  AL15: 'Rosa mexicano',
+  AL16: 'Rubí',
+  AL17: 'Uva',
+  AL18: 'Aqua',
+  AL19: 'Orquídea',
+  AL20: 'Bugambilia',
+  AL21: 'Jade oscuro',
+  AL22: 'Amatista',
+  AL23: 'Cereza',
+  AL24: 'Ciruela',
+  AL25: 'Dorado mostaza',
+};
+
+export const ALIMENTADORA_SWATCHES = [
+  '#0D9488',
+  '#7C3AED',
+  '#C026D3',
+  '#DB2777',
+  '#BE123C',
+  '#CA8A04',
+];
 
 export function getRouteColor(code: string, category: RouteCategory): string {
   return ROUTE_COLOR_OVERRIDES[code] ?? CATEGORY_COLORS[category];
@@ -46,8 +114,8 @@ export const CATEGORY_LABELS: Record<
 > = {
   alimentadora: {
     title: 'Alimentadoras y Auxiliares',
-    subtitle: 'Recorren colonias y fraccionamientos hacia el boulevard o el centro.',
-    badgeText: 'Rosa · Colonias',
+    subtitle: 'Recorren colonias y fraccionamientos con un color único por ruta en el mapa.',
+    badgeText: 'Multicolor · Colonias',
   },
   troncal: {
     title: 'Troncales',

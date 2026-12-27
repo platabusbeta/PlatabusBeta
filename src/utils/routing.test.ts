@@ -220,13 +220,16 @@ test('orders Terminal Zacatecas and Terminal Guadalupe accurately along TR1, TR2
   assert.equal(al13V1[al13V1.length - 1].stop.code, 'TERM-GPE');
 });
 
-test('enforces exact color coding and HTML Auxiliares group metadata', () => {
+test('enforces distinct color coding separated from suburbanas and HTML Auxiliares group metadata', () => {
   const alimentadoras = ROUTE_CATALOG.filter((r) => r.category === 'alimentadora');
   const troncales = ROUTE_CATALOG.filter((r) => r.category === 'troncal');
   const aeropuerto = ROUTE_CATALOG.filter((r) => r.category === 'aeropuerto');
   const suburbanas = ROUTE_CATALOG.filter((r) => r.category === 'suburbana');
 
-  assert.ok(alimentadoras.every((r) => r.color === '#DB2777'));
+  const reservedColors = new Set(['#16A34A', '#111827', '#2563EB', '#EA580C']);
+  const alColors = alimentadoras.map((r) => r.color.toUpperCase());
+  assert.equal(new Set(alColors).size, alimentadoras.length);
+  assert.ok(alColors.every((hex) => /^#[0-9A-F]{6}$/.test(hex) && !reservedColors.has(hex)));
   assert.ok(troncales.every((r) => r.color === '#16A34A'));
   assert.ok(aeropuerto.every((r) => r.color === '#111827'));
   assert.equal(suburbanas.length, 2);

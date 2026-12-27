@@ -326,13 +326,13 @@ export function TutorialPanel({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
               <div className="border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl p-2.5 flex items-start gap-2.5">
-                <span className="w-7 h-7 rounded-full bg-[#DB2777] text-white font-extrabold flex items-center justify-center shrink-0 text-[11px]">
+                <span className="w-7 h-7 rounded-full bg-gradient-to-br from-[#0D9488] via-[#9333EA] to-[#DB2777] text-white font-extrabold flex items-center justify-center shrink-0 text-[11px]">
                   AL
                 </span>
                 <div>
-                  <div className="font-bold text-[#0B1F2E] dark:text-white">Línea y puntos rosa</div>
+                  <div className="font-bold text-[#0B1F2E] dark:text-white">Líneas y puntos de colores</div>
                   <div className="text-slate-600 dark:text-slate-300">
-                    Rutas Alimentadoras y Auxiliares (AL01–AL25) dentro de colonias.
+                    Cada Alimentadora/Auxiliar (AL01–AL25) tiene su propio color en el mapa, separado de las suburbanas punteadas.
                   </div>
                 </div>
               </div>
@@ -423,7 +423,7 @@ export function TutorialPanel({
                   1
                 </span>
                 <div>
-                  <b>Sube cerca de tu colonia:</b> Busca tu colonia en la pestaña <i>Colonias</i> o selecciona una Alimentadora (AL01–AL25) arriba del mapa para ver sus calles y puntos rosa.
+                  <b>Sube cerca de tu colonia:</b> Busca tu colonia en la pestaña <i>Colonias</i> o selecciona una Alimentadora (AL01–AL25) arriba del mapa para ver sus calles y paradas de su color.
                 </div>
               </div>
               <div className="bg-[#F4F7F7] dark:bg-[#10202D] border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl p-3 flex items-start gap-2.5">

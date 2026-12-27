@@ -539,7 +539,7 @@ export function TripPlannerPanel({
                         ? 'Terminal T'
                         : m.stop.official
                           ? 'Oficial'
-                          : 'Parada rosa'}
+                          : 'Alimentadora'}
                     </span>
                   </button>
                 ))}
@@ -707,7 +707,7 @@ export function TripPlannerPanel({
                         ? 'Terminal T'
                         : m.stop.official
                           ? 'Oficial'
-                          : 'Parada rosa'}
+                          : 'Alimentadora'}
                     </span>
                   </button>
                 ))}

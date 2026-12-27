@@ -8,6 +8,13 @@ import {
   TripPlan,
   TripSegment,
 } from '../types/transit';
+import { getRouteColorName } from './accessibility';
+
+function speakableColorWord(code: string, category: RouteMeta['category']): string {
+  if (category === 'troncal') return 'verde troncal';
+  if (category === 'aeropuerto') return 'negro de aeropuerto';
+  return getRouteColorName(code, category).toLowerCase();
+}
 
 function speakableCode(code: string): string {
   const spaced = code.replace(/([A-Za-z]+)(\d+)/, (_, letters: string, nums: string) => {
@@ -56,16 +63,7 @@ export function buildTripSpeechText(
     } else {
       const fromName = stops[seg.fromStopIdx]?.name ?? 'parada de inicio';
       const toName = stops[seg.toStopIdx]?.name ?? 'parada de descenso';
-      const colorWord =
-        seg.category === 'troncal'
-          ? 'verde troncal'
-          : seg.category === 'aeropuerto'
-            ? 'negro de aeropuerto'
-            : seg.category === 'suburbana'
-              ? seg.routeCode === 'TACO01'
-                ? 'naranja suburbano'
-                : 'azul suburbano'
-              : 'rosa alimentadora';
+      const colorWord = speakableColorWord(seg.routeCode, seg.category);
       const routeName = liveCorridas[seg.routeCode]?.routeName || seg.routeName;
       parts.push(
         `Paso ${stepNum}: Sube al camión color ${colorWord}, ruta ${speakableCode(seg.routeCode)}, ${routeName}, en la parada ${fromName}. Baja en ${toName}, en aproximadamente ${seg.estimatedRideMin} minutos.`
@@ -99,16 +97,7 @@ export function buildSingleStepSpeechText(
 
   const fromName = stops[seg.fromStopIdx]?.name ?? 'parada de subida';
   const toName = stops[seg.toStopIdx]?.name ?? 'parada de bajada';
-  const colorWord =
-    seg.category === 'troncal'
-      ? 'verde troncal'
-      : seg.category === 'aeropuerto'
-        ? 'negro de aeropuerto'
-        : seg.category === 'suburbana'
-          ? seg.routeCode === 'TACO01'
-            ? 'naranja suburbano'
-            : 'azul suburbano'
-          : 'rosa alimentadora';
+  const colorWord = speakableColorWord(seg.routeCode, seg.category);
   const routeName = liveCorridas[seg.routeCode]?.routeName || seg.routeName;
   return `Paso ${stepNum} de ${totalSteps}: Sube al camión color ${colorWord}, ruta ${speakableCode(seg.routeCode)}, ${routeName}, en la parada ${fromName}. Baja en ${toName}, en aproximadamente ${seg.estimatedRideMin} minutos. El viaje es gratuito.`;
 }
@@ -123,16 +112,7 @@ export function buildColoniaSpeechText(
   const routeParts = colonia.routes.map((code) => {
     const meta = routeByCode[code];
     const freq = liveCorridas[code]?.frequencyMinutes ?? meta?.defaultFrequencyMin ?? 15;
-    const colorWord =
-      meta?.category === 'troncal'
-        ? 'verde troncal'
-        : meta?.category === 'aeropuerto'
-          ? 'negro de aeropuerto'
-          : meta?.category === 'suburbana'
-            ? code === 'TACO01'
-              ? 'naranja suburbano'
-              : 'azul suburbano'
-            : 'rosa';
+    const colorWord = speakableColorWord(code, meta?.category ?? 'alimentadora');
     return `${speakableCode(code)} color ${colorWord}, cada ${freq} minutos`;
   });
 
@@ -148,16 +128,7 @@ export function buildRouteSpeechText(
   route: RouteMeta,
   live?: CorridaRecord
 ): string {
-  const colorWord =
-    route.category === 'troncal'
-      ? 'verde troncal'
-      : route.category === 'aeropuerto'
-        ? 'negro de aeropuerto'
-        : route.category === 'suburbana'
-          ? route.code === 'TACO01'
-            ? 'naranja suburbano'
-            : 'azul suburbano'
-          : 'rosa';
+  const colorWord = speakableColorWord(route.code, route.category);
   const freq = live?.frequencyMinutes ?? route.defaultFrequencyMin;
   const firstRun = live?.firstRun ?? route.firstRun;
   const lastRun = live?.lastRun ?? route.lastRun;

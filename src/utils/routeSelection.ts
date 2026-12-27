@@ -44,11 +44,11 @@ export const FLEET_UNIT_GUIDE: FleetUnitGuide[] = [
     visualCues: [
       'Se distingue rápido por su carrocería inferior y defensas color rosa.',
       'Lleva rótulo "100% Eléctrico" y clave AL al costado.',
-      'Puntos rosa en el mapa marcan todas sus paradas dentro de las colonias.',
+      'En el mapa cada ruta AL tiene un color propio (distinto a las suburbanas azul y naranja) para ubicarlas fácil.',
     ],
     serviceScope:
       'Entran a colonias, barrios y fraccionamientos de Zacatecas y Guadalupe para acercarte al Boulevard, el Centro o las Terminales.',
-    routeCodesHint: 'Rutas rosas en el mapa: AL01 a AL25 (incluye Auxiliares AL01–AL02).',
+    routeCodesHint: 'Rutas multicolores en el mapa: AL01 a AL25 (incluye Auxiliares AL01–AL02).',
   },
   {
     id: 'centro',

@@ -100,6 +100,34 @@ export function saveAccessibilitySettings(settings: AccessibilitySettings): void
   }
 }
 
+const ALIMENTADORA_COLOR_LABEL_MAP: Record<string, string> = {
+  AL01: 'Turquesa',
+  AL02: 'Cian',
+  AL03: 'Violeta',
+  AL04: 'Rosa fuerte',
+  AL05: 'Carmesí',
+  AL06: 'Morado',
+  AL07: 'Aguamarina oscuro',
+  AL08: 'Fucsia',
+  AL09: 'Frambuesa',
+  AL10: 'Púrpura',
+  AL11: 'Magenta oscuro',
+  AL12: 'Vino',
+  AL13: 'Petróleo',
+  AL14: 'Lavanda intenso',
+  AL15: 'Rosa mexicano',
+  AL16: 'Rubí',
+  AL17: 'Uva',
+  AL18: 'Aqua',
+  AL19: 'Orquídea',
+  AL20: 'Bugambilia',
+  AL21: 'Jade oscuro',
+  AL22: 'Amatista',
+  AL23: 'Cereza',
+  AL24: 'Ciruela',
+  AL25: 'Dorado mostaza',
+};
+
 /**
  * Returns an explicit Spanish color label so route identity never relies on hue alone.
  */
@@ -109,7 +137,7 @@ export function getRouteColorName(routeCode: string, category: RouteCategory): s
   if (category === 'suburbana') {
     return routeCode === 'TACO01' ? 'Naranja suburbano' : 'Azul suburbano';
   }
-  return 'Rosa';
+  return ALIMENTADORA_COLOR_LABEL_MAP[routeCode] ?? 'Multicolor';
 }
 
 /**

@@ -16,7 +16,9 @@ test('getRouteColorName returns explicit Spanish color names for all categories'
   assert.equal(getRouteColorName('SU01', 'aeropuerto'), 'Negro aeropuerto');
   assert.equal(getRouteColorName('TRAN01', 'suburbana'), 'Azul suburbano');
   assert.equal(getRouteColorName('TACO01', 'suburbana'), 'Naranja suburbano');
-  assert.equal(getRouteColorName('AL05', 'alimentadora'), 'Rosa');
+  assert.equal(getRouteColorName('AL01', 'alimentadora'), 'Turquesa');
+  assert.equal(getRouteColorName('AL05', 'alimentadora'), 'Carmesí');
+  assert.equal(getRouteColorName('AL25', 'alimentadora'), 'Dorado mostaza');
 });
 
 test('validators accept only supported text scale and speech rate options', () => {
