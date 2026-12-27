@@ -4,7 +4,6 @@ workflows:
     max_build_duration: 60
     environment:
       vars:
-        XCODE_WORKSPACE: "ios/App/App.xcworkspace"
         XCODE_SCHEME: "App"
         BUNDLE_ID: "com.platabus.zacatecas"
       node: latest
@@ -12,15 +11,25 @@ workflows:
     scripts:
       - name: Instalar dependencias web y Capacitor
         script: npm ci --legacy-peer-deps || npm install --legacy-peer-deps
-      - name: Compilar app web y sincronizar iOS
+      - name: Compilar app web y preparar iOS
         script: |
+          set -e
           npm run build
+          if [ ! -d "ios" ]; then
+            npm install --no-save @capacitor/ios --legacy-peer-deps
+            npx cap add ios
+          fi
           npx cap sync ios
+          if [ -f "ios/App/Podfile" ]; then
+            (cd ios/App && pod install)
+          fi
       - name: Compilar archive sin firma y empaquetar IPA
         script: |
           set -e
+          WORKSPACE=$(find ios -maxdepth 3 -name "*.xcworkspace" | head -n 1)
+          echo "Usando workspace: $WORKSPACE"
           mkdir -p build/ios/ipa/Payload
-          xcodebuild -workspace "$XCODE_WORKSPACE" \
+          xcodebuild -workspace "$WORKSPACE" \
             -scheme "$XCODE_SCHEME" \
             -configuration Release \
             -archivePath build/ios/App.xcarchive \
