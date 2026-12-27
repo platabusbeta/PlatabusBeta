@@ -1,6 +1,6 @@
 workflows:
-  ios-capacitor-release:
-    name: PlataBus iOS Release
+  ios-capacitor-sideloadly:
+    name: PlataBus iOS IPA (Sideloadly)
     max_build_duration: 60
     environment:
       vars:
@@ -16,10 +16,22 @@ workflows:
         script: |
           npm run build
           npx cap sync ios
-      - name: Compilar IPA para App Store
+      - name: Compilar archive sin firma y empaquetar IPA
         script: |
-          xcode-project use-profiles
-          xcode-archive --workspace "$XCODE_WORKSPACE" --scheme "$XCODE_SCHEME"
+          set -e
+          mkdir -p build/ios/ipa/Payload
+          xcodebuild -workspace "$XCODE_WORKSPACE" \
+            -scheme "$XCODE_SCHEME" \
+            -configuration Release \
+            -archivePath build/ios/App.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            archive
+          APP_PATH=$(find build/ios/App.xcarchive/Products/Applications -maxdepth 1 -name "*.app" | head -n 1)
+          cp -R "$APP_PATH" build/ios/ipa/Payload/
+          (cd build/ios/ipa && zip -r -y PlataBus-unsigned.ipa Payload)
+          rm -rf build/ios/ipa/Payload
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
