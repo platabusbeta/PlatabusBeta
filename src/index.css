@@ -2,20 +2,58 @@
 @import "leaflet/dist/leaflet.css";
 @custom-variant dark (&:where(.dark, .dark *));
 
+:root {
+  --pb-canvas: #f6fafc;
+  --pb-ink: #0f172a;
+  --pb-primary: #00b894;
+  --pb-primary-2: #00cec9;
+  --pb-magenta: #ec4899;
+  --pb-blue: #2563eb;
+  --pb-orange: #f97316;
+  --pb-yellow: #facc15;
+  --pb-dot: rgba(15, 23, 42, 0.065);
+  --pb-surface: rgba(255, 255, 255, 0.94);
+  --pb-border: rgba(15, 23, 42, 0.12);
+}
+
+html.dark {
+  --pb-canvas: #070e1a;
+  --pb-ink: #f8fafc;
+  --pb-dot: rgba(148, 163, 184, 0.11);
+  --pb-surface: rgba(15, 23, 42, 0.88);
+  --pb-border: rgba(148, 163, 184, 0.22);
+}
+
 @layer base {
   html,
   body {
-    font-family: "DM Sans", system-ui, -apple-system, sans-serif;
-    background-color: #f4f7f7;
-    color: #0b1f2e;
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--pb-canvas);
+    background-image:
+      radial-gradient(var(--pb-dot) 1.25px, transparent 1.25px),
+      radial-gradient(52% 45% at 8% 4%, rgba(0, 184, 148, 0.18) 0%, rgba(0, 184, 148, 0) 62%),
+      radial-gradient(48% 44% at 92% 6%, rgba(56, 189, 248, 0.2) 0%, rgba(56, 189, 248, 0) 60%),
+      radial-gradient(44% 42% at 82% 88%, rgba(236, 72, 153, 0.14) 0%, rgba(236, 72, 153, 0) 62%),
+      radial-gradient(42% 40% at 14% 92%, rgba(250, 204, 21, 0.12) 0%, rgba(250, 204, 21, 0) 62%);
+    background-size: 24px 24px, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+    background-attachment: fixed;
+    color: var(--pb-ink);
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     overflow-x: clip;
   }
 
   html.dark,
   html.dark body {
-    background-color: #07121a;
-    color: #ffffff;
+    background-color: var(--pb-canvas);
+    background-image:
+      radial-gradient(var(--pb-dot) 1.25px, transparent 1.25px),
+      radial-gradient(50% 45% at 10% 4%, rgba(0, 184, 148, 0.2) 0%, rgba(0, 184, 148, 0) 62%),
+      radial-gradient(46% 42% at 90% 6%, rgba(37, 99, 235, 0.22) 0%, rgba(37, 99, 235, 0) 60%),
+      radial-gradient(42% 38% at 78% 90%, rgba(236, 72, 153, 0.16) 0%, rgba(236, 72, 153, 0) 62%);
+    background-size: 24px 24px, 100% 100%, 100% 100%, 100% 100%;
+    background-attachment: fixed;
+    color: var(--pb-ink);
   }
 
   /* Accessible global text scaling driven by root rem */
@@ -43,7 +81,7 @@
   html[data-simple-mode='true'] a:focus-visible,
   html[data-simple-mode='true'] input:focus-visible,
   html[data-simple-mode='true'] select:focus-visible {
-    outline: 3px solid #00736b;
+    outline: 3px solid #00b894;
   }
 
   html.dark[data-simple-mode='true'] button:focus-visible,
@@ -58,114 +96,235 @@
   h3,
   h4,
   .font-display {
-    font-family: "Plus Jakarta Sans", "DM Sans", system-ui, sans-serif;
+    font-family: "Bricolage Grotesque", "Plus Jakarta Sans", system-ui, sans-serif;
+    letter-spacing: -0.025em;
   }
 
   .font-mono-num {
-    font-family: "DM Sans", "Plus Jakarta Sans", system-ui, sans-serif;
+    font-family: "Bricolage Grotesque", "JetBrains Mono", system-ui, sans-serif;
     font-variant-numeric: tabular-nums;
   }
 }
 
+@layer components {
+  /* Neo-Bento / Playful Surface Card */
+  .surface-card {
+    background: var(--pb-surface);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    border: 2px solid var(--pb-border);
+    box-shadow: 0 14px 32px -12px rgba(15, 23, 42, 0.14), 0 4px 10px -4px rgba(0, 184, 148, 0.08);
+  }
+
+  html.dark .surface-card {
+    background: var(--pb-surface);
+    border-color: var(--pb-border);
+    box-shadow: 0 18px 36px -14px rgba(0, 0, 0, 0.65);
+  }
+}
+
+/* Tactile 3D Button Base */
+.btn-3d {
+  font-family: "Bricolage Grotesque", "Plus Jakarta Sans", system-ui, sans-serif;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), filter 160ms ease, box-shadow 160ms ease;
+}
+
+.btn-3d:not(:disabled):hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.btn-3d:not(:disabled):active {
+  transform: translateY(3px);
+  border-bottom-width: 0px !important;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16) !important;
+}
+
+/* Tilted playful sticker */
+.sticker-tilt {
+  font-family: "Bricolage Grotesque", "Plus Jakarta Sans", system-ui, sans-serif;
+  transform: rotate(-2deg);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sticker-tilt:hover {
+  transform: rotate(1deg) scale(1.04);
+}
+
+/* Shimmer sweep effect for hero calculate button */
+.shimmer-cta {
+  position: relative;
+  overflow: hidden;
+}
+
+.shimmer-cta::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    110deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.42) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: translateX(-160%) skewX(-22deg);
+  pointer-events: none;
+}
+
+.shimmer-cta:not(:disabled):hover::after {
+  animation: platabus-shimmer 1.15s ease-in-out infinite;
+}
+
+/* Geometric diagonal mesh overlay (uses ::before so Tailwind bg-gradient-* is NEVER overridden) */
+.hero-geo-pattern {
+  position: relative;
+}
+
+.hero-geo-pattern::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.08) 25%, transparent 25%),
+    linear-gradient(225deg, rgba(255, 255, 255, 0.08) 25%, transparent 25%),
+    linear-gradient(45deg, rgba(255, 255, 255, 0.05) 25%, transparent 25%),
+    linear-gradient(315deg, rgba(255, 255, 255, 0.05) 25%, transparent 25%);
+  background-position: 20px 0, 20px 0, 0 0, 0 0;
+  background-size: 40px 40px;
+  pointer-events: none;
+  border-radius: inherit;
+}
+
+/* Subtle custom scrollbars for floating planner overlay */
+.floating-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 184, 148, 0.45) transparent;
+}
+
+.floating-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.floating-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.floating-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(0, 184, 148, 0.45);
+  border-radius: 9999px;
+}
+
+.floating-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(0, 184, 148, 0.72);
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Leaflet map theming */
 .leaflet-container {
-  font-family: "DM Sans", system-ui, sans-serif;
-  background: #e6eeee;
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+  background: #e2e8f0;
 }
 
 html.dark .leaflet-container {
-  background: #0b1b26;
+  background: #0b1220;
 }
 
-/* Subtle light-mode street softening so multicolor transit lines pop like a modern metro map */
 .map-basemap-streets .leaflet-tile-pane {
-  filter: saturate(0.84) contrast(1.03) brightness(1.02);
+  filter: saturate(0.88) contrast(1.04) brightness(1.02);
 }
 
-/* Invert street tiles only in Negro contrast mode; never invert satellite photography */
 html.dark .map-basemap-streets .leaflet-tile-pane {
-  filter: invert(0.92) hue-rotate(192deg) saturate(0.75) contrast(1.08) brightness(0.91);
+  filter: invert(0.92) hue-rotate(192deg) saturate(0.75) contrast(1.08) brightness(0.92);
 }
 
-/* Modern rounded Leaflet zoom controls */
 .leaflet-control-zoom {
-  border: 1px solid rgba(15, 23, 42, 0.12) !important;
-  border-radius: 14px !important;
+  border: 2px solid rgba(15, 23, 42, 0.14) !important;
+  border-radius: 16px !important;
   overflow: hidden;
-  box-shadow: 0 6px 18px rgba(11, 31, 46, 0.14) !important;
+  box-shadow: 0 12px 24px -6px rgba(15, 23, 42, 0.2) !important;
 }
 
 .leaflet-control-zoom a {
-  background: rgba(255, 255, 255, 0.94) !important;
-  color: #0b1f2e !important;
-  backdrop-filter: blur(8px);
-  width: 34px !important;
-  height: 34px !important;
-  line-height: 34px !important;
-  font-weight: 700 !important;
-  border-bottom-color: rgba(15, 23, 42, 0.08) !important;
-  transition: background-color 140ms ease, color 140ms ease;
+  background: rgba(255, 255, 255, 0.96) !important;
+  color: #0f172a !important;
+  width: 38px !important;
+  height: 38px !important;
+  line-height: 38px !important;
+  font-family: "Bricolage Grotesque", sans-serif !important;
+  font-weight: 800 !important;
+  border-bottom-color: rgba(15, 23, 42, 0.1) !important;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
 .leaflet-control-zoom a:hover {
-  background: #00736b !important;
+  background: #00b894 !important;
   color: #ffffff !important;
 }
 
 html.dark .leaflet-control-zoom {
-  border-color: rgba(148, 163, 184, 0.22) !important;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45) !important;
+  border-color: rgba(148, 163, 184, 0.3) !important;
+  box-shadow: 0 12px 28px -6px rgba(0, 0, 0, 0.65) !important;
 }
 
 html.dark .leaflet-control-zoom a {
-  background: rgba(13, 27, 38, 0.92) !important;
-  color: #f1f5f9 !important;
-  border-bottom-color: rgba(148, 163, 184, 0.18) !important;
+  background: rgba(15, 23, 42, 0.92) !important;
+  color: #f8fafc !important;
+  border-bottom-color: rgba(148, 163, 184, 0.22) !important;
 }
 
 html.dark .leaflet-control-zoom a:hover {
-  background: #0d9488 !important;
+  background: #00b894 !important;
   color: #ffffff !important;
 }
 
 .leaflet-control-attribution {
-  background: rgba(255, 255, 255, 0.78) !important;
-  backdrop-filter: blur(6px);
-  border-top-left-radius: 8px;
+  background: rgba(255, 255, 255, 0.86) !important;
+  backdrop-filter: blur(8px);
+  border-top-left-radius: 10px;
   font-size: 9px !important;
   color: #475569 !important;
 }
 
 html.dark .leaflet-control-attribution {
-  background: rgba(7, 18, 26, 0.78) !important;
+  background: rgba(9, 17, 31, 0.85) !important;
   color: #94a3b8 !important;
 }
 
 html.dark .leaflet-control-attribution a {
-  color: #5eead4 !important;
+  color: #2dd4bf !important;
 }
 
 html.dark .leaflet-popup-content-wrapper,
 html.dark .leaflet-popup-tip {
-  background-color: #0d1b26;
-  color: #ffffff;
-  border: 1px solid #1e3240;
+  background-color: #0f172a;
+  color: #f8fafc;
+  border: 2px solid #334155;
 }
 
 html.dark .leaflet-popup-close-button {
-  color: #ffffff !important;
+  color: #f8fafc !important;
 }
 
 .platabus-corridor-badge-inner {
-  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 150ms ease;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms ease;
 }
 
 .platabus-corridor-badge-inner:hover {
-  transform: scale(1.1);
-  box-shadow: 0 4px 12px rgba(11, 31, 46, 0.38);
+  transform: scale(1.14) rotate(-2deg);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.38);
 }
 
 .airport-badge-icon {
-  background: #111827;
+  background: #0f172a;
   color: #facc15;
   border: 2px solid #ffffff;
   border-radius: 9999px;
@@ -173,8 +332,45 @@ html.dark .leaflet-popup-close-button {
   align-items: center;
   justify-content: center;
   font-size: 11px;
+  font-weight: 800;
+  box-shadow: 0 3px 8px rgba(15, 23, 42, 0.4);
+}
+
+.platabus-poi-label {
+  background: rgba(255, 255, 255, 0.96);
+  color: #0f172a;
+  border: 1.5px solid rgba(15, 23, 42, 0.14);
+  border-radius: 10px;
+  padding: 2px 7px;
+  font-size: 10px;
   font-weight: 700;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 3px 8px rgba(15, 23, 42, 0.12);
+  white-space: nowrap;
+}
+
+html.dark .platabus-poi-label {
+  background: rgba(15, 23, 42, 0.95);
+  color: #f1f5f9;
+  border-color: rgba(148, 163, 184, 0.4);
+}
+
+/* Motion keyframes */
+@keyframes platabus-shimmer {
+  0% {
+    transform: translateX(-160%) skewX(-22deg);
+  }
+  100% {
+    transform: translateX(340%) skewX(-22deg);
+  }
+}
+
+@keyframes platabus-celebrate-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(0, 206, 201, 0.72), 0 10px 24px -6px rgba(0, 184, 148, 0.55);
+  }
+  100% {
+    box-shadow: 0 0 0 22px rgba(0, 206, 201, 0), 0 10px 24px -6px rgba(0, 184, 148, 0.35);
+  }
 }
 
 @keyframes platabus-route-flow {
@@ -193,31 +389,68 @@ html.dark .leaflet-popup-close-button {
     transform: scale(1);
   }
   50% {
-    opacity: 0.42;
-    transform: scale(0.98);
+    opacity: 0.55;
+    transform: scale(0.97);
   }
 }
 
 @keyframes platabus-toast-in {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(12px) scale(0.96);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
 }
 
 @keyframes platabus-panel-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(10px) scale(0.99);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
+}
+
+@keyframes platabus-colonia-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes platabus-incident-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 10px rgba(249, 115, 22, 0);
+  }
+}
+
+@keyframes platabus-gps-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.65);
+  }
+  70% {
+    box-shadow: 0 0 0 16px rgba(37, 99, 235, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0);
+  }
+}
+
+.platabus-celebrate-ring {
+  animation: platabus-celebrate-ring 580ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .platabus-route-flow {
@@ -233,59 +466,23 @@ html.dark .leaflet-popup-close-button {
 }
 
 .platabus-toast-in {
-  animation: platabus-toast-in 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: platabus-toast-in 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .platabus-panel-in {
-  animation: platabus-panel-in 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: platabus-panel-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-@keyframes platabus-incident-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.45);
-  }
-  50% {
-    box-shadow: 0 0 0 8px rgba(220, 38, 38, 0);
-  }
+.platabus-colonia-in {
+  animation: platabus-colonia-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .platabus-incident-pulse {
-  animation: platabus-incident-pulse 2.2s ease-out infinite;
-}
-
-@keyframes platabus-gps-pulse {
-  0% {
-    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.55);
-  }
-  70% {
-    box-shadow: 0 0 0 14px rgba(37, 99, 235, 0);
-  }
-  100% {
-    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0);
-  }
+  animation: platabus-incident-pulse 2s ease-out infinite;
 }
 
 .platabus-gps-pulse {
-  animation: platabus-gps-pulse 1.8s ease-out infinite;
-}
-
-.platabus-poi-label {
-  background: rgba(255, 255, 255, 0.94);
-  color: #0b1f2e;
-  border: 1px solid rgba(15, 23, 42, 0.14);
-  border-radius: 6px;
-  padding: 1px 5px;
-  font-size: 10px;
-  font-weight: 700;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
-  white-space: nowrap;
-}
-
-html.dark .platabus-poi-label {
-  background: rgba(13, 27, 38, 0.94);
-  color: #f1f5f9;
-  border-color: rgba(148, 163, 184, 0.35);
+  animation: platabus-gps-pulse 1.7s ease-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -294,11 +491,15 @@ html.dark .platabus-poi-label {
   .platabus-alert-blink,
   .platabus-toast-in,
   .platabus-panel-in,
+  .platabus-colonia-in,
   .platabus-incident-pulse,
   .platabus-gps-pulse,
-  .platabus-corridor-badge-inner {
-    animation: none;
-    transition: none;
+  .platabus-celebrate-ring,
+  .shimmer-cta::after,
+  .platabus-corridor-badge-inner,
+  .sticker-tilt,
+  .btn-3d {
+    animation: none !important;
+    transition: none !important;
   }
 }
-

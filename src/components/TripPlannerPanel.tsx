@@ -1,8 +1,10 @@
+import { motion } from 'framer-motion';
 import {
   Accessibility,
   AlertTriangle,
   ArrowUpDown,
   Bookmark,
+  Bus,
   Check,
   Clock,
   Copy,
@@ -20,6 +22,7 @@ import {
   Phone,
   Route as RouteIcon,
   Search,
+  Sparkles,
   Star,
   Volume2,
   VolumeX,
@@ -135,15 +138,55 @@ interface TripPlannerPanelProps {
   onViewMap?: () => void;
 }
 
-const QUICK_LANDMARKS: Array<{ label: string; stopCode: string }> = [
-  { label: 'Hospital General / Term. Zacatecas', stopCode: 'TERM-HG' },
-  { label: 'Terminal Guadalupe Siglo XXI', stopCode: 'TERM-GPE' },
-  { label: 'Plaza Bicentenario', stopCode: 'EX-24' },
-  { label: 'Ciudad Admva.', stopCode: 'PR-0297' },
-  { label: 'Parque Industrial', stopCode: 'SU-PIN' },
-  { label: 'Aeropuerto (ZCL)', stopCode: 'SU-AERO' },
-  { label: 'La Feria / UAZ', stopCode: 'EX-27' },
-  { label: 'Sauceda de la Borda', stopCode: 'EX-13' },
+const QUICK_LANDMARKS: Array<{ label: string; stopCode: string; chipCls: string }> = [
+  {
+    label: 'Hospital General / Term. Zacatecas',
+    stopCode: 'TERM-HG',
+    chipCls:
+      'bg-emerald-50 hover:bg-[#00B894] text-emerald-900 hover:text-white border-emerald-200 border-b-emerald-400 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-700',
+  },
+  {
+    label: 'Terminal Guadalupe Siglo XXI',
+    stopCode: 'TERM-GPE',
+    chipCls:
+      'bg-pink-50 hover:bg-[#EC4899] text-pink-900 hover:text-white border-pink-200 border-b-pink-400 dark:bg-pink-950/50 dark:text-pink-200 dark:border-pink-700',
+  },
+  {
+    label: 'Plaza Bicentenario',
+    stopCode: 'EX-24',
+    chipCls:
+      'bg-sky-50 hover:bg-[#2563EB] text-sky-900 hover:text-white border-sky-200 border-b-sky-400 dark:bg-sky-950/50 dark:text-sky-200 dark:border-sky-700',
+  },
+  {
+    label: 'Ciudad Admva.',
+    stopCode: 'PR-0297',
+    chipCls:
+      'bg-violet-50 hover:bg-violet-600 text-violet-900 hover:text-white border-violet-200 border-b-violet-400 dark:bg-violet-950/50 dark:text-violet-200 dark:border-violet-700',
+  },
+  {
+    label: 'Parque Industrial',
+    stopCode: 'SU-PIN',
+    chipCls:
+      'bg-orange-50 hover:bg-[#F97316] text-orange-900 hover:text-white border-orange-200 border-b-orange-400 dark:bg-orange-950/50 dark:text-orange-200 dark:border-orange-700',
+  },
+  {
+    label: 'Aeropuerto (ZCL)',
+    stopCode: 'SU-AERO',
+    chipCls:
+      'bg-amber-50 hover:bg-[#0F172A] text-amber-950 hover:text-[#FACC15] border-amber-300 border-b-amber-500 dark:bg-slate-800 dark:text-amber-200 dark:border-slate-600',
+  },
+  {
+    label: 'La Feria / UAZ',
+    stopCode: 'EX-27',
+    chipCls:
+      'bg-teal-50 hover:bg-teal-600 text-teal-900 hover:text-white border-teal-200 border-b-teal-400 dark:bg-teal-950/50 dark:text-teal-200 dark:border-teal-700',
+  },
+  {
+    label: 'Sauceda de la Borda',
+    stopCode: 'EX-13',
+    chipCls:
+      'bg-fuchsia-50 hover:bg-fuchsia-600 text-fuchsia-900 hover:text-white border-fuchsia-200 border-b-fuchsia-400 dark:bg-fuchsia-950/50 dark:text-fuchsia-200 dark:border-fuchsia-700',
+  },
 ];
 
 export function TripPlannerPanel({
@@ -365,6 +408,8 @@ export function TripPlannerPanel({
   };
 
   const [flashHighlight, setFlashHighlight] = useState(false);
+  const [swapTurns, setSwapTurns] = useState(0);
+  const [celebrateRing, setCelebrateRing] = useState(false);
 
   useEffect(() => {
     if (!highlightSeq) return;
@@ -373,58 +418,110 @@ export function TripPlannerPanel({
     return () => window.clearTimeout(t);
   }, [highlightSeq]);
 
+  const handleSwapClick = () => {
+    setSwapTurns((t) => t + 180);
+    onSwapOriginDest();
+  };
+
+  const handleCalculateClick = () => {
+    setCelebrateRing(false);
+    window.requestAnimationFrame(() => {
+      setCelebrateRing(true);
+    });
+    window.setTimeout(() => setCelebrateRing(false), 620);
+    onCalculateTrip();
+  };
+
   const isReadingTrip = speakingId === 'trip-plan';
 
   return (
-    <div className="space-y-4">
-      {/* Trip Builder Card */}
-      <div className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-4 space-y-3.5">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="min-w-0">
-            <h2 className="text-base font-bold text-[#0B1F2E] dark:text-white leading-tight">
-              Planeador de Viajes
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-300 mt-0.5">
-              Busca por colonia, terminal, ruta o parada · Servicio gratuito ($0).
-            </p>
-          </div>
-          {!simpleMode && (
-            <span
-              className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border whitespace-nowrap shrink-0 ${
-                crowdInfo.level === 'alta'
-                  ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-700'
-                  : crowdInfo.level === 'media'
-                    ? 'bg-[#F4F7F7] dark:bg-[#132635] text-[#0B1F2E] dark:text-slate-200 border-[#DCE6E6] dark:border-[#243B4B]'
-                    : 'bg-emerald-50 dark:bg-emerald-950/60 text-[#00736B] dark:text-teal-300 border-emerald-200 dark:border-teal-800'
-              }`}
-            >
-              {crowdInfo.label}
+    <div className="space-y-3.5">
+      {/* Playful Floating Bento Trip Builder Card */}
+      <div className="surface-card rounded-[1.75rem] overflow-hidden">
+        {/* Vibrant Gradient Mini-Header */}
+        <div className="relative bg-gradient-to-br from-[#00B894] via-teal-500 to-sky-500 hero-geo-pattern px-4 sm:px-5 py-3.5 sm:py-4 text-white overflow-hidden">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-10 -right-10 h-28 w-28 rounded-full bg-[#FACC15]/25 blur-2xl"
+          />
+          <div className="relative flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="group w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-white/20 backdrop-blur-md border-2 border-white/35 flex items-center justify-center shrink-0 shadow-md">
+                <Bus className="w-4.5 h-4.5 sm:w-5 sm:h-5 text-white transition-transform duration-200 group-hover:rotate-6 group-hover:scale-110" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-white/90">
+                    PlataBús V3
+                  </span>
+                </div>
+                <h2 className="text-base sm:text-lg font-display font-extrabold tracking-tight text-white leading-tight">
+                  Planeador de Viajes
+                </h2>
+              </div>
+            </div>
+            <span className="sticker-tilt inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-xl bg-[#FACC15] text-[#0F172A] border-2 border-[#0F172A] shadow-[2px_2px_0px_#0F172A] text-[10px] font-extrabold whitespace-nowrap shrink-0">
+              Gratis ($0.00 MXN)
             </span>
-          )}
+          </div>
+
+          <div className="relative mt-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] font-medium text-white/95">
+              Colonia, terminal o parada
+            </p>
+            {!simpleMode && (
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap shrink-0 border ${
+                  crowdInfo.level === 'alta'
+                    ? 'bg-rose-500/90 text-white border-white/30'
+                    : crowdInfo.level === 'media'
+                      ? 'bg-[#0F172A]/35 text-amber-100 border-white/25 backdrop-blur-md'
+                      : 'bg-white/20 text-white border-white/30 backdrop-blur-md'
+                }`}
+              >
+                <span className="relative flex h-1.5 w-1.5 shrink-0" aria-hidden="true">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#FACC15] opacity-85" />
+                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-[#FACC15]" />
+                </span>
+                {crowdInfo.label}
+              </span>
+            )}
+          </div>
         </div>
 
-        {/* Unified Origin & Destination Card */}
-        <div className="relative rounded-2xl border border-[#DCE6E6] dark:border-[#1E3240] bg-white dark:bg-[#0D1B26] shadow-sm">
+        {/* Body Content */}
+        <div className="p-4 sm:p-5 space-y-4">
+        {/* Metro-Style Origin & Destination Connector Card */}
+        <div className="relative rounded-2xl border-2 border-slate-900/12 dark:border-slate-700 bg-slate-50/85 dark:bg-slate-800/60 shadow-inner">
+          {/* Vertical dashed metro line linking Origin green dot and Destination magenta pin */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-[18px] top-[34px] bottom-[34px] w-0 border-l-2 border-dashed border-slate-300 dark:border-slate-600 z-0"
+          />
+
           {/* Origin Row */}
-          <div className="relative px-3.5 pt-3 pb-2.5 pr-14">
+          <div className="relative px-3.5 pt-3 pb-2.5 pr-13 pl-9">
+            <span
+              aria-hidden="true"
+              className="absolute left-3 top-[17px] w-3.5 h-3.5 rounded-full bg-[#00B894] border-2 border-white dark:border-slate-900 shadow-sm ring-4 ring-emerald-500/20 z-10"
+            />
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-1">
               <label
                 htmlFor="origin-input"
-                className="text-xs font-semibold text-[#0B1F2E] dark:text-slate-100 flex items-center gap-2"
+                className="text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5"
               >
-                <span className="w-3 h-3 rounded-full bg-emerald-600 ring-4 ring-emerald-50 dark:ring-emerald-950/60 inline-block shrink-0" />
                 Origen
               </label>
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <div className="flex items-center gap-2.5">
                 {voiceInputAvailable && (
                   <button
                     type="button"
                     onClick={() => handleStartMicFor('origin')}
                     aria-label="Dictar origen por voz"
-                    className={`text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                    className={`text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
                       micField === 'origin'
                         ? 'text-rose-600 dark:text-rose-400'
-                        : 'text-[#0B1F2E]/75 dark:text-slate-200 hover:text-[#00736B] hover:underline'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400'
                     }`}
                   >
                     <Mic className="w-3 h-3" />
@@ -434,14 +531,14 @@ export function TripPlannerPanel({
                 <button
                   type="button"
                   onClick={() => onStartPick('origin')}
-                  className="text-[11px] font-semibold text-[#00736B] dark:text-teal-400 hover:underline cursor-pointer"
+                  className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
                 >
-                  Elegir en mapa
+                  Mapa
                 </button>
               </div>
             </div>
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-2.5 top-2.5" />
+              <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-2.5" />
               <input
                 id="origin-input"
                 type="text"
@@ -460,8 +557,8 @@ export function TripPlannerPanel({
                   setOriginQuery(e.target.value);
                   setOpenDropdown('origin');
                 }}
-                placeholder="Busca colonia, terminal o parada (ej. Colinas, Terminal Zacatecas...)"
-                className="w-full pl-8 pr-7 py-2 text-sm border border-transparent rounded-xl focus:outline-none focus:bg-[#F4F7F7] focus:ring-2 focus:ring-[#00736B]/25 dark:focus:bg-[#132635] dark:focus:ring-teal-400/30 bg-[#F8FAFA] dark:bg-[#0B1722] text-[#0B1F2E] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 transition-colors"
+                placeholder="¿Desde dónde sales?"
+                className="w-full pl-8 pr-7 py-2 text-sm border border-transparent rounded-xl focus:outline-none focus:bg-white focus:border-slate-300 focus:ring-2 focus:ring-emerald-500/20 dark:focus:bg-slate-900 dark:focus:border-slate-600 bg-white/80 dark:bg-slate-900/70 text-slate-900 dark:text-white placeholder:text-slate-400 transition-all"
               />
               {originStop && (
                 <button
@@ -471,30 +568,30 @@ export function TripPlannerPanel({
                     setOriginQuery('');
                   }}
                   aria-label="Limpiar origen"
-                  className="absolute right-2.5 top-2.5 text-xs text-slate-400 dark:text-slate-400 hover:text-[#0B1F2E] dark:hover:text-white cursor-pointer"
+                  className="absolute right-2.5 top-2.5 text-xs text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
                 >
                   ✕
                 </button>
               )}
             </div>
             {openDropdown === 'origin' && (
-              <div className="absolute left-3 right-3 z-30 mt-1.5 bg-white dark:bg-[#0D1B26] border border-[#DCE6E6] dark:border-[#243B4B] rounded-2xl shadow-lg max-h-64 overflow-y-auto divide-y divide-[#EDF2F2] dark:divide-[#1E3240]">
+              <div className="absolute left-2 right-2 z-40 mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
                 {originColoniaMatches.map((col) => (
                   <button
                     key={`col-o-${col.id}`}
                     type="button"
                     onClick={() => handlePickColoniaMatch(col, 'origin')}
-                    className="w-full text-left px-3 py-2 hover:bg-emerald-50/70 dark:hover:bg-[#132635] bg-[#F4F7F7]/80 dark:bg-[#10202D] flex items-center justify-between gap-2 cursor-pointer"
+                    className="w-full text-left px-3 py-2.5 hover:bg-emerald-50/70 dark:hover:bg-slate-800 flex items-center justify-between gap-2 cursor-pointer transition-colors"
                   >
                     <div className="min-w-0">
-                      <div className="text-sm font-semibold text-[#0B1F2E] dark:text-white truncate">
+                      <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">
                         {col.name}
                       </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-300 truncate">
-                        Colonia ({col.municipality}) · Rutas: {col.routes.join(', ')}
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        {col.municipality} · {col.routes.join(', ')}
                       </div>
                     </div>
-                    <span className="text-[10px] font-bold text-[#00736B] dark:text-teal-400 shrink-0">
+                    <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
                       Colonia
                     </span>
                   </button>
@@ -509,10 +606,10 @@ export function TripPlannerPanel({
                       setOpenDropdown(null);
                       onFocusStop(m.stopIdx);
                     }}
-                    className="w-full text-left px-3 py-2 hover:bg-[#F4F7F7] dark:hover:bg-[#132635] flex items-center justify-between gap-2 cursor-pointer"
+                    className="w-full text-left px-3 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-between gap-2 cursor-pointer transition-colors"
                   >
                     <div className="min-w-0">
-                      <div className="text-sm font-medium text-[#0B1F2E] dark:text-white truncate">
+                      <div className="text-sm font-medium text-slate-900 dark:text-white truncate">
                         {m.stop.name}
                       </div>
                       <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
@@ -521,37 +618,31 @@ export function TripPlannerPanel({
                           .map((ti) => PLATABUS_NETWORK.traces[ti]?.code)
                           .filter((v, i, a) => v && a.indexOf(v) === i)
                           .join(', ')}
-                        {m.stop.coloniaHint
-                          ? ` · ${m.stop.coloniaHint.split(' · ')[0]}`
-                          : ''}
+                        {m.stop.coloniaHint ? ` · ${m.stop.coloniaHint.split(' · ')[0]}` : ''}
                       </div>
                     </div>
                     <span
                       className={`text-[10px] font-semibold shrink-0 ${
                         m.stop.isTerminal
-                          ? 'text-[#00736B] dark:text-teal-400'
+                          ? 'text-emerald-700 dark:text-emerald-400'
                           : m.stop.official
-                            ? 'text-slate-600 dark:text-slate-300'
-                            : 'text-[#DB2777] dark:text-pink-400'
+                            ? 'text-slate-500 dark:text-slate-400'
+                            : 'text-pink-600 dark:text-pink-400'
                       }`}
                     >
-                      {m.stop.isTerminal
-                        ? 'Terminal T'
-                        : m.stop.official
-                          ? 'Oficial'
-                          : 'Alimentadora'}
+                      {m.stop.isTerminal ? 'Terminal' : m.stop.official ? 'Oficial' : 'Alim.'}
                     </span>
                   </button>
                 ))}
                 {originColoniaMatches.length === 0 && originMatches.length === 0 && (
-                  <div className="px-3 py-2.5 text-xs text-slate-500 dark:text-slate-300">
-                    Sin coincidencias. Intenta con otra colonia, ruta o usa el mapa.
+                  <div className="px-3 py-3 text-xs text-slate-500 dark:text-slate-400">
+                    Sin coincidencias. Prueba con otra colonia o elige en el mapa.
                   </div>
                 )}
                 <button
                   type="button"
                   onClick={() => setOpenDropdown(null)}
-                  className="w-full px-3 py-1.5 text-xs font-medium text-slate-500 dark:text-slate-300 bg-[#F4F7F7] dark:bg-[#10202D] hover:bg-[#E6EEEE] dark:hover:bg-[#172C3D] cursor-pointer"
+                  className="w-full px-3 py-2 text-xs font-medium text-slate-500 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                 >
                   Cerrar lista
                 </button>
@@ -559,40 +650,48 @@ export function TripPlannerPanel({
             )}
           </div>
 
-          {/* Hairline Divider */}
-          <div className="border-t border-[#E6EEEE] dark:border-[#1E3240] mx-3.5 mr-14" />
+          <div className="border-t-2 border-dashed border-slate-200 dark:border-slate-700 ml-9 mr-12" />
 
-          {/* Floating Circular Swap Button on Right */}
-          <button
+          {/* Floating Spring-Rotated 3D Swap Button */}
+          <motion.button
             type="button"
-            onClick={onSwapOriginDest}
+            onClick={handleSwapClick}
+            animate={{ rotate: swapTurns }}
+            whileHover={{ scale: 1.1 }}
+            whileTap={{ scale: 0.9 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 20 }}
             title="Invertir origen y destino"
             aria-label="Invertir origen y destino"
-            className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full border border-[#DCE6E6] dark:border-[#243B4B] bg-white dark:bg-[#132635] shadow-sm hover:border-[#00736B] hover:text-[#00736B] dark:hover:border-teal-400 dark:hover:text-teal-300 text-[#0B1F2E] dark:text-white inline-flex items-center justify-center cursor-pointer transition-colors"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full border-2 border-[#0F172A]/15 border-b-[3px] border-b-emerald-700 bg-gradient-to-b from-[#00B894] to-teal-500 text-white shadow-md shadow-emerald-600/25 inline-flex items-center justify-center cursor-pointer"
           >
             <ArrowUpDown className="w-4 h-4" />
-          </button>
+          </motion.button>
 
           {/* Destination Row */}
-          <div className="relative px-3.5 pt-2.5 pb-3 pr-14">
+          <div className="relative px-3.5 pt-2.5 pb-3 pr-13 pl-9">
+            <span
+              aria-hidden="true"
+              className="absolute left-[10px] top-[15px] w-4 h-4 rounded-full bg-[#EC4899] border-2 border-white dark:border-slate-900 shadow-sm ring-4 ring-pink-500/20 inline-flex items-center justify-center z-10"
+            >
+              <MapPin className="w-2.5 h-2.5 text-white" />
+            </span>
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-1">
               <label
                 htmlFor="dest-input"
-                className="text-xs font-semibold text-[#0B1F2E] dark:text-slate-100 flex items-center gap-1.5"
+                className="text-[11px] font-extrabold text-[#EC4899] dark:text-pink-400 flex items-center gap-1.5"
               >
-                <MapPin className="w-4 h-4 text-rose-500 dark:text-rose-400 shrink-0" />
                 Destino
               </label>
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <div className="flex items-center gap-2.5">
                 {voiceInputAvailable && (
                   <button
                     type="button"
                     onClick={() => handleStartMicFor('dest')}
                     aria-label="Dictar destino por voz"
-                    className={`text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                    className={`text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
                       micField === 'dest'
                         ? 'text-rose-600 dark:text-rose-400'
-                        : 'text-[#0B1F2E]/75 dark:text-slate-200 hover:text-[#00736B] hover:underline'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400'
                     }`}
                   >
                     <Mic className="w-3 h-3" />
@@ -602,14 +701,14 @@ export function TripPlannerPanel({
                 <button
                   type="button"
                   onClick={() => onStartPick('dest')}
-                  className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                  className="text-[11px] font-medium text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
                 >
-                  Elegir en mapa
+                  Mapa
                 </button>
               </div>
             </div>
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-2.5 top-2.5" />
+              <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-2.5" />
               <input
                 id="dest-input"
                 type="text"
@@ -628,8 +727,8 @@ export function TripPlannerPanel({
                   setDestQuery(e.target.value);
                   setOpenDropdown('dest');
                 }}
-                placeholder="¿A qué colonia, terminal o parada vas? (ej. Gavilanes, Siglo XXI...)"
-                className="w-full pl-8 pr-7 py-2 text-sm border border-transparent rounded-xl focus:outline-none focus:bg-[#F4F7F7] focus:ring-2 focus:ring-[#00736B]/25 dark:focus:bg-[#132635] dark:focus:ring-teal-400/30 bg-[#F8FAFA] dark:bg-[#0B1722] text-[#0B1F2E] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 transition-colors"
+                placeholder="¿A dónde vas?"
+                className="w-full pl-8 pr-7 py-2 text-sm border border-transparent rounded-xl focus:outline-none focus:bg-white focus:border-slate-300 focus:ring-2 focus:ring-emerald-500/20 dark:focus:bg-slate-900 dark:focus:border-slate-600 bg-white/80 dark:bg-slate-900/70 text-slate-900 dark:text-white placeholder:text-slate-400 transition-all"
               />
               {destStop && (
                 <button
@@ -639,30 +738,30 @@ export function TripPlannerPanel({
                     setDestQuery('');
                   }}
                   aria-label="Limpiar destino"
-                  className="absolute right-2.5 top-2.5 text-xs text-slate-400 dark:text-slate-400 hover:text-[#0B1F2E] dark:hover:text-white cursor-pointer"
+                  className="absolute right-2.5 top-2.5 text-xs text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
                 >
                   ✕
                 </button>
               )}
             </div>
             {openDropdown === 'dest' && (
-              <div className="absolute left-3 right-3 z-30 mt-1.5 bg-white dark:bg-[#0D1B26] border border-[#DCE6E6] dark:border-[#243B4B] rounded-2xl shadow-lg max-h-64 overflow-y-auto divide-y divide-[#EDF2F2] dark:divide-[#1E3240]">
+              <div className="absolute left-2 right-2 z-40 mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
                 {destColoniaMatches.map((col) => (
                   <button
                     key={`col-d-${col.id}`}
                     type="button"
                     onClick={() => handlePickColoniaMatch(col, 'dest')}
-                    className="w-full text-left px-3 py-2 hover:bg-rose-50/70 dark:hover:bg-[#132635] bg-[#F4F7F7]/80 dark:bg-[#10202D] flex items-center justify-between gap-2 cursor-pointer"
+                    className="w-full text-left px-3 py-2.5 hover:bg-rose-50/70 dark:hover:bg-slate-800 flex items-center justify-between gap-2 cursor-pointer transition-colors"
                   >
                     <div className="min-w-0">
-                      <div className="text-sm font-semibold text-[#0B1F2E] dark:text-white truncate">
+                      <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">
                         {col.name}
                       </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-300 truncate">
-                        Colonia ({col.municipality}) · Rutas: {col.routes.join(', ')}
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        {col.municipality} · {col.routes.join(', ')}
                       </div>
                     </div>
-                    <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400 shrink-0">
+                    <span className="text-[10px] font-semibold text-rose-600 dark:text-rose-400 shrink-0">
                       Colonia
                     </span>
                   </button>
@@ -677,10 +776,10 @@ export function TripPlannerPanel({
                       setOpenDropdown(null);
                       onFocusStop(m.stopIdx);
                     }}
-                    className="w-full text-left px-3 py-2 hover:bg-[#F4F7F7] dark:hover:bg-[#132635] flex items-center justify-between gap-2 cursor-pointer"
+                    className="w-full text-left px-3 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-between gap-2 cursor-pointer transition-colors"
                   >
                     <div className="min-w-0">
-                      <div className="text-sm font-medium text-[#0B1F2E] dark:text-white truncate">
+                      <div className="text-sm font-medium text-slate-900 dark:text-white truncate">
                         {m.stop.name}
                       </div>
                       <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
@@ -689,37 +788,31 @@ export function TripPlannerPanel({
                           .map((ti) => PLATABUS_NETWORK.traces[ti]?.code)
                           .filter((v, i, a) => v && a.indexOf(v) === i)
                           .join(', ')}
-                        {m.stop.coloniaHint
-                          ? ` · ${m.stop.coloniaHint.split(' · ')[0]}`
-                          : ''}
+                        {m.stop.coloniaHint ? ` · ${m.stop.coloniaHint.split(' · ')[0]}` : ''}
                       </div>
                     </div>
                     <span
                       className={`text-[10px] font-semibold shrink-0 ${
                         m.stop.isTerminal
-                          ? 'text-[#00736B] dark:text-teal-400'
+                          ? 'text-emerald-700 dark:text-emerald-400'
                           : m.stop.official
-                            ? 'text-slate-600 dark:text-slate-300'
-                            : 'text-[#DB2777] dark:text-pink-400'
+                            ? 'text-slate-500 dark:text-slate-400'
+                            : 'text-pink-600 dark:text-pink-400'
                       }`}
                     >
-                      {m.stop.isTerminal
-                        ? 'Terminal T'
-                        : m.stop.official
-                          ? 'Oficial'
-                          : 'Alimentadora'}
+                      {m.stop.isTerminal ? 'Terminal' : m.stop.official ? 'Oficial' : 'Alim.'}
                     </span>
                   </button>
                 ))}
                 {destColoniaMatches.length === 0 && destMatches.length === 0 && (
-                  <div className="px-3 py-2.5 text-xs text-slate-500 dark:text-slate-300">
-                    Sin coincidencias. Intenta con otra colonia, ruta o usa el mapa.
+                  <div className="px-3 py-3 text-xs text-slate-500 dark:text-slate-400">
+                    Sin coincidencias. Prueba con otra colonia o elige en el mapa.
                   </div>
                 )}
                 <button
                   type="button"
                   onClick={() => setOpenDropdown(null)}
-                  className="w-full px-3 py-1.5 text-xs font-medium text-slate-500 dark:text-slate-300 bg-[#F4F7F7] dark:bg-[#10202D] hover:bg-[#E6EEEE] dark:hover:bg-[#172C3D] cursor-pointer"
+                  className="w-full px-3 py-2 text-xs font-medium text-slate-500 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                 >
                   Cerrar lista
                 </button>
@@ -729,55 +822,44 @@ export function TripPlannerPanel({
         </div>
 
         {micMessage && (
-          <p className="text-xs text-amber-800 dark:text-amber-300">{micMessage}</p>
+          <p className="text-xs text-amber-700 dark:text-amber-300">{micMessage}</p>
         )}
 
-        {/* Routing Preference & Free Service Notice */}
-        <div className="space-y-2 pt-0.5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
-            <div>
-              <label
-                htmlFor="routing-preference-select"
-                className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1"
-              >
-                Preferencia de ruta
-              </label>
-              <select
-                id="routing-preference-select"
-                value={preference}
-                onChange={(e) => onChangePreference(e.target.value as RoutingPreference)}
-                className={`w-full px-3 text-xs border border-[#DCE6E6] dark:border-[#1E3240] rounded-xl bg-white dark:bg-[#0B1722] text-[#0B1F2E] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00736B]/25 ${
-                  simpleMode ? 'min-h-[48px] text-sm font-medium border-2' : 'py-2'
-                }`}
-              >
-                <option value="balanced">Equilibrado (ideal)</option>
-                <option value="least_walking">Menos caminata (paso tranquilo)</option>
-                <option value="fewest_transfers">Menos transbordos</option>
-                <option value="fastest">Más rápido (Troncal)</option>
-              </select>
-            </div>
-            <div className="border border-emerald-200/80 dark:border-teal-800/70 bg-emerald-50/70 dark:bg-teal-950/40 rounded-xl px-3 py-2">
-              <div className="text-[10px] font-semibold text-[#00736B] dark:text-teal-300 uppercase tracking-wide">
-                Costo del servicio
-              </div>
-              <div className="text-xs font-bold text-[#0B1F2E] dark:text-teal-100">
-                Gratis ($0.00 MXN)
-              </div>
-            </div>
+        {/* Routing Preference & Schedule */}
+        <div className="space-y-2.5">
+          <div>
+            <label
+              htmlFor="routing-preference-select"
+              className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1"
+            >
+              Preferencia de ruta
+            </label>
+            <select
+              id="routing-preference-select"
+              value={preference}
+              onChange={(e) => onChangePreference(e.target.value as RoutingPreference)}
+              className={`w-full px-3 text-xs font-medium border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800/80 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/25 ${
+                simpleMode ? 'min-h-[46px] text-sm border-2' : 'h-10'
+              }`}
+            >
+              <option value="balanced">Equilibrado (recomendado)</option>
+              <option value="least_walking">Menos caminata (paso tranquilo)</option>
+              <option value="fewest_transfers">Menos transbordos</option>
+              <option value="fastest">Más rápido (Troncal)</option>
+            </select>
           </div>
 
-          {/* Departure / Arrival Schedule Picker */}
-          <div className="rounded-xl border border-[#DCE6E6] dark:border-[#1E3240] bg-[#F8FAFA] dark:bg-[#10202D] p-2.5 space-y-2">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#0B1F2E] dark:text-slate-200">
-              <Clock className="w-3.5 h-3.5 text-[#00736B] dark:text-teal-400 shrink-0" />
-              Horario de viaje
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+              <Clock className="w-3.5 h-3.5 text-[#2563EB] dark:text-sky-400 shrink-0" />
+              Horario
             </div>
-            <div className="grid grid-cols-3 gap-1">
+            <div className="grid grid-cols-3 gap-1 bg-slate-100 dark:bg-slate-800/90 p-1 rounded-full border-2 border-slate-900/10 dark:border-slate-700">
               {(
                 [
-                  ['now', 'Salir ahora'],
-                  ['depart_at', 'Salir a las...'],
-                  ['arrive_by', 'Llegar antes de...'],
+                  ['now', 'Ahora'],
+                  ['depart_at', 'Salir a...'],
+                  ['arrive_by', 'Llegar...'],
                 ] as const
               ).map(([modeKey, label]) => {
                 const active = scheduleMode === modeKey;
@@ -792,22 +874,29 @@ export function TripPlannerPanel({
                         onChangeScheduleTime(getCurrentHHMM());
                       }
                     }}
-                    className={`min-h-[38px] px-1.5 py-1 rounded-lg text-[11px] font-semibold leading-tight text-center cursor-pointer transition-colors border ${
+                    className={`relative h-8 px-1.5 sm:px-2 rounded-full text-[10.5px] sm:text-[11px] font-bold whitespace-nowrap truncate cursor-pointer transition-colors ${
                       active
-                        ? 'bg-[#00736B] text-white border-[#00736B]'
-                        : 'bg-white dark:bg-[#0D1B26] text-[#0B1F2E] dark:text-slate-200 border-[#DCE6E6] dark:border-[#243B4B] hover:border-[#00736B]/50'
+                        ? 'text-white'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
-                    {label}
+                    {active && (
+                      <motion.span
+                        layoutId="scheduleMode"
+                        transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                        className="absolute inset-0 rounded-full bg-gradient-to-r from-[#2563EB] to-sky-500 border-b-2 border-blue-800 shadow-sm shadow-blue-500/30"
+                      />
+                    )}
+                    <span className="relative z-10">{label}</span>
                   </button>
                 );
               })}
             </div>
             {scheduleMode !== 'now' && (
-              <div className="flex items-center justify-between gap-2 pt-0.5">
+              <div className="flex items-center justify-between gap-2 pt-1 px-1">
                 <label
                   htmlFor="trip-schedule-time"
-                  className="text-[11px] font-medium text-slate-600 dark:text-slate-300"
+                  className="text-xs font-bold text-slate-700 dark:text-slate-200"
                 >
                   {scheduleMode === 'depart_at' ? 'Hora de salida:' : 'Llegar antes de:'}
                 </label>
@@ -816,90 +905,89 @@ export function TripPlannerPanel({
                   type="time"
                   value={scheduleTime || getCurrentHHMM()}
                   onChange={(e) => onChangeScheduleTime(e.target.value)}
-                  className="min-h-[40px] px-2.5 py-1 rounded-lg border border-[#DCE6E6] dark:border-[#243B4B] bg-white dark:bg-[#0B1722] text-xs font-bold font-mono-num text-[#0B1F2E] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#00736B]/30"
+                  className="h-9 px-2.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold font-mono-num text-slate-900 dark:text-white focus:outline-none focus:border-[#2563EB]"
                 />
               </div>
             )}
           </div>
 
           <label
-            className={`flex items-center gap-2.5 px-3 rounded-xl border cursor-pointer select-none transition-colors min-h-[44px] ${
+            className={`flex items-center gap-2.5 px-3 py-2.5 rounded-2xl border-2 cursor-pointer select-none transition-all ${
               prioritizeAccessible
-                ? 'bg-emerald-50 dark:bg-teal-950/40 border-[#00736B] dark:border-teal-400 text-[#0B1F2E] dark:text-teal-100'
-                : 'bg-[#F8FAFA] dark:bg-[#10202D] border-[#DCE6E6] dark:border-[#1E3240] text-[#0B1F2E] dark:text-slate-200 hover:border-[#00736B]/50'
+                ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-400 dark:border-indigo-500 text-indigo-950 dark:text-indigo-100 shadow-sm'
+                : 'bg-slate-50/90 dark:bg-slate-800/50 border-slate-200/90 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-indigo-300'
             }`}
           >
             <input
               type="checkbox"
               checked={prioritizeAccessible}
               onChange={(e) => onChangePrioritizeAccessible(e.target.checked)}
-              className="w-4 h-4 rounded border-[#DCE6E6] accent-[#00736B] shrink-0"
+              className="w-4 h-4 rounded border-slate-300 accent-indigo-600 shrink-0"
             />
-            <Accessibility className="w-4 h-4 text-[#00736B] dark:text-teal-300 shrink-0" />
+            <span className="w-6 h-6 rounded-lg bg-indigo-100 dark:bg-indigo-900/60 text-indigo-600 dark:text-indigo-300 inline-flex items-center justify-center shrink-0">
+              <Accessibility className="w-3.5 h-3.5" />
+            </span>
             <span className="text-xs font-semibold leading-snug">
-              Priorizar paraderos con rampa y terminales oficiales
+              Priorizar paraderos con rampa y terminales
             </span>
           </label>
         </div>
 
-        {/* Primary Calculate CTA */}
+        {/* Giant 3D Tactile Calculate CTA (Emerald -> Turquoise + Shimmer + Celebratory Ring) */}
         <button
           type="button"
-          onClick={onCalculateTrip}
+          onClick={handleCalculateClick}
           disabled={originStopIdx === null || destStopIdx === null || originStopIdx === destStopIdx}
-          className={`w-full px-4 rounded-xl bg-[#00736B] hover:bg-[#005F58] dark:bg-[#00736B] dark:hover:bg-[#008C82] text-white font-semibold shadow-sm disabled:bg-[#DCE6E6] dark:disabled:bg-[#1E3240] disabled:text-slate-500 dark:disabled:text-slate-400 disabled:shadow-none disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer transition-colors ${
-            simpleMode ? 'min-h-[52px] text-base font-bold' : 'min-h-[46px] py-2.5 text-sm'
-          }`}
+          className={`btn-3d shimmer-cta w-full px-5 rounded-2xl bg-gradient-to-r from-[#00B894] to-[#00CEC9] border-b-4 border-emerald-800 text-white font-display font-extrabold tracking-tight shadow-[0_12px_26px_-8px_rgba(0,184,148,0.65)] disabled:bg-none disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:border-slate-300 dark:disabled:border-slate-700 disabled:text-slate-400 dark:disabled:text-slate-500 disabled:shadow-none disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer ${
+            simpleMode ? 'min-h-[56px] text-lg' : 'h-13 text-[15px]'
+          } ${celebrateRing ? 'platabus-celebrate-ring' : ''}`}
         >
-          <RouteIcon className="w-4 h-4" />
+          <Sparkles className="w-4.5 h-4.5 shrink-0" />
           Calcular mejor ruta
+          <RouteIcon className="w-4 h-4 shrink-0" />
         </button>
 
-        {/* GPS & Map Point Locator */}
-        <div className="flex flex-wrap gap-2 pt-2 border-t border-[#EDF2F2] dark:border-[#1E3240]">
+        {/* Secondary Electric Blue GPS & Outlined Magenta Pick Point Row */}
+        <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={onToggleLiveGps ?? onRequestGps}
             aria-pressed={gpsLiveActive}
-            className={`flex-1 min-w-[135px] px-3 py-2 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+            className={`btn-3d h-11 px-2 sm:px-3 rounded-2xl text-[11px] sm:text-xs font-extrabold whitespace-nowrap border-b-4 inline-flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer shadow-lg ${
               gpsLiveActive
-                ? 'bg-blue-600 hover:bg-blue-700 border-blue-600 text-white shadow-sm'
-                : 'border-[#DCE6E6] dark:border-[#1E3240] bg-white dark:bg-[#10202D] hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] text-[#0B1F2E] dark:text-white'
+                ? 'bg-gradient-to-r from-[#00B894] to-[#00CEC9] text-white border-emerald-800 shadow-emerald-500/30'
+                : 'bg-gradient-to-r from-[#2563EB] to-sky-500 text-white border-blue-800 shadow-blue-500/30'
             }`}
           >
-            {gpsLiveActive ? (
-              <span className="w-2 h-2 rounded-full bg-white platabus-gps-pulse shrink-0" />
-            ) : (
-              <Navigation className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-            )}
+            <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-85" />
+              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#FACC15]" />
+            </span>
             {gpsBusy && !userLocation?.isLive
-              ? 'Buscando GPS...'
+              ? 'Buscando...'
               : gpsLiveActive
-              ? 'Detener GPS en vivo'
+              ? 'Detener GPS'
               : 'GPS en vivo'}
           </button>
           <button
             type="button"
             onClick={() => onStartPick('location')}
-            className="flex-1 min-w-[125px] px-3 py-2 rounded-xl border border-[#DCE6E6] dark:border-[#1E3240] bg-white dark:bg-[#10202D] hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] text-xs font-medium text-[#0B1F2E] dark:text-white inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className="btn-3d group h-11 px-2 sm:px-3 rounded-2xl border-2 border-pink-300 border-b-4 border-b-pink-500 dark:border-pink-700 dark:border-b-pink-600 bg-pink-50/70 hover:bg-[#EC4899] dark:bg-pink-950/40 dark:hover:bg-[#EC4899] text-[11px] sm:text-xs font-extrabold whitespace-nowrap text-pink-900 hover:text-white dark:text-pink-200 dark:hover:text-white inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
           >
-            <Crosshair className="w-3.5 h-3.5 text-[#0B1F2E]/70 dark:text-slate-300 shrink-0" />
-            Marcar punto en mapa
+            <Crosshair className="w-3.5 h-3.5 shrink-0 transition-transform group-hover:rotate-45" />
+            Marcar punto
           </button>
         </div>
 
         {gpsMessage && (
-          <p className="text-xs text-slate-600 dark:text-slate-200 bg-[#F4F7F7] dark:bg-[#10202D] border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl px-3 py-2">
+          <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 rounded-xl px-3 py-2">
             {gpsMessage}
           </p>
         )}
 
-        {/* Live GPS guidance is rendered exclusively in the map overlay */}
         {gpsLiveActive && (
-          <div className="flex items-center justify-between gap-2 text-xs bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-100 rounded-xl px-3 py-2">
-            <span className="font-semibold truncate">
-              Guía GPS activa en el mapa
-            </span>
+          <div className="flex items-center justify-between gap-2 text-xs bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-100 rounded-xl px-3 py-2">
+            <span className="font-semibold truncate">Guía GPS activa en el mapa</span>
             <button
               type="button"
               onClick={() =>
@@ -907,27 +995,27 @@ export function TripPlannerPanel({
                   .getElementById('transit-map-section')
                   ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
               }
-              className="shrink-0 px-2.5 py-1 rounded-lg bg-[#00736B] text-white text-[11px] font-bold hover:bg-[#005B54] cursor-pointer"
+              className="shrink-0 px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-semibold hover:bg-emerald-500 cursor-pointer"
             >
               Ver mapa
             </button>
           </div>
         )}
 
-        {/* Nearest stops when location is known (manual pin or one-shot GPS) */}
+        {/* Nearest stops */}
         {!gpsLiveActive && nearestStops.length > 0 && (
           <div className="space-y-1.5 pt-1">
-            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-300 uppercase tracking-wide">
-              Paradas más cercanas a tu ubicación
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              Paradas más cercanas
             </div>
             <div className="space-y-1.5">
               {nearestStops.map((item) => (
                 <div
                   key={item.stopIdx}
-                  className="flex flex-wrap items-center justify-between gap-2 text-xs bg-[#F4F7F7] dark:bg-[#10202D] border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl px-3 py-2"
+                  className="flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 rounded-xl px-3 py-2"
                 >
                   <div className="min-w-0">
-                    <div className="font-semibold text-[#0B1F2E] dark:text-white truncate">
+                    <div className="font-semibold text-slate-900 dark:text-white truncate">
                       {item.stop.name}
                     </div>
                     <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
@@ -941,7 +1029,7 @@ export function TripPlannerPanel({
                         onSelectOrigin(item.stopIdx);
                         onFocusStop(item.stopIdx);
                       }}
-                      className="px-2.5 py-1 rounded-lg bg-[#00736B] hover:bg-[#005F58] text-white text-[11px] font-medium cursor-pointer"
+                      className="px-2.5 py-1 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold cursor-pointer"
                     >
                       Origen
                     </button>
@@ -951,7 +1039,7 @@ export function TripPlannerPanel({
                         onSelectDest(item.stopIdx);
                         onFocusStop(item.stopIdx);
                       }}
-                      className="px-2.5 py-1 rounded-lg bg-rose-500 hover:bg-rose-600 text-white text-[11px] font-medium cursor-pointer"
+                      className="px-2.5 py-1 rounded-full bg-slate-900 hover:bg-slate-800 dark:bg-white dark:text-slate-900 text-white text-[11px] font-semibold cursor-pointer"
                     >
                       Destino
                     </button>
@@ -962,38 +1050,42 @@ export function TripPlannerPanel({
           </div>
         )}
 
-        {/* Quick Emblematic Destinations & Terminals */}
-        <div className="pt-2 border-t border-[#EDF2F2] dark:border-[#1E3240]">
-          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-2">
-            Terminales y destinos rápidos (clic = destino, Shift+clic = origen):
+        {/* Quick Destinations — Colorful Spring Motion Chips */}
+        <div className="pt-2.5 border-t-2 border-dashed border-slate-200/80 dark:border-slate-800">
+          <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-2">
+            Destinos rápidos · Shift+clic = origen
           </div>
           <div className="flex flex-wrap gap-1.5">
             {QUICK_LANDMARKS.map((lm) => (
-              <button
+              <motion.button
                 key={lm.stopCode}
                 type="button"
+                whileHover={{ y: -3, scale: 1.03 }}
+                whileTap={{ y: 2, scale: 0.96 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                 onClick={(e) =>
                   applyQuickLandmark(lm.stopCode, e.shiftKey ? 'origin' : 'dest')
                 }
-                className={`px-3 py-1.5 rounded-xl border border-[#E2EAEA] dark:border-[#1E3240] bg-[#F4F7F7] dark:bg-[#10202D] hover:bg-[#E6EEEE] dark:hover:bg-[#172C3D] hover:border-[#00736B]/40 font-medium text-[#0B1F2E] dark:text-white cursor-pointer max-w-full text-left transition-colors ${
-                  simpleMode ? 'min-h-[44px] text-xs font-semibold' : 'text-[11px] sm:whitespace-nowrap'
+                className={`px-2.5 py-1 rounded-full border border-b-[3px] font-bold cursor-pointer transition-colors shadow-2xs ${lm.chipCls} ${
+                  simpleMode ? 'min-h-[38px] text-xs' : 'text-[11px]'
                 }`}
               >
                 {lm.label}
-              </button>
+              </motion.button>
             ))}
           </div>
         </div>
+        </div>
       </div>
 
-      {/* Trip Plan Result */}
+      {/* Trip Plan Result Card */}
       {activePlan && fareInfo && (
         <div
           id="trip-result-card"
-          className={`scroll-mt-40 lg:scroll-mt-20 bg-white dark:bg-[#0D1B26] rounded-2xl p-4 space-y-3.5 transition-all duration-300 ${
+          className={`rounded-3xl bg-white/94 dark:bg-slate-900/94 backdrop-blur-xl shadow-2xl shadow-slate-900/10 scroll-mt-24 p-5 space-y-3.5 transition-all duration-300 ${
             flashHighlight
-              ? 'border-2 border-[#00736B] dark:border-teal-400 ring-4 ring-[#00736B]/15 shadow-md'
-              : 'border border-[#E2EAEA] dark:border-[#1E3240] shadow-sm'
+              ? 'border-2 border-emerald-500 ring-4 ring-emerald-500/20'
+              : 'border border-white/60 dark:border-slate-700/70'
           }`}
         >
           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1021,10 +1113,10 @@ export function TripPlannerPanel({
               <button
                 type="button"
                 onClick={tripStarted ? onToggleLiveGps : onStartTripNavigation}
-                className={`w-full min-h-[48px] px-4 py-2.5 rounded-2xl text-white text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-colors ${
+                className={`btn-3d w-full min-h-[50px] px-4 py-2.5 rounded-2xl text-white text-sm font-display font-extrabold border-b-4 inline-flex items-center justify-center gap-2 shadow-lg cursor-pointer ${
                   tripStarted
-                    ? 'bg-rose-600 hover:bg-rose-700'
-                    : 'bg-blue-600 hover:bg-blue-700'
+                    ? 'bg-gradient-to-r from-rose-500 to-orange-500 border-rose-800 shadow-rose-500/30'
+                    : 'bg-gradient-to-r from-[#2563EB] to-sky-500 border-blue-800 shadow-blue-500/30'
                 }`}
               >
                 {tripStarted ? (
@@ -1044,7 +1136,7 @@ export function TripPlannerPanel({
             <button
               type="button"
               onClick={onOpenGuidedTrip}
-              className="w-full min-h-[44px] px-4 py-2 rounded-2xl bg-[#0B1F2E] hover:bg-[#143046] dark:bg-teal-600 dark:hover:bg-teal-500 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-colors"
+              className="btn-3d w-full min-h-[44px] px-4 py-2 rounded-2xl bg-[#0F172A] dark:bg-white text-white dark:text-[#0F172A] border-b-4 border-slate-700 dark:border-slate-300 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 shadow-md cursor-pointer"
             >
               <ListChecks className="w-4 h-4 shrink-0" />
               Ver guía paso a paso grande
@@ -1055,7 +1147,7 @@ export function TripPlannerPanel({
                 <button
                   type="button"
                   onClick={onViewMap}
-                  className="lg:hidden min-h-[44px] px-3 py-1.5 rounded-xl border border-[#00736B]/40 dark:border-teal-500 bg-emerald-50 dark:bg-teal-950/60 text-[#00736B] dark:text-teal-200 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  className="lg:hidden min-h-[40px] px-3 py-1.5 rounded-full border border-emerald-200 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-200 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                 >
                   <MapPin className="w-3.5 h-3.5" />
                   Ver mapa
@@ -1072,10 +1164,10 @@ export function TripPlannerPanel({
                       )
                 }
                 aria-label={isReadingTrip ? 'Detener audio del viaje' : 'Escuchar ruta calculada'}
-                className={`min-h-[44px] px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                className={`min-h-[40px] px-3 py-1.5 rounded-full border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
                   isReadingTrip
-                    ? 'bg-[#00736B] text-white border-[#00736B]'
-                    : 'border-[#DCE6E6] dark:border-[#1E3240] bg-[#F4F7F7] dark:bg-[#10202D] text-[#0B1F2E] dark:text-white hover:bg-[#E6EEEE] dark:hover:bg-[#172C3D]'
+                    ? 'bg-slate-900 text-white border-transparent'
+                    : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-700'
                 }`}
               >
                 {isReadingTrip ? (
@@ -1089,7 +1181,7 @@ export function TripPlannerPanel({
                 href={buildWhatsAppTripUrl(activePlan, PLATABUS_NETWORK.stops, liveCorridas)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs transition-colors"
+                className="min-h-[40px] px-3 py-1.5 rounded-full bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm transition-colors"
               >
                 <MessageCircle className="w-3.5 h-3.5 shrink-0" />
                 Enviar por WhatsApp
@@ -1097,10 +1189,10 @@ export function TripPlannerPanel({
               <button
                 type="button"
                 onClick={handleCopyTrip}
-                className="min-h-[44px] px-3 py-1.5 rounded-xl border border-[#DCE6E6] dark:border-[#1E3240] bg-white dark:bg-[#10202D] hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] text-xs font-medium text-[#0B1F2E] dark:text-white inline-flex items-center gap-1 cursor-pointer transition-colors"
+                className="min-h-[40px] px-3 py-1.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium text-slate-800 dark:text-white inline-flex items-center gap-1 cursor-pointer transition-colors"
               >
                 {copied ? (
-                  <Check className="w-3.5 h-3.5 text-[#00736B] dark:text-teal-400" />
+                  <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 ) : (
                   <Copy className="w-3.5 h-3.5" />
                 )}
@@ -1113,7 +1205,7 @@ export function TripPlannerPanel({
                 )}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#00736B] hover:bg-[#005F58] text-white text-xs font-semibold inline-flex items-center gap-1 shadow-sm transition-colors"
+                className="min-h-[40px] px-3 py-1.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-500 hover:brightness-110 text-white text-xs font-semibold inline-flex items-center gap-1 shadow-sm shadow-emerald-500/20 transition-all"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
                 Google Maps
@@ -1466,18 +1558,20 @@ export function TripPlannerPanel({
 
       {/* Favorites & Recent Trips */}
       {(favoriteStops.length > 0 || recentTrips.length > 0) && (
-        <div className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-4 space-y-3">
+        <div className="surface-card rounded-[1.5rem] p-4 space-y-3">
           {favoriteStops.length > 0 && (
             <div className="space-y-1.5">
-              <div className="text-xs font-bold text-[#0B1F2E] dark:text-white flex items-center gap-1.5">
-                <Star className="w-3.5 h-3.5 text-amber-500" />
+              <div className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+                <span className="w-5 h-5 rounded-md bg-[#FACC15]/30 text-amber-600 inline-flex items-center justify-center">
+                  <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
+                </span>
                 Paradas favoritas
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {favoriteStops.map(({ idx, stop }) => (
                   <div
                     key={stop.code}
-                    className="inline-flex items-center gap-1 border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl px-2.5 py-1 text-xs bg-[#F4F7F7] dark:bg-[#10202D]"
+                    className="inline-flex items-center gap-1 border-2 border-amber-200 dark:border-amber-700/60 rounded-full px-2.5 py-1 text-xs bg-amber-50/70 dark:bg-amber-950/30"
                   >
                     <button
                       type="button"
@@ -1485,7 +1579,7 @@ export function TripPlannerPanel({
                         onSelectOrigin(idx);
                         onFocusStop(idx);
                       }}
-                      className="font-medium text-[#0B1F2E] dark:text-white hover:underline cursor-pointer"
+                      className="font-bold text-slate-900 dark:text-white hover:underline cursor-pointer"
                     >
                       {stop.name}
                     </button>
@@ -1493,7 +1587,7 @@ export function TripPlannerPanel({
                       type="button"
                       onClick={() => onToggleFavoriteStop(idx)}
                       aria-label="Quitar favorita"
-                      className="text-slate-400 hover:text-rose-500 cursor-pointer ml-1"
+                      className="text-slate-400 hover:text-rose-500 cursor-pointer ml-1 font-bold"
                     >
                       ×
                     </button>
@@ -1505,9 +1599,11 @@ export function TripPlannerPanel({
 
           {recentTrips.length > 0 && (
             <div className="space-y-1.5">
-              <div className="text-xs font-bold text-[#0B1F2E] dark:text-white flex items-center gap-1.5">
-                <History className="w-3.5 h-3.5 text-[#00736B] dark:text-teal-400" />
-                Últimos viajes calculados
+              <div className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+                <span className="w-5 h-5 rounded-md bg-emerald-100 dark:bg-emerald-900/50 text-emerald-600 dark:text-emerald-400 inline-flex items-center justify-center">
+                  <History className="w-3 h-3" />
+                </span>
+                Últimos viajes
               </div>
               <div className="space-y-1.5">
                 {recentTrips.slice(0, 4).map((t) => (
@@ -1515,13 +1611,13 @@ export function TripPlannerPanel({
                     key={t.id}
                     type="button"
                     onClick={() => onReplaySavedTrip(t)}
-                    className="w-full text-left px-3 py-2 rounded-xl border border-[#E2EAEA] dark:border-[#1E3240] bg-[#F8FAFA] dark:bg-[#10202D] hover:bg-[#EDF3F3] dark:hover:bg-[#172C3D] text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                    className="btn-3d w-full text-left px-3 py-2 rounded-xl border-2 border-slate-200/90 border-b-[3px] border-b-slate-300 dark:border-slate-700 dark:border-b-slate-900 bg-white dark:bg-slate-800/70 hover:border-emerald-400 text-xs flex items-center justify-between gap-2 cursor-pointer"
                   >
-                    <span className="truncate font-medium text-[#0B1F2E] dark:text-white">
-                      <Bookmark className="w-3 h-3 inline mr-1.5 text-[#00736B] dark:text-teal-400" />
+                    <span className="truncate font-bold text-slate-800 dark:text-slate-100">
+                      <Bookmark className="w-3 h-3 inline mr-1.5 text-[#00B894]" />
                       {t.originName} → {t.destName}
                     </span>
-                    <span className="text-[11px] font-semibold text-[#00736B] dark:text-teal-300 font-mono-num shrink-0">
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-[10px] font-extrabold text-emerald-800 dark:text-emerald-300 font-mono-num shrink-0">
                       {t.totalMin} min
                     </span>
                   </button>
@@ -1533,38 +1629,36 @@ export function TripPlannerPanel({
       )}
 
       {originStopIdx !== null && (
-        <div className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm px-3.5 py-2.5 text-xs text-slate-600 dark:text-slate-200 flex flex-wrap items-center justify-between gap-2">
-          <span className="truncate">
-            <MapPin className="w-3.5 h-3.5 inline mr-1 text-[#00736B] dark:text-teal-400" />
-            Origen fijado: <b className="text-[#0B1F2E] dark:text-white">{originStop?.name}</b>
+        <div className="surface-card rounded-2xl px-3.5 py-2.5 text-xs text-slate-700 dark:text-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <span className="truncate font-medium">
+            <MapPin className="w-3.5 h-3.5 inline mr-1 text-[#00B894]" />
+            Origen: <strong className="text-slate-900 dark:text-white">{originStop?.name}</strong>
           </span>
           <button
             type="button"
             onClick={() => onToggleFavoriteStop(originStopIdx)}
-            className="text-xs font-semibold text-[#00736B] dark:text-teal-400 hover:underline shrink-0 cursor-pointer"
+            className="text-xs font-extrabold text-[#00B894] dark:text-teal-300 hover:underline shrink-0 cursor-pointer"
           >
-            {favoriteStopCodes.includes(originStop?.code ?? '')
-              ? 'Quitar de favoritas'
-              : 'Guardar parada'}
+            {favoriteStopCodes.includes(originStop?.code ?? '') ? 'Quitar' : 'Guardar'}
           </button>
         </div>
       )}
-      {/* Quick Help & Citizen Support Card */}
-      <div className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-4 flex flex-wrap items-center justify-between gap-3">
+      {/* Citizen Support Card */}
+      <div className="surface-card rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2.5">
         <div className="min-w-0">
-          <div className="text-xs font-bold text-[#0B1F2E] dark:text-white">
-            ¿Necesitas ayuda o dejaste un objeto?
+          <div className="text-xs font-extrabold text-slate-900 dark:text-white">
+            ¿Necesitas ayuda?
           </div>
-          <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
-            Atención ciudadana PlataBús · Movilidad Zacatecas (servicio gratuito).
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            Atención ciudadana PlataBús
           </p>
         </div>
         <a
           href={SUPPORT_PHONE_HREF}
-          className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#00736B]/40 dark:border-teal-400 bg-emerald-50 dark:bg-teal-950/50 hover:bg-emerald-100 dark:hover:bg-teal-900/60 text-[#00736B] dark:text-teal-200 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+          className="btn-3d h-9 px-3.5 rounded-full bg-[#0F172A] dark:bg-white text-white dark:text-[#0F172A] border-b-[3px] border-slate-700 dark:border-slate-300 text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
         >
-          <Phone className="w-4 h-4 shrink-0" />
-          Llamar {SUPPORT_PHONE_DISPLAY}
+          <Phone className="w-3.5 h-3.5 shrink-0" />
+          {SUPPORT_PHONE_DISPLAY}
         </a>
       </div>
     </div>

@@ -1,10 +1,15 @@
+import { motion } from 'framer-motion';
 import {
   ArrowRight,
+  Building2,
   ExternalLink,
   Film,
   Image as ImageIcon,
+  MapPin,
   Play,
   Plus,
+  Route as RouteIcon,
+  TicketCheck,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -41,11 +46,11 @@ function PosterCardImage({
   const src = media.posterCandidates[idx];
   if (failed || !src) {
     return (
-      <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-b from-[#0F2A3B] to-[#081722] text-white/80 p-4 text-center">
+      <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-b from-slate-800 to-slate-950 text-white/80 p-4 text-center">
         {media.isVideo ? (
-          <Film className="w-8 h-8 text-teal-300" />
+          <Film className="w-8 h-8 text-emerald-400" />
         ) : (
-          <ImageIcon className="w-8 h-8 text-teal-300" />
+          <ImageIcon className="w-8 h-8 text-emerald-400" />
         )}
         <span className="text-[11px] font-medium leading-snug line-clamp-3">
           {media.displayTitle}
@@ -115,95 +120,119 @@ export function DynamicHighlightsBar({
   }, [activeEntry]);
 
   return (
-    <div className="max-w-[1480px] w-full mx-auto px-3 sm:px-6 pb-8 pt-2 space-y-4">
-      {/* Clean Hairline KPI Strip */}
+    <div className="space-y-6">
+      {/* Playful Bento KPI Strip */}
       <div
         aria-label="Resumen de la red PlataBús"
-        className="grid grid-cols-2 lg:grid-cols-4 border border-[#E2EAEA] dark:border-[#1E3240] rounded-xl bg-white dark:bg-[#0D1B26] divide-y lg:divide-y-0 lg:divide-x divide-[#E2EAEA] dark:divide-[#1E3240] overflow-hidden"
+        className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4"
       >
-        <button
+        <motion.button
           type="button"
+          whileHover={{ y: -4 }}
+          whileTap={{ scale: 0.98 }}
+          transition={{ type: 'spring', stiffness: 420, damping: 24 }}
           onClick={onExploreAllRoutes}
-          className="text-left px-3.5 sm:px-5 py-3.5 sm:py-4 hover:bg-[#F4F7F7] dark:hover:bg-[#132635]/70 transition-colors cursor-pointer group"
+          className="surface-card rounded-[1.25rem] sm:rounded-[1.5rem] text-left p-3.5 sm:p-5 cursor-pointer group min-w-0"
         >
-          <div className="text-xs text-slate-500 dark:text-slate-400">Rutas activas</div>
-          <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-            <span className="text-xl sm:text-2xl font-bold tracking-tight text-[#0B1F2E] dark:text-white font-mono-num">
-              {totalRoutes}
+          <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+            <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-br from-[#00B894] to-[#00CEC9] text-white inline-flex items-center justify-center shadow-md shadow-emerald-500/25 transition-transform group-hover:rotate-6 group-hover:scale-110 shrink-0">
+              <RouteIcon className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
             </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400 group-hover:text-[#0B1F2E] dark:group-hover:text-white inline-flex items-center gap-0.5 transition-colors">
-              Explorar <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
+            <span className="text-[10px] sm:text-[11px] font-extrabold text-[#00B894] dark:text-teal-300 inline-flex items-center gap-0.5 shrink-0">
+              Explorar <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-1" />
             </span>
           </div>
-        </button>
+          <div className="mt-2.5 sm:mt-3 text-2xl sm:text-3xl font-display font-extrabold tracking-tight text-slate-900 dark:text-white font-mono-num leading-none">
+            {totalRoutes}
+          </div>
+          <div className="mt-1 text-[11px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 truncate">Rutas activas</div>
+        </motion.button>
 
-        <button
+        <motion.button
           type="button"
+          whileHover={{ y: -4 }}
+          whileTap={{ scale: 0.98 }}
+          transition={{ type: 'spring', stiffness: 420, damping: 24 }}
           onClick={onOpenColonias}
-          className="text-left px-3.5 sm:px-5 py-3.5 sm:py-4 hover:bg-[#F4F7F7] dark:hover:bg-[#132635]/70 transition-colors cursor-pointer group"
+          className="surface-card rounded-[1.25rem] sm:rounded-[1.5rem] text-left p-3.5 sm:p-5 cursor-pointer group min-w-0"
         >
-          <div className="text-xs text-slate-500 dark:text-slate-400">Paradas mapeadas</div>
-          <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-            <span className="text-xl sm:text-2xl font-bold tracking-tight text-[#0B1F2E] dark:text-white font-mono-num">
-              {totalStops.toLocaleString('es-MX')}
+          <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+            <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-br from-[#EC4899] to-fuchsia-500 text-white inline-flex items-center justify-center shadow-md shadow-pink-500/25 transition-transform group-hover:-rotate-6 group-hover:scale-110 shrink-0">
+              <MapPin className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
             </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400 group-hover:text-[#0B1F2E] dark:group-hover:text-white inline-flex items-center gap-0.5 transition-colors">
-              Colonias <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
+            <span className="text-[10px] sm:text-[11px] font-extrabold text-[#EC4899] dark:text-pink-400 inline-flex items-center gap-0.5 shrink-0">
+              Colonias <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-1" />
             </span>
           </div>
-        </button>
+          <div className="mt-2.5 sm:mt-3 text-2xl sm:text-3xl font-display font-extrabold tracking-tight text-slate-900 dark:text-white font-mono-num leading-none">
+            {totalStops.toLocaleString('es-MX')}
+          </div>
+          <div className="mt-1 text-[11px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 truncate">Paradas mapeadas</div>
+        </motion.button>
 
-        <button
+        <motion.button
           type="button"
+          whileHover={{ y: -4 }}
+          whileTap={{ scale: 0.98 }}
+          transition={{ type: 'spring', stiffness: 420, damping: 24 }}
           onClick={() => onQuickTrip('TERM-HG', 'TERM-GPE')}
-          className="text-left px-3.5 sm:px-5 py-3.5 sm:py-4 hover:bg-[#F4F7F7] dark:hover:bg-[#132635]/70 transition-colors cursor-pointer group"
+          className="surface-card rounded-[1.25rem] sm:rounded-[1.5rem] text-left p-3.5 sm:p-5 cursor-pointer group min-w-0"
         >
-          <div className="text-xs text-slate-500 dark:text-slate-400">Terminales principales</div>
-          <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-            <span className="text-xl sm:text-2xl font-bold tracking-tight text-[#0B1F2E] dark:text-white font-mono-num">
-              2
+          <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+            <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-br from-[#2563EB] to-sky-500 text-white inline-flex items-center justify-center shadow-md shadow-blue-500/25 transition-transform group-hover:rotate-6 group-hover:scale-110 shrink-0">
+              <Building2 className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
             </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400 group-hover:text-[#0B1F2E] dark:group-hover:text-white inline-flex items-center gap-0.5 transition-colors">
-              Trazar <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
+            <span className="text-[10px] sm:text-[11px] font-extrabold text-[#2563EB] dark:text-sky-400 inline-flex items-center gap-0.5 shrink-0">
+              Trazar <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-1" />
             </span>
           </div>
-        </button>
+          <div className="mt-2.5 sm:mt-3 text-2xl sm:text-3xl font-display font-extrabold tracking-tight text-slate-900 dark:text-white font-mono-num leading-none">
+            2
+          </div>
+          <div className="mt-1 text-[11px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 truncate">Terminales principales</div>
+        </motion.button>
 
-        <button
+        <motion.button
           type="button"
+          whileHover={{ y: -4 }}
+          whileTap={{ scale: 0.98 }}
+          transition={{ type: 'spring', stiffness: 420, damping: 24 }}
           onClick={onOpenTutorial}
-          className="text-left px-3.5 sm:px-5 py-3.5 sm:py-4 hover:bg-[#F4F7F7] dark:hover:bg-[#132635]/70 transition-colors cursor-pointer group"
+          className="rounded-[1.25rem] sm:rounded-[1.5rem] text-left p-3.5 sm:p-5 bg-gradient-to-br from-[#FACC15] via-amber-300 to-yellow-300 border-2 border-[#0F172A] shadow-[4px_4px_0px_#0F172A] cursor-pointer group min-w-0"
         >
-          <div className="text-xs text-slate-500 dark:text-slate-400">Costo del servicio</div>
-          <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-            <span className="text-xl sm:text-2xl font-bold tracking-tight text-emerald-700 dark:text-emerald-400 font-mono-num">
-              $0 MXN
+          <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+            <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-[#0F172A] text-[#FACC15] inline-flex items-center justify-center shadow-sm transition-transform group-hover:-rotate-6 group-hover:scale-110 shrink-0">
+              <TicketCheck className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
             </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400 group-hover:text-[#0B1F2E] dark:group-hover:text-white inline-flex items-center gap-0.5 transition-colors">
-              Guía <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
+            <span className="text-[10px] sm:text-[11px] font-extrabold text-[#0F172A] inline-flex items-center gap-0.5 shrink-0">
+              Guía <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-1" />
             </span>
           </div>
-        </button>
+          <div className="mt-2.5 sm:mt-3 text-2xl sm:text-3xl font-display font-extrabold tracking-tight text-[#0F172A] font-mono-num leading-none whitespace-nowrap">
+            $0 MXN
+          </div>
+          <div className="mt-1 text-[11px] sm:text-xs font-extrabold text-[#0F172A]/80 truncate">Servicio gratuito</div>
+        </motion.button>
       </div>
 
       {/* Vertical 9:16 Posters & Videos Gallery */}
       <section
         aria-label="Posters verticales 9:16 y videos"
-        className="border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl bg-white dark:bg-[#0D1B26] p-4 sm:p-5 space-y-4"
+        className="surface-card rounded-[2rem] p-5 sm:p-6 space-y-5"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm sm:text-base font-bold text-[#0B1F2E] dark:text-white">
+            <h3 className="text-lg sm:text-xl font-display font-extrabold tracking-tight text-slate-900 dark:text-white">
               Posters y videos
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-medium">
               Avisos visuales en formato vertical (9:16) y videos informativos.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
             {posterCount > 0 && videoCount > 0 && (
-              <div className="inline-flex items-center gap-1 bg-[#F4F7F7] dark:bg-[#10202D] p-1 rounded-xl border border-[#E2EAEA] dark:border-[#1E3240]">
+              <div className="inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800/90 border-2 border-slate-900/10 dark:border-slate-700 p-1 rounded-full">
                 {(
                   [
                     ['all', `Todos (${parsedItems.length})`],
@@ -215,13 +244,20 @@ export function DynamicHighlightsBar({
                     key={key}
                     type="button"
                     onClick={() => setFilter(key)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors ${
+                    className={`relative px-3.5 py-1 rounded-full text-xs font-bold cursor-pointer transition-colors ${
                       filter === key
-                        ? 'bg-[#00736B] text-white'
-                        : 'text-slate-600 dark:text-slate-300 hover:text-[#0B1F2E] dark:hover:text-white'
+                        ? 'text-white'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
-                    {label}
+                    {filter === key && (
+                      <motion.span
+                        layoutId="mediaFilter"
+                        transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                        className="absolute inset-0 rounded-full bg-gradient-to-r from-[#EC4899] to-fuchsia-500 border-b-2 border-pink-800 shadow-sm"
+                      />
+                    )}
+                    <span className="relative z-10">{label}</span>
                   </button>
                 ))}
               </div>
@@ -230,7 +266,7 @@ export function DynamicHighlightsBar({
               <button
                 type="button"
                 onClick={onOpenAdminMedia}
-                className="px-3 py-1.5 rounded-xl bg-[#00736B] hover:bg-[#005F58] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="btn-3d h-10 px-4 rounded-full bg-gradient-to-r from-[#00B894] to-[#00CEC9] border-b-4 border-emerald-800 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-md shadow-emerald-500/25"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Agregar poster o video
@@ -240,46 +276,49 @@ export function DynamicHighlightsBar({
         </div>
 
         {visibleItems.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[#CFDCDC] dark:border-[#243B4B] bg-[#F8FAFA] dark:bg-[#0A1721] px-4 py-8 text-center space-y-2">
-            <div className="inline-flex items-center justify-center gap-2 text-slate-400 dark:text-slate-500">
-              <ImageIcon className="w-5 h-5" />
-              <Film className="w-5 h-5" />
+          <div className="rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 px-4 py-10 text-center space-y-2">
+            <div className="inline-flex items-center justify-center gap-2 text-[#00B894]">
+              <ImageIcon className="w-6 h-6" />
+              <Film className="w-6 h-6" />
             </div>
-            <p className="text-xs font-semibold text-[#0B1F2E] dark:text-slate-200">
+            <p className="text-xs font-bold text-slate-900 dark:text-slate-200">
               Aún no hay posters 9:16 ni videos publicados.
             </p>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-md mx-auto">
               {isAdmin
                 ? 'Sube tus posters verticales o pega enlaces de YouTube Shorts, Drive o MP4 desde el panel de Admin.'
                 : 'Próximamente encontrarás aquí carteles verticales y videos informativos del servicio.'}
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
             {visibleItems.map(({ banner, media }) => (
-              <button
+              <motion.button
                 key={banner.id}
                 type="button"
+                whileHover={{ y: -6, scale: 1.02 }}
+                whileTap={{ scale: 0.97 }}
+                transition={{ type: 'spring', stiffness: 400, damping: 24 }}
                 onClick={() => setActiveModalId(banner.id)}
-                className="group relative w-full aspect-[9/16] rounded-2xl overflow-hidden border border-[#E2EAEA] dark:border-[#1E3240] bg-[#0B1F2E] text-left cursor-pointer shadow-xs hover:shadow-md transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00736B]"
+                className="group relative w-full aspect-[9/16] rounded-[1.5rem] overflow-hidden border-2 border-slate-900/15 dark:border-slate-700 bg-slate-900 text-left cursor-pointer shadow-md hover:shadow-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00B894]"
               >
                 <PosterCardImage
                   media={media}
-                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.05]"
                 />
 
                 {media.isVideo && (
                   <div className="absolute inset-0 flex items-center justify-center bg-black/20 group-hover:bg-black/30 transition-colors">
-                    <span className="w-12 h-12 rounded-full bg-white/95 text-[#0B1F2E] shadow-lg flex items-center justify-center transition-transform group-hover:scale-105">
-                      <Play className="w-5 h-5 fill-[#0B1F2E] ml-0.5" />
+                    <span className="w-13 h-13 rounded-full bg-[#FACC15] text-[#0F172A] border-2 border-[#0F172A] shadow-xl flex items-center justify-center transition-transform group-hover:scale-110">
+                      <Play className="w-5 h-5 fill-[#0F172A] ml-0.5" />
                     </span>
                   </div>
                 )}
 
-                <div className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/65 backdrop-blur-xs text-[10px] font-bold text-white inline-flex items-center gap-1">
+                <div className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-[#0F172A]/80 backdrop-blur-md border border-white/20 text-[10px] font-extrabold text-white inline-flex items-center gap-1">
                   {media.isVideo ? (
                     <>
-                      <Film className="w-3 h-3" />
+                      <Film className="w-3 h-3 text-[#FACC15]" />
                       Video
                     </>
                   ) : (
@@ -287,12 +326,12 @@ export function DynamicHighlightsBar({
                   )}
                 </div>
 
-                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent p-3 pt-10">
-                  <div className="text-xs font-semibold text-white leading-snug line-clamp-2">
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent p-3.5 pt-10">
+                  <div className="text-xs font-bold text-white leading-snug line-clamp-2">
                     {media.displayTitle}
                   </div>
                 </div>
-              </button>
+              </motion.button>
             ))}
           </div>
         )}
@@ -305,11 +344,11 @@ export function DynamicHighlightsBar({
           aria-modal="true"
           aria-label={activeEntry.media.displayTitle}
           onClick={() => setActiveModalId(null)}
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs p-4 flex flex-col items-center justify-center gap-3"
+          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md p-4 flex flex-col items-center justify-center gap-3"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-[380px] aspect-[9/16] max-h-[82vh] rounded-2xl overflow-hidden bg-black border border-white/15 shadow-2xl flex items-center justify-center"
+            className="relative w-full max-w-[380px] aspect-[9/16] max-h-[82vh] rounded-3xl overflow-hidden bg-black border border-white/15 shadow-2xl flex items-center justify-center"
           >
             {activeEntry.media.kind === 'direct_video' && activeEntry.media.videoUrl ? (
               <video
@@ -338,7 +377,7 @@ export function DynamicHighlightsBar({
               type="button"
               onClick={() => setActiveModalId(null)}
               aria-label="Cerrar vista"
-              className="absolute top-2.5 right-2.5 w-9 h-9 rounded-full bg-black/70 hover:bg-black text-white flex items-center justify-center cursor-pointer"
+              className="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/70 hover:bg-black text-white flex items-center justify-center cursor-pointer transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -356,7 +395,7 @@ export function DynamicHighlightsBar({
                 href={activeEntry.banner.linkUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="shrink-0 px-3 py-1.5 rounded-xl bg-[#00736B] hover:bg-[#005F58] text-white text-xs font-semibold inline-flex items-center gap-1"
+                className="shrink-0 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-500 hover:brightness-110 text-white text-xs font-semibold inline-flex items-center gap-1 transition-all"
               >
                 Abrir enlace
                 <ExternalLink className="w-3.5 h-3.5" />

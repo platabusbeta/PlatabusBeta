@@ -1,3 +1,4 @@
+import { motion } from 'framer-motion';
 import { CheckCircle2, MessageSquarePlus, Send, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { createSuggestion } from '../firebase/transitService';
@@ -7,12 +8,38 @@ const SUGGESTION_CATEGORIES: Array<{
   id: SuggestionCategory;
   label: string;
   hint: string;
+  activeCls: string;
 }> = [
-  { id: 'rutas', label: 'Rutas y paradas', hint: 'Corregir trazo, nombre o parada' },
-  { id: 'mapa', label: 'Mapa y símbolos', hint: 'Colores, marcadores o lectura' },
-  { id: 'datos', label: 'Colonias y horarios', hint: 'Agregar colonia o ajustar paso' },
-  { id: 'funcion', label: 'Nueva función', hint: 'Ideas para mejorar la página' },
-  { id: 'otro', label: 'Otro comentario', hint: 'Diseño, textos o accesibilidad' },
+  {
+    id: 'rutas',
+    label: 'Rutas y paradas',
+    hint: 'Corregir trazo, nombre o parada',
+    activeCls: 'bg-[#00B894] text-white border-emerald-800 shadow-emerald-500/30',
+  },
+  {
+    id: 'mapa',
+    label: 'Mapa y símbolos',
+    hint: 'Colores, marcadores o lectura',
+    activeCls: 'bg-[#2563EB] text-white border-blue-900 shadow-blue-500/30',
+  },
+  {
+    id: 'datos',
+    label: 'Colonias y horarios',
+    hint: 'Agregar colonia o ajustar paso',
+    activeCls: 'bg-[#EC4899] text-white border-pink-800 shadow-pink-500/30',
+  },
+  {
+    id: 'funcion',
+    label: 'Nueva función',
+    hint: 'Ideas para mejorar la página',
+    activeCls: 'bg-violet-600 text-white border-violet-900 shadow-violet-500/30',
+  },
+  {
+    id: 'otro',
+    label: 'Otro comentario',
+    hint: 'Diseño, textos o accesibilidad',
+    activeCls: 'bg-[#F97316] text-white border-orange-900 shadow-orange-500/30',
+  },
 ];
 
 export function SuggestionBoxPanel() {
@@ -67,17 +94,17 @@ export function SuggestionBoxPanel() {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-4 space-y-2">
-        <div className="flex items-start gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#00736B] text-white flex items-center justify-center shrink-0">
-            <MessageSquarePlus className="w-4 h-4" />
+    <div className="space-y-5">
+      <div className="surface-card rounded-[2rem] overflow-hidden">
+        <div className="bg-gradient-to-br from-violet-600 via-fuchsia-600 to-[#EC4899] hero-geo-pattern p-6 sm:p-7 text-white flex items-start gap-4 overflow-hidden">
+          <div className="relative z-10 group w-12 h-12 rounded-2xl bg-[#FACC15] text-[#0F172A] border-2 border-[#0F172A] shadow-[3px_3px_0px_#0F172A] flex items-center justify-center shrink-0">
+            <MessageSquarePlus className="w-6 h-6 transition-transform group-hover:rotate-6 group-hover:scale-110" />
           </div>
-          <div>
-            <h2 className="text-base font-bold text-[#0B1F2E] dark:text-white">
+          <div className="relative z-10 space-y-1">
+            <h2 className="text-xl sm:text-2xl font-display font-extrabold tracking-tight text-white">
               Buzón de Sugerencias para la Página
             </h2>
-            <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
+            <p className="text-xs sm:text-sm text-white/95 leading-relaxed font-medium">
               ¿Falta una colonia, hay una parada mal ubicada o te gustaría una nueva función en el sitio? Envía tu propuesta y el administrador la revisará directamente.
             </p>
           </div>
@@ -86,35 +113,40 @@ export function SuggestionBoxPanel() {
 
       <form
         onSubmit={(e) => void handleSubmit(e)}
-        className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-4 space-y-3.5"
+        className="surface-card rounded-[2rem] p-5 sm:p-6 space-y-5"
       >
         <div>
-          <span className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5">
+          <span className="block text-xs font-extrabold text-slate-800 dark:text-slate-100 mb-2.5">
             ¿Qué te gustaría mejorar o cambiar?
           </span>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {SUGGESTION_CATEGORIES.map((item) => {
               const active = category === item.id;
               return (
-                <button
+                <motion.button
                   key={item.id}
                   type="button"
+                  whileHover={{ y: -2 }}
+                  whileTap={{ y: 2, scale: 0.98 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                   onClick={() => setCategory(item.id)}
-                  className={`text-left px-3 py-2 rounded-xl border text-xs transition-colors cursor-pointer ${
+                  className={`btn-3d text-left px-4 py-3 rounded-2xl border-2 border-b-4 text-xs cursor-pointer ${
                     active
-                      ? 'bg-[#00736B] text-white border-[#00736B] dark:border-teal-400'
-                      : 'bg-[#F4F7F7] dark:bg-[#10202D] text-[#0B1F2E] dark:text-zinc-100 border-[#E2EAEA] dark:border-[#1E3240] hover:bg-[#EDF2F2] dark:hover:bg-[#172C3D]'
+                      ? `${item.activeCls} shadow-lg`
+                      : 'bg-slate-50/90 dark:bg-slate-800/70 text-slate-900 dark:text-slate-100 border-slate-200 border-b-slate-300 dark:border-slate-700'
                   }`}
                 >
-                  <div className="font-semibold">{item.label}</div>
+                  <div className="font-extrabold">{item.label}</div>
                   <div
-                    className={`text-[10px] mt-0.5 ${
-                      active ? 'text-slate-300 dark:text-zinc-700' : 'text-slate-500 dark:text-slate-400'
+                    className={`text-[11px] mt-0.5 ${
+                      active
+                        ? 'text-white/90'
+                        : 'text-slate-500 dark:text-slate-400'
                     }`}
                   >
                     {item.hint}
                   </div>
-                </button>
+                </motion.button>
               );
             })}
           </div>
@@ -123,7 +155,7 @@ export function SuggestionBoxPanel() {
         <div>
           <label
             htmlFor="suggestion-title"
-            className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1"
+            className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5"
           >
             Asunto breve
           </label>
@@ -136,14 +168,14 @@ export function SuggestionBoxPanel() {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Ej. Agregar paradas de Colinas 4a sección o botón de regreso rápido"
-            className="w-full px-3 py-2 text-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00736B]/30 dark:focus:ring-teal-400/40 bg-white dark:bg-[#07121A] text-[#0B1F2E] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500"
+            className="w-full h-11 px-3.5 text-sm border border-slate-200/90 dark:border-slate-700 rounded-2xl focus:outline-none focus:ring-2 focus:ring-emerald-500/35 bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder:text-slate-400 transition-all"
           />
         </div>
 
         <div>
           <label
             htmlFor="suggestion-message"
-            className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1"
+            className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5"
           >
             Tu sugerencia detallada
           </label>
@@ -156,9 +188,9 @@ export function SuggestionBoxPanel() {
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             placeholder="Cuéntanos qué cambiarías de la página, qué ruta o colonia falta o qué problema encontraste..."
-            className="w-full px-3 py-2 text-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00736B]/30 dark:focus:ring-teal-400/40 bg-white dark:bg-[#07121A] text-[#0B1F2E] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500"
+            className="w-full px-3.5 py-2.5 text-sm border border-slate-200/90 dark:border-slate-700 rounded-2xl focus:outline-none focus:ring-2 focus:ring-emerald-500/35 bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder:text-slate-400 transition-all"
           />
-          <div className="text-[11px] text-slate-400 dark:text-slate-400 text-right mt-0.5 font-mono-num">
+          <div className="text-[11px] text-slate-400 text-right mt-1 font-mono-num">
             {message.length}/800
           </div>
         </div>
@@ -166,7 +198,7 @@ export function SuggestionBoxPanel() {
         <div>
           <label
             htmlFor="suggestion-author"
-            className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1"
+            className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5"
           >
             Tu nombre o colonia (opcional)
           </label>
@@ -177,16 +209,16 @@ export function SuggestionBoxPanel() {
             value={authorName}
             onChange={(e) => setAuthorName(e.target.value)}
             placeholder="Ej. Usuario de Gavilanes (puedes dejarlo vacío)"
-            className="w-full px-3 py-2 text-sm border border-[#DCE6E6] dark:border-[#243B4B] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00736B]/30 dark:focus:ring-teal-400/40 bg-white dark:bg-[#07121A] text-[#0B1F2E] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500"
+            className="w-full h-11 px-3.5 text-sm border border-slate-200/90 dark:border-slate-700 rounded-2xl focus:outline-none focus:ring-2 focus:ring-emerald-500/35 bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder:text-slate-400 transition-all"
           />
         </div>
 
         {feedback && (
           <div
-            className={`rounded-xl px-3 py-2.5 text-xs border flex items-start gap-2 ${
+            className={`rounded-2xl px-4 py-3 text-xs border flex items-start gap-2.5 ${
               feedback.type === 'ok'
-                ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200'
-                : 'bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-700 text-rose-900 dark:text-rose-200'
+                ? 'bg-emerald-50/90 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200'
+                : 'bg-rose-50/90 dark:bg-rose-950/50 border-rose-200 dark:border-rose-700 text-rose-900 dark:text-rose-200'
             }`}
           >
             {feedback.type === 'ok' ? (
@@ -201,9 +233,9 @@ export function SuggestionBoxPanel() {
         <button
           type="submit"
           disabled={submitting}
-          className="w-full py-2.5 px-4 rounded-xl bg-[#00736B] text-white text-sm font-semibold hover:bg-[#005F58] dark:hover:bg-[#008C82] disabled:bg-slate-400 dark:disabled:bg-zinc-700 inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+          className="btn-3d shimmer-cta w-full h-13 px-5 rounded-2xl bg-gradient-to-r from-[#00B894] to-[#00CEC9] border-b-4 border-emerald-800 disabled:bg-none disabled:bg-slate-400 disabled:border-slate-500 text-white text-sm font-display font-extrabold shadow-xl shadow-emerald-500/30 inline-flex items-center justify-center gap-2 cursor-pointer"
         >
-          <Send className="w-4 h-4" />
+          <Send className="w-4.5 h-4.5" />
           {submitting ? 'Enviando sugerencia...' : 'Enviar al buzón de sugerencias'}
         </button>
       </form>

@@ -1,4 +1,5 @@
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
+import { MotionConfig, motion } from 'framer-motion';
 import {
   Accessibility,
   AlertCircle,
@@ -1533,51 +1534,52 @@ export default function App() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#F4F7F7] dark:bg-[#07121A] text-[#0B1F2E] dark:text-white flex flex-col">
-      {/* 3-Zone Top Header Bar */}
-      <header className="bg-white/95 dark:bg-[#0B1B26]/95 backdrop-blur-sm border-b border-[#E2EAEA] dark:border-[#1E3240] sticky top-0 z-40">
-        <div className="max-w-[1480px] mx-auto px-2.5 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-4">
-          {/* Left: Clean Brand Wordmark + Página Ciudadana */}
+    <MotionConfig reducedMotion="user">
+    <div className="min-h-screen bg-transparent text-slate-900 dark:text-slate-50 flex flex-col">
+      {/* Floating Playful Glass Top Navigation Bar */}
+      <div className="sticky top-0 z-40 px-2 sm:px-4 pt-2.5 pb-1 pointer-events-none">
+        <header className="pointer-events-auto w-full max-w-[1600px] mx-auto px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-[1.5rem] sm:rounded-[1.75rem] bg-white/90 dark:bg-slate-900/88 backdrop-blur-2xl border-2 border-slate-900/10 dark:border-slate-700/80 shadow-[0_14px_34px_-12px_rgba(15,23,42,0.18)] flex items-center justify-between gap-1.5 sm:gap-3">
+          {/* Zone 1: Brand Wordmark + Playful Icon + V3 Sticker */}
           <button
             type="button"
             onClick={() => setActiveTab('planner')}
             aria-label="PlataBús · Página Ciudadana"
-            className="min-w-0 shrink flex flex-col items-start justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00736B]/40 rounded-lg py-0.5"
+            className="group min-w-0 shrink flex items-center gap-1.5 sm:gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 rounded-2xl py-0.5 px-0.5 sm:px-1 transition-transform duration-200 active:scale-[0.97]"
           >
             <h1 className="sr-only">PlataBús · Página Ciudadana</h1>
-            <div className="flex items-center gap-1.5">
-              <img
-                src="/assets/aistudio/platabus_wordmark_clean.png"
-                alt="PlataBús"
-                className="h-[18px] sm:h-[21px] w-auto object-contain object-left block dark:hidden"
-              />
-              <img
-                src="/assets/aistudio/platabus_wordmark_clean.png"
-                alt="PlataBús"
-                className="h-[18px] sm:h-[21px] w-auto object-contain object-left hidden dark:block invert brightness-200"
-              />
-              <span className="px-1.5 py-0.5 rounded-md bg-[#00736B] dark:bg-teal-500/25 border border-[#00736B]/20 dark:border-teal-400/50 text-white dark:text-teal-200 text-[10px] font-extrabold leading-none tracking-wider shrink-0">
-                V3
-              </span>
-            </div>
-            <span className="text-[10px] sm:text-[11px] font-semibold leading-none tracking-wide text-[#00736B] dark:text-teal-300 mt-1 whitespace-nowrap">
-              Página Ciudadana
+            <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl sm:rounded-2xl bg-gradient-to-br from-[#00B894] to-[#00CEC9] border-b-[3px] border-emerald-700 shadow-md shadow-emerald-500/30 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:rotate-6 group-hover:scale-110">
+              <Bus className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
+            </span>
+            <img
+              src="/assets/aistudio/platabus_wordmark_clean.png"
+              alt="PlataBús"
+              className="h-[15px] sm:h-[21px] w-auto max-w-[104px] sm:max-w-none object-contain object-left block dark:hidden"
+            />
+            <img
+              src="/assets/aistudio/platabus_wordmark_clean.png"
+              alt="PlataBús"
+              className="h-[15px] sm:h-[21px] w-auto max-w-[104px] sm:max-w-none object-contain object-left hidden dark:block invert brightness-200"
+            />
+            <span className="sticker-tilt px-1.5 sm:px-2 py-0.5 rounded-lg bg-[#FACC15] text-[#0F172A] border-[1.5px] border-[#0F172A] text-[9px] sm:text-[10px] font-extrabold leading-none shadow-[2px_2px_0px_#0F172A] shrink-0">
+              V3
             </span>
           </button>
 
-          {/* Center: Clean Typographic Navigation */}
+          {/* Zone 2: Animated Sliding Pill Navigation (Framer Motion layoutId) */}
           <nav
             aria-label="Navegación principal"
-            className="hidden lg:flex items-center gap-6 h-full"
+            className="hidden lg:flex items-center bg-slate-100/95 dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700 p-1 rounded-full gap-0.5 shadow-inner"
           >
             {[
-              ['planner', 'Planeador'] as const,
-              ['colonias', 'Colonias'] as const,
-              ['routes', 'Avisos y Rutas'] as const,
-              ['suggestions', 'Sugerencias'] as const,
-              ['tutorial', 'Tutorial'] as const,
-              ...(isAdmin ? [['admin', 'Admin'] as const] : []),
-            ].map(([id, label]) => {
+              { id: 'planner' as const, label: 'Planeador', icon: RouteIcon, color: 'text-emerald-600' },
+              { id: 'colonias' as const, label: 'Colonias', icon: MapPin, color: 'text-pink-600' },
+              { id: 'routes' as const, label: 'Avisos y Rutas', icon: Bell, color: 'text-orange-500' },
+              { id: 'suggestions' as const, label: 'Sugerencias', icon: MessageSquarePlus, color: 'text-blue-600' },
+              { id: 'tutorial' as const, label: 'Tutorial', icon: BookOpen, color: 'text-violet-600' },
+              ...(isAdmin
+                ? [{ id: 'admin' as const, label: 'Admin', icon: Compass, color: 'text-slate-600' }]
+                : []),
+            ].map(({ id, label, icon: Icon, color }) => {
               const active = activeTab === id;
               return (
                 <button
@@ -1587,106 +1589,131 @@ export default function App() {
                     if (id === 'routes') setRoutesPanelSection('avisos');
                     setActiveTab(id);
                   }}
-                  className={`relative h-full inline-flex items-center gap-1.5 text-[13px] whitespace-nowrap shrink-0 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00736B]/40 ${
+                  className={`group relative px-3.5 py-2 rounded-full inline-flex items-center gap-1.5 text-[13px] font-display font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 ${
                     active
-                      ? 'font-semibold text-[#00736B] dark:text-teal-300'
-                      : 'font-medium text-slate-500 dark:text-slate-400 hover:text-[#0B1F2E] dark:hover:text-white'
+                      ? 'text-white'
+                      : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  {label}
-                  {id === 'routes' && activeAnnouncements.length > 0 && (
-                    <span className="text-[11px] font-mono-num text-amber-600 dark:text-amber-400 font-semibold">
-                      ({activeAnnouncements.length})
-                    </span>
+                  {active && (
+                    <motion.span
+                      layoutId="activeTab"
+                      transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+                      className="absolute inset-0 rounded-full bg-gradient-to-r from-[#00B894] to-[#00CEC9] border-b-[3px] border-emerald-700 shadow-md shadow-emerald-500/30"
+                    />
                   )}
-                  <span
-                    aria-hidden="true"
-                    className={`absolute bottom-0 left-0 right-0 h-[2.5px] rounded-full transition-opacity ${
-                      active
-                        ? 'bg-[#00736B] dark:bg-teal-400 opacity-100'
-                        : 'bg-slate-300 dark:bg-slate-600 opacity-0'
+                  <Icon
+                    className={`relative z-10 w-3.5 h-3.5 transition-transform duration-200 group-hover:rotate-6 group-hover:scale-110 ${
+                      active ? 'text-white' : color
                     }`}
                   />
+                  <span className="relative z-10">{label}</span>
+                  {id === 'routes' && activeAnnouncements.length > 0 && (
+                    <span className="relative z-10 inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-gradient-to-r from-rose-500 to-orange-500 text-white font-mono-num text-[10px] font-extrabold leading-none shadow-sm border border-white/80">
+                      <span
+                        aria-hidden="true"
+                        className="animate-ping absolute inset-0 rounded-full bg-rose-500 opacity-55"
+                      />
+                      <span className="relative">{activeAnnouncements.length}</span>
+                    </span>
+                  )}
                 </button>
               );
             })}
           </nav>
 
-          {/* Right: Accessibility Panel, Voice Mode, Contrast Blanco/Negro & Maps */}
+          {/* Zone 3: Colorful Tactile Utility Pill Controls */}
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-            <button
+            <motion.button
               type="button"
+              whileHover={{ y: -2, scale: 1.03 }}
+              whileTap={{ y: 2, scale: 0.96 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 24 }}
               onClick={() => setAccessibilityOpen(true)}
               aria-label="Abrir opciones de accesibilidad y tamaño de texto"
-              title="Tamaño de letra, Modo Simple y velocidad de voz"
-              className={`min-h-[38px] px-2 sm:px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              title="Ajustar letra grande y modo simple"
+              className={`group h-8 w-8 sm:h-9 sm:w-auto sm:px-3 rounded-full border-2 border-b-[3px] text-xs font-display font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                 accessibilitySettings.textScale !== 'normal' || accessibilitySettings.simpleMode
-                  ? 'bg-[#0B1F2E] dark:bg-teal-600 text-white border-[#0B1F2E] dark:border-teal-500'
-                  : 'bg-white dark:bg-[#10202D] text-[#0B1F2E] dark:text-white border-[#DCE6E6] dark:border-[#1E3240] hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D]'
+                  ? 'bg-indigo-600 text-white border-indigo-800 shadow-md shadow-indigo-500/30'
+                  : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-200 border-indigo-200 border-b-indigo-300 dark:border-indigo-700 hover:bg-indigo-100'
               }`}
             >
-              <Accessibility className="w-4 h-4 shrink-0" />
-              <span className="hidden sm:inline text-xs">Accesibilidad</span>
-              <span className="sm:hidden text-[11px]">A+</span>
-            </button>
+              <Accessibility className="w-4 h-4 shrink-0 transition-transform duration-200 group-hover:rotate-6 group-hover:scale-110" />
+              <span className="hidden xl:inline">Accesibilidad</span>
+            </motion.button>
 
-            <button
+            <motion.button
               type="button"
+              whileHover={{ y: -2, scale: 1.03 }}
+              whileTap={{ y: 2, scale: 0.96 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 24 }}
               onClick={handleToggleVoiceMode}
               aria-pressed={voiceMode}
               aria-label="Modo Voz para escuchar sin leer"
-              title="Activar o desactivar lectura por voz"
-              className={`min-h-[38px] px-2 sm:px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              title="Escuchar indicaciones y rutas en voz alta"
+              className={`group h-8 w-8 sm:h-9 sm:w-auto sm:px-3 rounded-full border-2 border-b-[3px] text-xs font-display font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                 voiceMode
-                  ? 'bg-[#00736B] text-white border-[#00736B] hover:bg-[#005F58]'
-                  : 'bg-white dark:bg-[#10202D] text-[#0B1F2E] dark:text-white border-[#DCE6E6] dark:border-[#1E3240] hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D]'
+                  ? 'bg-fuchsia-600 text-white border-fuchsia-800 shadow-md shadow-fuchsia-500/30'
+                  : 'bg-fuchsia-50 dark:bg-fuchsia-950/60 text-fuchsia-700 dark:text-fuchsia-200 border-fuchsia-200 border-b-fuchsia-300 dark:border-fuchsia-700 hover:bg-fuchsia-100'
               }`}
             >
-              {voiceMode ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-              <span className="text-[11px] sm:text-xs">{voiceMode ? 'Voz: Sí' : 'Voz'}</span>
-            </button>
+              {voiceMode ? (
+                <Volume2 className="w-3.5 h-3.5 transition-transform duration-200 group-hover:scale-110" />
+              ) : (
+                <VolumeX className="w-3.5 h-3.5 transition-transform duration-200 group-hover:rotate-6 group-hover:scale-110" />
+              )}
+              <span className="hidden sm:inline">Voz</span>
+            </motion.button>
 
-            <button
+            <motion.button
               type="button"
+              whileHover={{ y: -2, scale: 1.03 }}
+              whileTap={{ y: 2, scale: 0.96 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 24 }}
               onClick={() => setThemeMode((prev) => (prev === 'blanco' ? 'negro' : 'blanco'))}
               aria-pressed={themeMode === 'negro'}
               aria-label={`Cambiar contraste, modo actual ${themeMode === 'negro' ? 'Negro' : 'Blanco'}`}
-              title="Alternar contraste Blanco / Negro"
-              className={`min-h-[38px] px-2 sm:px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              title="Cambiar entre modo Claro y Oscuro"
+              className={`group h-8 w-8 sm:h-9 sm:w-auto sm:px-3 rounded-full border-2 border-b-[3px] text-xs font-display font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                 themeMode === 'negro'
-                  ? 'bg-[#10202D] text-teal-200 border-[#2A475A] hover:bg-[#172C3D]'
-                  : 'bg-white text-[#0B1F2E] border-[#DCE6E6] hover:bg-[#F4F7F7]'
+                  ? 'bg-amber-400 text-[#0F172A] border-amber-600 shadow-md shadow-amber-500/25'
+                  : 'bg-amber-50 text-amber-800 border-amber-200 border-b-amber-300 hover:bg-amber-100'
               }`}
             >
-              <Contrast className="w-3.5 h-3.5" />
-              <span className="hidden md:inline text-xs">
-                {themeMode === 'negro' ? 'Negro' : 'Blanco'}
-              </span>
-            </button>
+              <Contrast className="w-3.5 h-3.5 transition-transform duration-200 group-hover:rotate-45" />
+              <span className="hidden xl:inline">{themeMode === 'negro' ? 'Oscuro' : 'Blanco'}</span>
+            </motion.button>
 
-            <a
+            <motion.a
               href="https://www.google.com/maps/@22.765,-102.555,13z"
               target="_blank"
               rel="noopener noreferrer"
+              whileHover={{ y: -2, scale: 1.03 }}
+              whileTap={{ y: 2, scale: 0.96 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 24 }}
               aria-label="Abrir Google Maps"
-              className="hidden sm:inline-flex min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#00736B] hover:bg-[#005F58] text-white border border-[#00736B] text-xs font-semibold items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs transition-colors"
+              title="Abrir el mapa en Google Maps"
+              className="group hidden sm:inline-flex h-9 px-3 rounded-full bg-gradient-to-r from-[#2563EB] to-sky-500 text-white border-2 border-blue-700 border-b-[3px] border-b-blue-800 text-xs font-display font-bold items-center gap-1.5 whitespace-nowrap shrink-0 shadow-md shadow-blue-500/25"
             >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span className="hidden lg:inline">Google Maps</span>
-            </a>
+              <ExternalLink className="w-3.5 h-3.5 transition-transform duration-200 group-hover:rotate-6 group-hover:scale-110" />
+              <span className="hidden md:inline">Google Maps</span>
+            </motion.a>
           </div>
-        </div>
+        </header>
+      </div>
 
-        {/* Mobile / Tablet Tab Strip (single slim scrollable row on phones) */}
-        <div className="lg:hidden border-t border-[#E2EAEA] dark:border-[#1E3240] px-2 py-1 flex flex-nowrap overflow-x-auto justify-start sm:justify-center gap-1.5 bg-white dark:bg-[#0B1B26]">
-          {[
-            ['planner', 'Planeador'] as const,
-            ['colonias', 'Colonias'] as const,
-            ['routes', 'Avisos/Rutas'] as const,
-            ['suggestions', 'Sugerencias'] as const,
-            ['tutorial', 'Tutorial'] as const,
-            ...(isAdmin ? [['admin', 'Admin'] as const] : []),
-          ].map(([id, label]) => (
+      {/* Mobile / Tablet Floating Capsule Navigation Bar */}
+      <div className="lg:hidden no-scrollbar px-2.5 pt-1 pb-2 flex flex-nowrap overflow-x-auto justify-start sm:justify-center gap-1.5 z-30 snap-x">
+        {[
+          { id: 'planner' as const, label: 'Planeador' },
+          { id: 'colonias' as const, label: 'Colonias' },
+          { id: 'routes' as const, label: 'Avisos' },
+          { id: 'suggestions' as const, label: 'Sugerencias' },
+          { id: 'tutorial' as const, label: 'Tutorial' },
+          ...(isAdmin ? [{ id: 'admin' as const, label: 'Admin' }] : []),
+        ].map(({ id, label }) => {
+          const active = activeTab === id;
+          return (
             <button
               key={id}
               type="button"
@@ -1695,41 +1722,47 @@ export default function App() {
                 setActiveTab(id);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] font-semibold whitespace-nowrap text-center cursor-pointer transition-colors ${
-                activeTab === id
-                  ? 'bg-[#00736B] text-white shadow-2xs'
-                  : 'bg-[#F4F7F7] dark:bg-[#10202D] text-[#0B1F2E] dark:text-slate-200 hover:bg-[#E6EEEE]'
+              className={`snap-start relative px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-full text-[11px] sm:text-xs font-display font-bold whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer transition-colors border-2 ${
+                active
+                  ? 'text-white border-emerald-700 border-b-[3px] bg-gradient-to-r from-[#00B894] to-[#00CEC9] shadow-md shadow-emerald-500/25'
+                  : 'text-slate-700 dark:text-slate-200 bg-white/90 dark:bg-slate-900/90 border-slate-200 dark:border-slate-700'
               }`}
             >
               {label}
-              {id === 'routes' && activeAnnouncements.length > 0
-                ? ` (${activeAnnouncements.length})`
-                : ''}
+              {id === 'routes' && activeAnnouncements.length > 0 && (
+                <span className="relative inline-flex items-center justify-center min-w-[17px] h-[17px] px-1 rounded-full bg-rose-500 text-white font-mono-num text-[9px] font-extrabold leading-none">
+                  <span
+                    aria-hidden="true"
+                    className="animate-ping absolute inset-0 rounded-full bg-rose-500 opacity-60"
+                  />
+                  <span className="relative">{activeAnnouncements.length}</span>
+                </span>
+              )}
             </button>
-          ))}
-        </div>
-      </header>
+          );
+        })}
+      </div>
 
       {/* Floating Route-Ready Notification Toast */}
       {routeNotification && activeTab === 'planner' && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-3 left-1/2 -translate-x-1/2 lg:left-5 lg:translate-x-0 lg:bottom-5 z-50 w-[min(94vw,470px)]"
+          className="fixed bottom-4 left-1/2 -translate-x-1/2 lg:left-auto lg:right-5 lg:translate-x-0 lg:bottom-20 z-50 w-[min(94vw,430px)]"
         >
-          <div className="platabus-toast-in bg-[#00736B] text-white border border-teal-300/40 rounded-2xl px-3.5 py-2.5 shadow-xl flex items-center justify-between gap-2.5">
+          <div className="platabus-toast-in bg-[#0F172A] text-white border-2 border-emerald-400/70 rounded-3xl px-4 py-3 shadow-[0_18px_40px_-10px_rgba(0,184,148,0.45)] flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-white/20 text-white flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-[#00B894] to-[#00CEC9] text-white flex items-center justify-center shrink-0 border-b-2 border-emerald-700">
                 <Navigation className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <div className="text-xs font-extrabold leading-tight flex items-center gap-1.5">
-                  <span>¡Ruta encontrada!</span>
-                  <span className="font-mono-num text-teal-100">
-                    · {routeNotification.totalMin} min
+                <div className="text-xs font-display font-extrabold leading-tight flex items-center gap-1.5">
+                  <span>¡Ruta lista!</span>
+                  <span className="px-1.5 py-0.5 rounded-md bg-[#FACC15] text-[#0F172A] font-mono-num text-[10px] font-extrabold">
+                    {routeNotification.totalMin} min
                   </span>
                 </div>
-                <div className="text-[11px] text-teal-50/90 truncate">
+                <div className="text-[11px] text-slate-300 truncate mt-0.5">
                   {routeNotification.originName} → {routeNotification.destName}
                 </div>
               </div>
@@ -1738,23 +1771,16 @@ export default function App() {
               <button
                 type="button"
                 onClick={scrollToTripResult}
-                className="px-2.5 py-1.5 rounded-xl bg-white text-[#00736B] hover:bg-teal-50 text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                className="btn-3d px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#00B894] to-[#00CEC9] border-b-[3px] border-emerald-700 text-white text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
               >
                 <ArrowDown className="w-3 h-3" />
-                Ver ruta
-              </button>
-              <button
-                type="button"
-                onClick={scrollToTransitMap}
-                className="px-2.5 py-1.5 rounded-xl border border-white/35 hover:bg-white/15 text-[11px] font-semibold whitespace-nowrap cursor-pointer hidden sm:inline-flex"
-              >
-                Mapa
+                Ver
               </button>
               <button
                 type="button"
                 onClick={() => setRouteNotification(null)}
                 aria-label="Cerrar notificación de ruta"
-                className="p-1 rounded-lg text-teal-100 hover:text-white cursor-pointer"
+                className="p-1 rounded-lg text-slate-400 hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1767,440 +1793,327 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-[#0B1F2E] dark:bg-teal-700 text-white text-xs font-semibold shadow-xl flex items-center gap-2 border border-white/15"
+          className="fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-[#0F172A] text-white text-xs font-display font-bold shadow-2xl flex items-center gap-2 border-2 border-[#00CEC9]"
         >
-          <CheckCircle2 className="w-4 h-4 text-teal-300 dark:text-white shrink-0" />
+          <CheckCircle2 className="w-4 h-4 text-[#00CEC9] shrink-0" />
           <span>{reportToast}</span>
         </div>
       )}
-      {/* Compact Single-Line Collapsible Service Announcements Bar (Planner only) */}
-      {(activeTab === 'planner' || voiceMode || speakingId !== null) && (
+      {/* Compact Collapsible Service Notice Strip (shown only when alerts exist, or in non-planner voice mode) */}
+      {((activeTab === 'planner' && activeAnnouncements.length > 0) ||
+        voiceMode ||
+        speakingId !== null ||
+        voiceNotice) && (
         <section
           aria-label="Avisos principales del servicio"
-          className="max-w-[1480px] w-full mx-auto px-3 sm:px-6 pt-2.5 space-y-2"
+          className="w-full max-w-[1600px] mx-auto px-3 sm:px-5 pt-2 pb-1 space-y-2 z-30"
         >
-          {activeTab === 'planner' && (
+          {activeTab === 'planner' && activeAnnouncements.length > 0 && (
             <div
-              className={`rounded-2xl border px-3.5 py-2 shadow-sm transition-colors ${
-                activeAnnouncements.length > 0
-                  ? hasCriticalAlert
-                    ? 'bg-rose-50/95 dark:bg-rose-950/45 border-rose-200 dark:border-rose-700'
-                    : 'bg-amber-50/95 dark:bg-amber-950/40 border-amber-200 dark:border-amber-700'
-                  : 'bg-white dark:bg-[#0D1B26] border-[#E2EAEA] dark:border-[#1E3240]'
+              className={`rounded-2xl border px-3.5 py-2 backdrop-blur-xl transition-colors shadow-sm ${
+                hasCriticalAlert
+                  ? 'bg-rose-50/90 dark:bg-rose-950/60 border-rose-200/80 dark:border-rose-700/70'
+                  : 'bg-amber-50/90 dark:bg-amber-950/55 border-amber-200/80 dark:border-amber-700/70'
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0 flex-1">
-              {activeAnnouncements.length > 0 ? (
-                <Bell
-                  className={`w-4 h-4 shrink-0 ${
-                    hasCriticalAlert
-                      ? 'text-rose-600 dark:text-rose-400'
-                      : 'text-amber-600 dark:text-amber-400'
-                  }`}
-                />
-              ) : (
-                <CheckCircle2 className="w-4 h-4 text-[#00736B] dark:text-teal-400 shrink-0" />
-              )}
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-                <h2 className="text-xs sm:text-[13px] font-semibold text-[#0B1F2E] dark:text-white sm:whitespace-nowrap">
-                  {activeAnnouncements.length > 0
-                    ? hasCriticalAlert
-                      ? 'Alerta en vivo del servicio'
-                      : 'Avisos en Vivo del Servicio'
-                    : 'Servicio operando con normalidad'}
-                </h2>
-                <span className="text-xs text-slate-500 dark:text-slate-300 truncate max-w-full">
-                  {activeAnnouncements.length > 0
-                    ? `· ${activeAnnouncements.length} aviso${activeAnnouncements.length === 1 ? '' : 's'} vigente${activeAnnouncements.length === 1 ? '' : 's'}${!alertsExpanded && activeAnnouncements[0] ? ` — ${activeAnnouncements[0].title}` : ''}`
-                    : '· 30 rutas y 2 terminales · Gratuito ($0 MXN)'}
-                </span>
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <Bell
+                    className={`w-4 h-4 shrink-0 ${
+                      hasCriticalAlert
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : 'text-amber-600 dark:text-amber-400'
+                    }`}
+                  />
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                    <h2 className="text-xs font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+                      {hasCriticalAlert ? 'Alerta en vivo' : 'Avisos del servicio'}
+                    </h2>
+                    <span className="text-xs text-slate-600 dark:text-slate-300 truncate max-w-full">
+                      · {activeAnnouncements.length} vigente{activeAnnouncements.length === 1 ? '' : 's'}
+                      {!alertsExpanded && activeAnnouncements[0] ? ` — ${activeAnnouncements[0].title}` : ''}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => setAlertsExpanded((prev) => !prev)}
+                    aria-expanded={alertsExpanded}
+                    className="px-2.5 py-1 rounded-full border border-slate-200/80 dark:border-slate-700 bg-white/90 dark:bg-slate-900 hover:bg-slate-50 text-[11px] font-semibold text-slate-800 dark:text-slate-100 cursor-pointer whitespace-nowrap inline-flex items-center gap-1 transition-colors"
+                  >
+                    {alertsExpanded ? (
+                      <>
+                        <ChevronUp className="w-3.5 h-3.5" />
+                        Ocultar
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown className="w-3.5 h-3.5" />
+                        Detalles
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      isReadingSpotlightAlerts
+                        ? handleStopSpeaking()
+                        : handleSpeak(
+                            buildAnnouncementsSpeechText(activeAnnouncements),
+                            'spotlight-alerts'
+                          )
+                    }
+                    aria-label={
+                      isReadingSpotlightAlerts
+                        ? 'Detener lectura de avisos del servicio'
+                        : 'Escuchar avisos del servicio'
+                    }
+                    className="px-2.5 py-1 rounded-full border border-slate-200/80 dark:border-slate-700 bg-white/90 dark:bg-slate-900 hover:bg-slate-50 text-[11px] font-semibold text-slate-800 dark:text-slate-100 cursor-pointer whitespace-nowrap inline-flex items-center gap-1 transition-colors"
+                  >
+                    {isReadingSpotlightAlerts ? (
+                      <VolumeX className="w-3.5 h-3.5" />
+                    ) : (
+                      <Volume2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    )}
+                    {isReadingSpotlightAlerts ? 'Detener' : 'Escuchar'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOpenAlertsTab}
+                    className="px-2.5 py-1 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[11px] font-semibold cursor-pointer whitespace-nowrap transition-colors hover:bg-slate-800"
+                  >
+                    Ver todos
+                  </button>
+                </div>
               </div>
-            </div>
 
-            <div className="flex items-center gap-1.5 flex-wrap w-full sm:w-auto">
-              {activeAnnouncements.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setAlertsExpanded((prev) => !prev)}
-                  aria-expanded={alertsExpanded}
-                  className="px-2.5 py-1 rounded-xl border border-[#DCE6E6] dark:border-[#1E3240] bg-white/90 dark:bg-[#10202D] hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] text-[11px] font-semibold text-[#00736B] dark:text-teal-300 cursor-pointer whitespace-nowrap inline-flex items-center gap-1 transition-colors"
-                >
-                  {alertsExpanded ? (
-                    <>
-                      <ChevronUp className="w-3.5 h-3.5" />
-                      Ocultar
-                    </>
-                  ) : (
-                    <>
-                      <ChevronDown className="w-3.5 h-3.5" />
-                      Ver detalles
-                    </>
-                  )}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() =>
-                  isReadingSpotlightAlerts
-                    ? handleStopSpeaking()
-                    : handleSpeak(
-                        buildAnnouncementsSpeechText(activeAnnouncements),
-                        'spotlight-alerts'
-                      )
-                }
-                aria-label={
-                  isReadingSpotlightAlerts
-                    ? 'Detener lectura de avisos del servicio'
-                    : 'Escuchar avisos del servicio'
-                }
-                className="px-2.5 py-1 rounded-xl border border-[#DCE6E6] dark:border-[#1E3240] bg-white/90 dark:bg-[#10202D] hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] text-[11px] font-semibold text-[#0B1F2E] dark:text-white cursor-pointer whitespace-nowrap inline-flex items-center gap-1 transition-colors"
-              >
-                {isReadingSpotlightAlerts ? (
-                  <VolumeX className="w-3.5 h-3.5" />
-                ) : (
-                  <Volume2 className="w-3.5 h-3.5 text-[#00736B] dark:text-teal-400" />
-                )}
-                {isReadingSpotlightAlerts ? 'Detener' : 'Escuchar avisos'}
-              </button>
-              <button
-                type="button"
-                onClick={handleOpenAlertsTab}
-                className="px-2.5 py-1 rounded-xl border border-[#DCE6E6] dark:border-[#1E3240] bg-white/90 dark:bg-[#10202D] hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] text-[11px] font-semibold text-[#0B1F2E] dark:text-white cursor-pointer whitespace-nowrap transition-colors"
-              >
-                {activeAnnouncements.length > 0 ? 'Ver todos los avisos' : 'Historial de avisos'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('suggestions')}
-                className="hidden sm:inline-flex px-2.5 py-1 rounded-xl border border-[#DCE6E6] dark:border-[#1E3240] bg-white/90 dark:bg-[#10202D] hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D] text-[11px] font-semibold text-[#0B1F2E] dark:text-white cursor-pointer whitespace-nowrap items-center gap-1 transition-colors"
-              >
-                <MessageSquarePlus className="w-3.5 h-3.5 text-[#00736B] dark:text-teal-400" />
-                Sugerir cambio
-              </button>
-            </div>
-          </div>
+              {alertsExpanded && (
+                <div className="mt-2.5 pt-2.5 border-t border-black/5 dark:border-white/10 space-y-2.5">
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                    {(showAllSpotlightAlerts
+                      ? activeAnnouncements
+                      : activeAnnouncements.slice(0, 3)
+                    ).map((a) => {
+                      const isCrit = a.severity === 'critico';
+                      const isDelay = a.severity === 'demora';
+                      const badgeCls = isCrit
+                        ? 'platabus-alert-blink bg-rose-600 text-white'
+                        : isDelay
+                          ? 'bg-amber-500 text-white'
+                          : 'bg-emerald-600 text-white';
+                      const badgeText = isCrit ? 'CRÍTICO' : isDelay ? 'DEMORA' : 'INFO';
+                      const shownRoutes = a.affectedRoutes.slice(0, 8);
+                      const hiddenRoutesCount = Math.max(0, a.affectedRoutes.length - 8);
 
-          {activeAnnouncements.length > 0 && alertsExpanded && (
-            <div className="mt-2.5 pt-2.5 border-t border-black/5 dark:border-white/10 space-y-2.5">
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                {(showAllSpotlightAlerts
-                  ? activeAnnouncements
-                  : activeAnnouncements.slice(0, 3)
-                ).map((a) => {
-                  const isCrit = a.severity === 'critico';
-                  const isDelay = a.severity === 'demora';
-                  const cardCls = isCrit
-                    ? 'bg-white dark:bg-rose-950/75 border border-rose-300 dark:border-rose-600 shadow-2xs'
-                    : isDelay
-                      ? 'bg-white dark:bg-amber-950/70 border border-amber-300 dark:border-amber-600 shadow-2xs'
-                      : 'bg-white dark:bg-sky-950/70 border border-sky-200 dark:border-sky-600 shadow-2xs';
-                  const badgeCls = isCrit
-                    ? 'platabus-alert-blink bg-rose-600 text-white'
-                    : isDelay
-                      ? 'bg-amber-500 text-white'
-                      : 'bg-[#00736B] text-white';
-                  const badgeText = isCrit ? 'CRÍTICO' : isDelay ? 'DEMORA' : 'INFO';
-                  const shownRoutes = a.affectedRoutes.slice(0, 8);
-                  const hiddenRoutesCount = Math.max(0, a.affectedRoutes.length - 8);
-
-                  return (
-                    <div
-                      key={a.id}
-                      className={`${cardCls} rounded-2xl p-3 space-y-2 text-xs`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-start gap-1.5 min-w-0">
-                          {isCrit ? (
-                            <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-300 shrink-0 mt-0.5" />
-                          ) : (
-                            <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-300 shrink-0 mt-0.5" />
-                          )}
-                          <div className="min-w-0">
-                            <span
-                              className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wide mb-1 ${badgeCls}`}
-                            >
-                              {badgeText}
-                            </span>
-                            <div className="text-[13px] font-bold text-[#0B1F2E] dark:text-white leading-snug">
-                              {a.title}
-                            </div>
-                          </div>
-                        </div>
-                        {a.waitMinutes > 0 && (
-                          <span className="px-2 py-0.5 rounded-lg bg-[#00736B] text-white font-mono-num text-[11px] font-semibold shrink-0 whitespace-nowrap">
-                            ~{a.waitMinutes} min
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-slate-700 dark:text-slate-200 leading-snug line-clamp-2">
-                        {a.message}
-                      </p>
-                      <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                        {a.colonia && (
-                          <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 mr-0.5">
-                            {a.colonia} ·
-                          </span>
-                        )}
-                        {a.affectedRoutes.length >= ROUTE_CATALOG.length ? (
-                          <button
-                            type="button"
-                            onClick={handleOpenAlertsTab}
-                            className="px-2 py-0.5 rounded-lg bg-[#00736B] text-white text-[11px] font-semibold cursor-pointer"
-                          >
-                            Toda la red ({a.affectedRoutes.length} rutas)
-                          </button>
-                        ) : (
-                          <>
-                            {shownRoutes.map((code) => {
-                              const meta = ROUTE_BY_CODE[code];
-                              return (
-                                <button
-                                  key={code}
-                                  type="button"
-                                  onClick={() => handleSelectRouteFromOtherTab(code)}
-                                  className="px-2 py-0.5 rounded-lg text-[11px] font-bold text-white border border-black/10 cursor-pointer shadow-2xs hover:opacity-90"
-                                  style={{ backgroundColor: meta?.color ?? '#00736B' }}
+                      return (
+                        <div
+                          key={a.id}
+                          className="bg-white/95 dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-700/80 rounded-2xl p-3 space-y-2 text-xs shadow-sm"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-start gap-1.5 min-w-0">
+                              {isCrit ? (
+                                <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                              ) : (
+                                <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                              )}
+                              <div className="min-w-0">
+                                <span
+                                  className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wide mb-1 ${badgeCls}`}
                                 >
-                                  {code}
-                                </button>
-                              );
-                            })}
-                            {hiddenRoutesCount > 0 && (
+                                  {badgeText}
+                                </span>
+                                <div className="text-[13px] font-bold text-slate-900 dark:text-white leading-snug">
+                                  {a.title}
+                                </div>
+                              </div>
+                            </div>
+                            {a.waitMinutes > 0 && (
+                              <span className="px-2 py-0.5 rounded-full bg-slate-900 text-white font-mono-num text-[11px] font-semibold shrink-0 whitespace-nowrap">
+                                ~{a.waitMinutes} min
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-slate-600 dark:text-slate-300 leading-snug line-clamp-2">
+                            {a.message}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                            {a.colonia && (
+                              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mr-0.5">
+                                {a.colonia} ·
+                              </span>
+                            )}
+                            {a.affectedRoutes.length >= ROUTE_CATALOG.length ? (
                               <button
                                 type="button"
                                 onClick={handleOpenAlertsTab}
-                                className="px-2 py-0.5 rounded-lg border border-[#DCE6E6] dark:border-[#1E3240] bg-[#F4F7F7] dark:bg-[#10202D] text-[#0B1F2E] dark:text-white text-[11px] font-semibold cursor-pointer"
+                                className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[11px] font-semibold cursor-pointer"
                               >
-                                +{hiddenRoutesCount} rutas más
+                                Toda la red ({a.affectedRoutes.length})
                               </button>
+                            ) : (
+                              <>
+                                {shownRoutes.map((code) => {
+                                  const meta = ROUTE_BY_CODE[code];
+                                  return (
+                                    <button
+                                      key={code}
+                                      type="button"
+                                      onClick={() => handleSelectRouteFromOtherTab(code)}
+                                      className="px-2 py-0.5 rounded-full text-[11px] font-bold text-white cursor-pointer hover:opacity-90"
+                                      style={{ backgroundColor: meta?.color ?? '#059669' }}
+                                    >
+                                      {code}
+                                    </button>
+                                  );
+                                })}
+                                {hiddenRoutesCount > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={handleOpenAlertsTab}
+                                    className="px-2 py-0.5 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-[11px] font-semibold cursor-pointer"
+                                  >
+                                    +{hiddenRoutesCount} más
+                                  </button>
+                                )}
+                              </>
                             )}
-                          </>
-                        )}
-                      </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {activeAnnouncements.length > 3 && (
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => setShowAllSpotlightAlerts((prev) => !prev)}
+                        className="text-xs font-semibold underline text-emerald-700 dark:text-emerald-400 cursor-pointer"
+                      >
+                        {showAllSpotlightAlerts
+                          ? 'Mostrar solo los 3 principales'
+                          : `Mostrar los ${activeAnnouncements.length} avisos`}
+                      </button>
                     </div>
-                  );
-                })}
-              </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
-              {activeAnnouncements.length > 3 && (
-                <div className="flex justify-end">
+          {/* Voice Mode Strip */}
+          {(voiceMode || speakingId !== null || voiceNotice) && (
+            <div
+              role="region"
+              aria-label="Controles de audio para personas con baja visión o sin lectura"
+              className="surface-card rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+            >
+              <div className="flex items-center gap-2 font-medium text-slate-900 dark:text-white min-w-0">
+                <Volume2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span>
+                  {voiceNotice
+                    ? voiceNotice
+                    : speakingId
+                      ? 'Reproduciendo indicaciones por voz...'
+                      : 'Modo Voz activo: toca "Escuchar" o calcula un viaje para oírlo paso a paso.'}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {speechSupported && (
+                  <div
+                    role="group"
+                    aria-label="Velocidad de lectura por voz"
+                    className="inline-flex rounded-full bg-slate-100 dark:bg-slate-800 p-0.5 shrink-0"
+                  >
+                    {SPEECH_RATE_OPTIONS.map((opt) => {
+                      const active = accessibilitySettings.speechRate === opt.value;
+                      return (
+                        <button
+                          key={String(opt.value)}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => handleChangeSpeechRate(opt.value)}
+                          className={`min-h-[32px] px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                {lastSpokenRef.current && speechSupported && (
                   <button
                     type="button"
-                    onClick={() => setShowAllSpotlightAlerts((prev) => !prev)}
-                    className="text-xs font-semibold underline text-[#00736B] dark:text-teal-300 cursor-pointer"
+                    onClick={() => {
+                      if (lastSpokenRef.current) {
+                        handleSpeak(lastSpokenRef.current.text, lastSpokenRef.current.id);
+                      }
+                    }}
+                    className="min-h-[34px] px-3 py-1 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 text-slate-900 dark:text-white font-semibold cursor-pointer inline-flex items-center gap-1"
                   >
-                    {showAllSpotlightAlerts
-                      ? 'Mostrar solo los 3 principales'
-                      : `Mostrar los ${activeAnnouncements.length} avisos activos aquí`}
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Repetir
                   </button>
-                </div>
-              )}
-            </div>
-          )}
-            </div>
-          )}
-
-        {/* Dedicated Accessible Voice Control Strip when Voice Mode is active, audio is playing, or unsupported notice shown */}
-        {(voiceMode || speakingId !== null || voiceNotice) && (
-          <div
-            role="region"
-            aria-label="Controles de audio para personas con baja visión o sin lectura"
-            className="rounded-2xl border border-[#00736B]/40 dark:border-teal-500/60 bg-white dark:bg-[#0D1B26] shadow-sm px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
-          >
-            <div className="flex items-center gap-2 font-semibold text-[#0B1F2E] dark:text-white min-w-0">
-              <Volume2 className="w-4 h-4 text-[#00736B] dark:text-teal-400 shrink-0" />
-              <span>
-                {voiceNotice
-                  ? voiceNotice
-                  : speakingId
-                    ? 'Reproduciendo indicaciones por voz...'
-                    : 'Modo Voz activo: toca "Escuchar" o calcula un viaje para oírlo paso a paso.'}
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {speechSupported && (
-                <div
-                  role="group"
-                  aria-label="Velocidad de lectura por voz"
-                  className="inline-flex rounded-xl border border-[#DCE6E6] dark:border-[#1E3240] overflow-hidden shrink-0"
-                >
-                  {SPEECH_RATE_OPTIONS.map((opt) => {
-                    const active = accessibilitySettings.speechRate === opt.value;
-                    return (
-                      <button
-                        key={String(opt.value)}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => handleChangeSpeechRate(opt.value)}
-                        className={`min-h-[36px] px-2.5 py-1 text-[11px] font-semibold cursor-pointer transition-colors ${
-                          active
-                            ? 'bg-[#00736B] text-white'
-                            : 'bg-[#F4F7F7] dark:bg-[#10202D] text-[#0B1F2E] dark:text-slate-200 hover:bg-[#E6EEEE]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-              {lastSpokenRef.current && speechSupported && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (lastSpokenRef.current) {
-                      handleSpeak(lastSpokenRef.current.text, lastSpokenRef.current.id);
+                )}
+                {activePlan && speechSupported && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleSpeak(
+                        buildTripSpeechText(activePlan, PLATABUS_NETWORK.stops, liveCorridas),
+                        'trip-plan'
+                      )
                     }
-                  }}
-                  className="min-h-[36px] px-2.5 py-1 rounded-xl border border-[#DCE6E6] dark:border-[#1E3240] bg-[#F4F7F7] dark:bg-[#10202D] hover:bg-[#E6EEEE] text-[#0B1F2E] dark:text-white font-semibold cursor-pointer inline-flex items-center gap-1"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Repetir
-                </button>
-              )}
-              {activePlan && speechSupported && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleSpeak(
-                      buildTripSpeechText(activePlan, PLATABUS_NETWORK.stops, liveCorridas),
-                      'trip-plan'
-                    )
-                  }
-                  className="min-h-[36px] px-2.5 py-1 rounded-xl bg-[#00736B] hover:bg-[#005F58] text-white font-semibold cursor-pointer"
-                >
-                  Escuchar viaje
-                </button>
-              )}
-              {speakingId && (
-                <button
-                  type="button"
-                  onClick={handleStopSpeaking}
-                  className="min-h-[36px] px-3 py-1 rounded-xl bg-[#0B1F2E] dark:bg-rose-600 text-white font-bold cursor-pointer inline-flex items-center gap-1"
-                >
-                  <VolumeX className="w-3.5 h-3.5" />
-                  Detener
-                </button>
-              )}
-              {voiceNotice && (
-                <button
-                  type="button"
-                  onClick={() => setVoiceNotice(null)}
-                  aria-label="Cerrar aviso de voz"
-                  className="min-h-[36px] px-2 py-1 rounded-xl text-slate-500 hover:text-[#0B1F2E] dark:hover:text-white cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
+                    className="min-h-[34px] px-3 py-1 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold cursor-pointer"
+                  >
+                    Escuchar viaje
+                  </button>
+                )}
+                {speakingId && (
+                  <button
+                    type="button"
+                    onClick={handleStopSpeaking}
+                    className="min-h-[34px] px-3 py-1 rounded-full bg-slate-900 dark:bg-rose-600 text-white font-semibold cursor-pointer inline-flex items-center gap-1"
+                  >
+                    <VolumeX className="w-3.5 h-3.5" />
+                    Detener
+                  </button>
+                )}
+                {voiceNotice && (
+                  <button
+                    type="button"
+                    onClick={() => setVoiceNotice(null)}
+                    aria-label="Cerrar aviso de voz"
+                    className="min-h-[34px] px-2 py-1 rounded-full text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          )}
         </section>
       )}
 
-      {/* Google Drive-hosted Banners (Planner only) */}
-      {activeTab === 'planner' && <BannerStrip banners={activeBanners} />}
-
       {/* Main Content Workspace */}
       <main
-        className={`flex-1 w-full mx-auto px-2 sm:px-6 ${
+        className={`flex-1 w-full ${
           activeTab === 'planner'
-            ? gpsLiveActive
-              ? 'max-w-[1480px] py-2 sm:py-3.5 grid grid-cols-1 gap-3 items-start'
-              : 'max-w-[1480px] py-2 sm:py-3.5 grid grid-cols-1 lg:grid-cols-[440px_1fr] gap-3 sm:gap-5 items-start'
-            : 'max-w-4xl py-3 sm:py-4'
+            ? 'p-0'
+            : activeTab === 'colonias'
+              ? 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6'
+              : 'max-w-5xl mx-auto px-4 sm:px-6 py-6'
         }`}
       >
-        {/* Left Workspace Column (hidden while GPS mode is active on Planner) */}
-        {!(activeTab === 'planner' && gpsLiveActive) && (
-        <section
-          key={activeTab}
-          className={`platabus-panel-in space-y-3 min-w-0 ${
-            activeTab === 'planner' ? 'order-2 lg:order-1' : 'w-full'
-          }`}
-        >
-          {plannerNotice && activeTab === 'planner' && (
-            <div className="bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-700 text-amber-900 dark:text-amber-200 rounded-2xl shadow-sm px-3.5 py-2.5 text-xs">
-              {plannerNotice}
-            </div>
-          )}
-
-          {activeTab === 'planner' && (
-            <TripPlannerPanel
-              originStopIdx={originStopIdx}
-              destStopIdx={destStopIdx}
-              preference={preference}
-              scheduleMode={scheduleMode}
-              scheduleTime={scheduleTime}
-              prioritizeAccessible={prioritizeAccessible}
-              simpleMode={accessibilitySettings.simpleMode}
-              activePlan={activePlan}
-              resolvingWalkStreets={resolvingWalkStreets}
-              liveCorridas={liveCorridas}
-              activeAnnouncements={activeAnnouncements}
-              favoriteStopCodes={favoriteStopCodes}
-              recentTrips={recentTrips}
-              gpsBusy={gpsBusy}
-              gpsMessage={gpsMessage}
-              userLocation={userLocation}
-              gpsLiveActive={gpsLiveActive}
-              gpsSource={gpsSource}
-              gpsSimPlaying={gpsSimPlaying}
-              gpsMoving={gpsMoving}
-              tripStarted={tripStarted}
-              gpsVoiceEnabled={gpsVoiceEnabled}
-              liveGuidance={liveGuidance}
-              liveWalkSteps={liveWalkRoute?.steps ?? []}
-              liveWalkSource={liveWalkRoute?.streetSource ?? null}
-              nearbyLiveStops={nearbyLiveStops}
-              towardDestOptions={towardDestOptions}
-              onSwitchToNearbyOption={handleSwitchToNearbyOption}
-              onSelectOrigin={handleSelectOriginSmart}
-              onSelectDest={handleSelectDestSmart}
-              onSwapOriginDest={handleSwapOriginDest}
-              onChangePreference={(pref) => {
-                setPreference(pref);
-                if (originStopIdx !== null && destStopIdx !== null && activePlan) {
-                  handleCalculateTrip(originStopIdx, destStopIdx, pref, prioritizeAccessible);
-                }
-              }}
-              onChangeScheduleMode={(mode) => {
-                setScheduleMode(mode);
-                if (mode !== 'now' && !scheduleTime) {
-                  setScheduleTime(getCurrentHHMM());
-                }
-              }}
-              onChangeScheduleTime={setScheduleTime}
-              onChangePrioritizeAccessible={(next) => {
-                setPrioritizeAccessible(next);
-                if (originStopIdx !== null && destStopIdx !== null && activePlan) {
-                  handleCalculateTrip(originStopIdx, destStopIdx, preference, next);
-                }
-              }}
-              onCalculateTrip={() => handleCalculateTrip()}
-              onOpenGuidedTrip={() => setGuidedTripOpen(true)}
-              onStartPick={(t) => setPickTarget(t)}
-              onRequestGps={handleRequestGps}
-              onToggleLiveGps={handleToggleLiveGps}
-              onStartTripNavigation={handleStartTripNavigation}
-              onToggleGpsSim={handleToggleGpsSim}
-              onToggleGpsVoice={() => setGpsVoiceEnabled((v) => !v)}
-              onRecalculateFromGps={handleRecalculateFromGps}
-              onFocusStop={(idx) => {
-                const st = PLATABUS_NETWORK.stops[idx];
-                if (st) focusMapOn(st.ll, st.name, 15, false);
-              }}
-              onToggleFavoriteStop={handleToggleFavoriteStop}
-              onReplaySavedTrip={handleReplaySavedTrip}
-              onSpeakText={handleSpeak}
-              onStopSpeaking={handleStopSpeaking}
-              speakingId={speakingId}
-              highlightSeq={routeNotification?.seq ?? 0}
-              onViewMap={scrollToTransitMap}
-            />
-          )}
-
+        {/* Non-planner Views */}
+        {activeTab !== 'planner' && (
+          <section key={activeTab} className="platabus-panel-in space-y-5 min-w-0 w-full">
           {activeTab === 'colonias' && (
             <ColoniasPanel
               liveCorridas={liveCorridas}
@@ -2328,435 +2241,544 @@ export default function App() {
         </section>
         )}
 
-        {/* Right Map & Layer Control Column (Planner only) */}
+        {/* Framed Neo-Bento Planner Workspace Stage (Map protagonist min-h 78vh + Floating Left Card on Desktop) */}
         {activeTab === 'planner' && (
-        <section
-          id="transit-map-section"
-          className="scroll-mt-40 lg:scroll-mt-20 space-y-3 order-1 lg:order-2 lg:sticky lg:top-[72px] min-w-0"
-        >
-          <TransitMap
-            visibleCategories={visibleCategories}
-            visibleSuburbanCodes={visibleSuburbanCodes}
-            showExistingStops={showExistingStops}
-            showProposedStops={showProposedStops}
-            accessibleOnly={accessibleOnly}
-            selectedRouteCode={selectedRouteCode}
-            selectedVariant={selectedVariant}
-            originStopIdx={originStopIdx}
-            destStopIdx={destStopIdx}
-            activePlan={activePlan}
-            pickTarget={pickTarget}
-            userLocation={userLocation}
-            gpsLiveActive={gpsLiveActive}
-            gpsBusy={gpsBusy}
-            gpsFollowUser={gpsFollowUser}
-            gpsMessage={gpsMessage}
-            liveWalkPath={liveWalkRoute?.path ?? null}
-            onUserDragMap={() => setGpsFollowUser(false)}
-            onRecenterGps={() => setGpsFollowUser(true)}
-            onToggleLiveGps={handleToggleLiveGps}
-            liveGpsOverlay={
-              gpsLiveActive ? (
-                <LiveGpsCard
-                  compact
-                  guidance={liveGuidance}
-                  activePlan={activePlan}
-                  walkSteps={liveWalkRoute?.steps ?? []}
-                  walkSource={liveWalkRoute?.streetSource ?? null}
-                  nearbyStops={nearbyLiveStops}
-                  towardDestOptions={towardDestOptions}
-                  destStopName={
-                    destStopIdx !== null
-                      ? PLATABUS_NETWORK.stops[destStopIdx]?.name ?? null
-                      : null
-                  }
-                  isMoving={gpsMoving}
-                  tripStarted={tripStarted}
-                  accuracyMeters={
-                    typeof userLocation?.accuracy === 'number'
-                      ? userLocation.accuracy
-                      : null
-                  }
-                  gpsSource={gpsSource}
-                  simPlaying={gpsSimPlaying}
-                  voiceEnabled={gpsVoiceEnabled}
-                  canRecalculate={destStopIdx !== null && !!userLocation}
+          <div key="planner" className="platabus-panel-in">
+            <section
+              id="transit-map-section"
+              className="relative w-full max-w-[1640px] mx-auto px-2 sm:px-4 pt-2 pb-2 lg:min-h-[78vh] flex flex-col"
+            >
+              {/* Map Canvas (rounded-[2rem], border-2, deep shadow) */}
+              <div className="relative w-full lg:flex-1 lg:min-h-[78vh]">
+                <TransitMap
+                  fullBleed
+                  hasFloatingLeftPanel={!gpsLiveActive}
+                  visibleCategories={visibleCategories}
+                  visibleSuburbanCodes={visibleSuburbanCodes}
+                  showExistingStops={showExistingStops}
+                  showProposedStops={showProposedStops}
+                  accessibleOnly={accessibleOnly}
+                  selectedRouteCode={selectedRouteCode}
+                  selectedVariant={selectedVariant}
                   originStopIdx={originStopIdx}
                   destStopIdx={destStopIdx}
-                  onStartTrip={handleStartTripNavigation}
-                  onToggleVoice={() => setGpsVoiceEnabled((v) => !v)}
-                  onSpeakNow={handleSpeakLiveGps}
-                  onRecalculate={handleRecalculateFromGps}
-                  onToggleSim={handleToggleGpsSim}
-                  onStopGps={handleToggleLiveGps}
-                  onEndTrip={handleEndTrip}
-                  onSelectOriginStop={handleSelectOriginSmart}
-                  onSelectDestStop={handleSelectDestSmart}
-                  onSwitchToOption={handleSwitchToNearbyOption}
-                  onPickDestOnMap={() => setPickTarget('dest')}
-                  onAdjustMyLocation={() => setPickTarget('location')}
-                  onFocusStop={(idx) => {
-                    const st = PLATABUS_NETWORK.stops[idx];
-                    if (st) focusMapOn(st.ll, st.name, 16, false);
+                  activePlan={activePlan}
+                  pickTarget={pickTarget}
+                  userLocation={userLocation}
+                  gpsLiveActive={gpsLiveActive}
+                  gpsBusy={gpsBusy}
+                  gpsFollowUser={gpsFollowUser}
+                  gpsMessage={gpsMessage}
+                  liveWalkPath={liveWalkRoute?.path ?? null}
+                  onUserDragMap={() => setGpsFollowUser(false)}
+                  onRecenterGps={() => setGpsFollowUser(true)}
+                  onToggleLiveGps={handleToggleLiveGps}
+                  liveGpsOverlay={
+                    gpsLiveActive ? (
+                      <LiveGpsCard
+                        compact
+                        guidance={liveGuidance}
+                        activePlan={activePlan}
+                        walkSteps={liveWalkRoute?.steps ?? []}
+                        walkSource={liveWalkRoute?.streetSource ?? null}
+                        nearbyStops={nearbyLiveStops}
+                        towardDestOptions={towardDestOptions}
+                        destStopName={
+                          destStopIdx !== null
+                            ? PLATABUS_NETWORK.stops[destStopIdx]?.name ?? null
+                            : null
+                        }
+                        isMoving={gpsMoving}
+                        tripStarted={tripStarted}
+                        accuracyMeters={
+                          typeof userLocation?.accuracy === 'number'
+                            ? userLocation.accuracy
+                            : null
+                        }
+                        gpsSource={gpsSource}
+                        simPlaying={gpsSimPlaying}
+                        voiceEnabled={gpsVoiceEnabled}
+                        canRecalculate={destStopIdx !== null && !!userLocation}
+                        originStopIdx={originStopIdx}
+                        destStopIdx={destStopIdx}
+                        onStartTrip={handleStartTripNavigation}
+                        onToggleVoice={() => setGpsVoiceEnabled((v) => !v)}
+                        onSpeakNow={handleSpeakLiveGps}
+                        onRecalculate={handleRecalculateFromGps}
+                        onToggleSim={handleToggleGpsSim}
+                        onStopGps={handleToggleLiveGps}
+                        onEndTrip={handleEndTrip}
+                        onSelectOriginStop={handleSelectOriginSmart}
+                        onSelectDestStop={handleSelectDestSmart}
+                        onSwitchToOption={handleSwitchToNearbyOption}
+                        onPickDestOnMap={() => setPickTarget('dest')}
+                        onAdjustMyLocation={() => setPickTarget('location')}
+                        onFocusStop={(idx) => {
+                          const st = PLATABUS_NETWORK.stops[idx];
+                          if (st) focusMapOn(st.ll, st.name, 16, false);
+                        }}
+                      />
+                    ) : null
+                  }
+                  focusTarget={focusTarget}
+                  themeMode={themeMode}
+                  liveCorridas={liveCorridas}
+                  citizenReports={citizenReports}
+                  onSelectOrigin={handleSelectOriginSmart}
+                  onSelectDest={handleSelectDestSmart}
+                  onSelectRoute={(code) => {
+                    setActivePlan(null);
+                    setFocusTarget(null);
+                    setSelectedVariant('all');
+                    setSelectedRouteCode(code);
                   }}
+                  onSelectVariant={(variant) => setSelectedVariant(variant)}
+                  onClearRoute={() => {
+                    setSelectedRouteCode(null);
+                    setSelectedVariant('all');
+                  }}
+                  onMapPickLocation={handleMapPickLocation}
+                  onMapPickReportLocation={handleMapPickReportLocation}
+                  onOpenReportModal={handleOpenReportModal}
+                  onVoteReport={handleVoteReport}
+                  onCancelPick={() => setPickTarget(null)}
+                  onToggleFavoriteStop={handleToggleFavoriteStop}
+                  favoriteStopCodes={favoriteStopCodes}
+                  floatingControls={
+                    <div className="bg-white/94 dark:bg-slate-900/92 backdrop-blur-xl border-2 border-slate-900/12 dark:border-slate-700/80 rounded-3xl shadow-[0_14px_30px_-10px_rgba(15,23,42,0.22)] px-2.5 py-2 flex flex-nowrap overflow-x-auto lg:flex-wrap lg:overflow-visible items-center gap-1.5 max-w-full">
+                      <button
+                        type="button"
+                        onClick={() => toggleCategory('alimentadora')}
+                        aria-pressed={visibleCategories.alimentadora}
+                        className={`btn-3d px-3 py-1.5 rounded-full text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 border-b-[3px] ${
+                          visibleCategories.alimentadora
+                            ? 'bg-gradient-to-r from-[#EC4899] to-rose-500 text-white border-pink-700 shadow-md shadow-pink-500/35 scale-[1.02]'
+                            : 'bg-pink-50 dark:bg-slate-800 text-pink-700 dark:text-pink-300 border-pink-200 dark:border-slate-700'
+                        }`}
+                      >
+                        Alimentadoras y Aux. ({categoryCounts.alimentadora})
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => toggleCategory('troncal')}
+                        aria-pressed={visibleCategories.troncal}
+                        className={`btn-3d px-3 py-1.5 rounded-full text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 border-b-[3px] ${
+                          visibleCategories.troncal
+                            ? 'bg-gradient-to-r from-emerald-500 to-green-600 text-white border-emerald-800 shadow-md shadow-emerald-500/35 scale-[1.02]'
+                            : 'bg-emerald-50 dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-slate-700'
+                        }`}
+                      >
+                        Troncales ({categoryCounts.troncal})
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => toggleCategory('aeropuerto')}
+                        aria-pressed={visibleCategories.aeropuerto}
+                        className={`btn-3d px-3 py-1.5 rounded-full text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 border-b-[3px] ${
+                          visibleCategories.aeropuerto
+                            ? 'bg-[#0F172A] text-[#FACC15] border-black shadow-md shadow-slate-900/40 scale-[1.02]'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700'
+                        }`}
+                      >
+                        Aeropuerto ({categoryCounts.aeropuerto})
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedRouteCode(null);
+                          setVisibleSuburbanCodes((prev) => ({
+                            ...prev,
+                            TRAN01: !prev.TRAN01,
+                          }));
+                        }}
+                        aria-pressed={visibleSuburbanCodes.TRAN01}
+                        className={`btn-3d px-3 py-1.5 rounded-full text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 border-b-[3px] ${
+                          visibleSuburbanCodes.TRAN01
+                            ? 'bg-gradient-to-r from-[#2563EB] to-sky-500 text-white border-blue-800 shadow-md shadow-blue-500/35 scale-[1.02]'
+                            : 'bg-blue-50 dark:bg-slate-800 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-slate-700'
+                        }`}
+                      >
+                        TRAN01
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedRouteCode(null);
+                          setVisibleSuburbanCodes((prev) => ({
+                            ...prev,
+                            TACO01: !prev.TACO01,
+                          }));
+                        }}
+                        aria-pressed={visibleSuburbanCodes.TACO01}
+                        className={`btn-3d px-3 py-1.5 rounded-full text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 border-b-[3px] ${
+                          visibleSuburbanCodes.TACO01
+                            ? 'bg-gradient-to-r from-[#F97316] to-amber-500 text-white border-orange-700 shadow-md shadow-orange-500/35 scale-[1.02]'
+                            : 'bg-orange-50 dark:bg-slate-800 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-slate-700'
+                        }`}
+                      >
+                        TACO01
+                      </button>
+
+                      <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 mx-0.5 shrink-0" />
+
+                      <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer select-none whitespace-nowrap px-1">
+                        <input
+                          type="checkbox"
+                          checked={showExistingStops}
+                          onChange={(e) => setShowExistingStops(e.target.checked)}
+                          className="rounded border-slate-300 accent-[#00B894]"
+                        />
+                        Oficiales
+                      </label>
+                      <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer select-none whitespace-nowrap px-1">
+                        <input
+                          type="checkbox"
+                          checked={showProposedStops}
+                          onChange={(e) => setShowProposedStops(e.target.checked)}
+                          className="rounded border-slate-300 accent-[#EC4899]"
+                        />
+                        Alim.
+                      </label>
+                      <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer select-none whitespace-nowrap px-1">
+                        <input
+                          type="checkbox"
+                          checked={accessibleOnly}
+                          onChange={(e) => setAccessibleOnly(e.target.checked)}
+                          className="rounded border-slate-300 accent-[#2563EB]"
+                        />
+                        Accesibles
+                      </label>
+                      {(selectedRouteCode || activePlan || focusTarget) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedRouteCode(null);
+                            setActivePlan(null);
+                            setFocusTarget(null);
+                          }}
+                          className="btn-3d px-3 py-1 rounded-full bg-[#0F172A] dark:bg-[#FACC15] text-white dark:text-[#0F172A] border-b-[3px] border-black dark:border-amber-600 text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                        >
+                          <Compass className="w-3 h-3" />
+                          Ver red
+                        </button>
+                      )}
+                    </div>
+                  }
                 />
-              ) : null
-            }
-            focusTarget={focusTarget}
-            themeMode={themeMode}
-            liveCorridas={liveCorridas}
-            citizenReports={citizenReports}
-            onSelectOrigin={handleSelectOriginSmart}
-            onSelectDest={handleSelectDestSmart}
-            onSelectRoute={(code) => {
-              setActivePlan(null);
-              setFocusTarget(null);
-              setSelectedVariant('all');
-              setSelectedRouteCode(code);
-            }}
-            onSelectVariant={(variant) => setSelectedVariant(variant)}
-            onClearRoute={() => {
-              setSelectedRouteCode(null);
-              setSelectedVariant('all');
-            }}
-            onMapPickLocation={handleMapPickLocation}
-            onMapPickReportLocation={handleMapPickReportLocation}
-            onOpenReportModal={handleOpenReportModal}
-            onVoteReport={handleVoteReport}
-            onCancelPick={() => setPickTarget(null)}
-            onToggleFavoriteStop={handleToggleFavoriteStop}
-            favoriteStopCodes={favoriteStopCodes}
-            floatingControls={
-              <div className="bg-white/95 dark:bg-[#0D1B26]/95 backdrop-blur-md border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-md px-2.5 py-1.5 flex flex-nowrap overflow-x-auto lg:flex-wrap lg:overflow-visible items-center gap-x-2.5 gap-y-1.5 max-w-full">
-                <div className="flex flex-nowrap lg:flex-wrap items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => toggleCategory('alimentadora')}
-                    aria-pressed={visibleCategories.alimentadora}
-                    className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer border transition-colors whitespace-nowrap shrink-0 ${
-                      visibleCategories.alimentadora
-                        ? 'bg-gradient-to-r from-[#0D9488] via-[#9333EA] to-[#DB2777] text-white border-transparent shadow-xs'
-                        : 'bg-[#F4F7F7] dark:bg-[#10202D] text-[#0B1F2E] dark:text-slate-300 border-[#DCE6E6] dark:border-[#1E3240]'
-                    }`}
-                  >
-                    Alimentadoras y Aux. ({categoryCounts.alimentadora})
-                  </button>
 
-                  <button
-                    type="button"
-                    onClick={() => toggleCategory('troncal')}
-                    aria-pressed={visibleCategories.troncal}
-                    className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer border transition-colors whitespace-nowrap shrink-0 ${
-                      visibleCategories.troncal
-                        ? 'bg-[#16A34A] text-white border-[#16A34A]'
-                        : 'bg-[#F4F7F7] dark:bg-[#10202D] text-[#0B1F2E] dark:text-slate-300 border-[#DCE6E6] dark:border-[#1E3240]'
-                    }`}
-                  >
-                    Troncales ({categoryCounts.troncal})
-                  </button>
+                {/* Floating Playful Bento Trip Planner Card (Desktop Left Overlay / Mobile Stacked Below) */}
+                {!gpsLiveActive && (
+                  <div className="px-1 py-4 lg:p-0 lg:absolute lg:top-4 lg:left-4 lg:bottom-16 lg:w-[396px] lg:z-30 lg:overflow-y-auto floating-scroll lg:rounded-[1.75rem]">
+                    {plannerNotice && (
+                      <div className="mb-3 bg-amber-100/95 dark:bg-amber-950/90 border-2 border-amber-400 dark:border-amber-600 text-amber-950 dark:text-amber-100 rounded-2xl shadow-lg px-4 py-2.5 text-xs font-semibold backdrop-blur-md">
+                        {plannerNotice}
+                      </div>
+                    )}
+                    <TripPlannerPanel
+                      originStopIdx={originStopIdx}
+                      destStopIdx={destStopIdx}
+                      preference={preference}
+                      scheduleMode={scheduleMode}
+                      scheduleTime={scheduleTime}
+                      prioritizeAccessible={prioritizeAccessible}
+                      simpleMode={accessibilitySettings.simpleMode}
+                      activePlan={activePlan}
+                      resolvingWalkStreets={resolvingWalkStreets}
+                      liveCorridas={liveCorridas}
+                      activeAnnouncements={activeAnnouncements}
+                      favoriteStopCodes={favoriteStopCodes}
+                      recentTrips={recentTrips}
+                      gpsBusy={gpsBusy}
+                      gpsMessage={gpsMessage}
+                      userLocation={userLocation}
+                      gpsLiveActive={gpsLiveActive}
+                      gpsSource={gpsSource}
+                      gpsSimPlaying={gpsSimPlaying}
+                      gpsMoving={gpsMoving}
+                      tripStarted={tripStarted}
+                      gpsVoiceEnabled={gpsVoiceEnabled}
+                      liveGuidance={liveGuidance}
+                      liveWalkSteps={liveWalkRoute?.steps ?? []}
+                      liveWalkSource={liveWalkRoute?.streetSource ?? null}
+                      nearbyLiveStops={nearbyLiveStops}
+                      towardDestOptions={towardDestOptions}
+                      onSwitchToNearbyOption={handleSwitchToNearbyOption}
+                      onSelectOrigin={handleSelectOriginSmart}
+                      onSelectDest={handleSelectDestSmart}
+                      onSwapOriginDest={handleSwapOriginDest}
+                      onChangePreference={(pref) => {
+                        setPreference(pref);
+                        if (originStopIdx !== null && destStopIdx !== null && activePlan) {
+                          handleCalculateTrip(originStopIdx, destStopIdx, pref, prioritizeAccessible);
+                        }
+                      }}
+                      onChangeScheduleMode={(mode) => {
+                        setScheduleMode(mode);
+                        if (mode !== 'now' && !scheduleTime) {
+                          setScheduleTime(getCurrentHHMM());
+                        }
+                      }}
+                      onChangeScheduleTime={setScheduleTime}
+                      onChangePrioritizeAccessible={(next) => {
+                        setPrioritizeAccessible(next);
+                        if (originStopIdx !== null && destStopIdx !== null && activePlan) {
+                          handleCalculateTrip(originStopIdx, destStopIdx, preference, next);
+                        }
+                      }}
+                      onCalculateTrip={() => handleCalculateTrip()}
+                      onOpenGuidedTrip={() => setGuidedTripOpen(true)}
+                      onStartPick={(t) => setPickTarget(t)}
+                      onRequestGps={handleRequestGps}
+                      onToggleLiveGps={handleToggleLiveGps}
+                      onStartTripNavigation={handleStartTripNavigation}
+                      onToggleGpsSim={handleToggleGpsSim}
+                      onToggleGpsVoice={() => setGpsVoiceEnabled((v) => !v)}
+                      onRecalculateFromGps={handleRecalculateFromGps}
+                      onFocusStop={(idx) => {
+                        const st = PLATABUS_NETWORK.stops[idx];
+                        if (st) focusMapOn(st.ll, st.name, 15, false);
+                      }}
+                      onToggleFavoriteStop={handleToggleFavoriteStop}
+                      onReplaySavedTrip={handleReplaySavedTrip}
+                      onSpeakText={handleSpeak}
+                      onStopSpeaking={handleStopSpeaking}
+                      speakingId={speakingId}
+                      highlightSeq={routeNotification?.seq ?? 0}
+                      onViewMap={scrollToTransitMap}
+                    />
+                  </div>
+                )}
+              </div>
+            </section>
 
-                  <button
-                    type="button"
-                    onClick={() => toggleCategory('aeropuerto')}
-                    aria-pressed={visibleCategories.aeropuerto}
-                    className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer border transition-colors whitespace-nowrap shrink-0 ${
-                      visibleCategories.aeropuerto
-                        ? 'bg-[#111827] text-white border-[#111827] dark:border-slate-300'
-                        : 'bg-[#F4F7F7] dark:bg-[#10202D] text-[#0B1F2E] dark:text-slate-300 border-[#DCE6E6] dark:border-[#1E3240]'
-                    }`}
-                  >
-                    Aeropuerto ({categoryCounts.aeropuerto})
-                  </button>
+            {/* Below-the-fold Route Explorer Strip & Banners */}
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
+              <BannerStrip banners={activeBanners} />
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedRouteCode(null);
-                      setVisibleSuburbanCodes((prev) => ({
-                        ...prev,
-                        TRAN01: !prev.TRAN01,
-                      }));
-                    }}
-                    aria-pressed={visibleSuburbanCodes.TRAN01}
-                    className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer border transition-colors whitespace-nowrap shrink-0 ${
-                      visibleSuburbanCodes.TRAN01
-                        ? 'bg-[#2563EB] text-white border-[#2563EB]'
-                        : 'bg-[#F4F7F7] dark:bg-[#10202D] text-[#0B1F2E] dark:text-slate-300 border-[#DCE6E6] dark:border-[#1E3240]'
-                    }`}
-                  >
-                    TRAN01
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedRouteCode(null);
-                      setVisibleSuburbanCodes((prev) => ({
-                        ...prev,
-                        TACO01: !prev.TACO01,
-                      }));
-                    }}
-                    aria-pressed={visibleSuburbanCodes.TACO01}
-                    className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer border transition-colors whitespace-nowrap shrink-0 ${
-                      visibleSuburbanCodes.TACO01
-                        ? 'bg-[#EA580C] text-white border-[#EA580C]'
-                        : 'bg-[#F4F7F7] dark:bg-[#10202D] text-[#0B1F2E] dark:text-slate-300 border-[#DCE6E6] dark:border-[#1E3240]'
-                    }`}
-                  >
-                    TACO01
-                  </button>
+              <div
+                aria-label="Selector rápido de rutas alimentadoras y troncales"
+                className="surface-card rounded-[1.75rem] p-5 sm:p-6 space-y-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <span className="group w-10 h-10 rounded-2xl bg-gradient-to-br from-[#00B894] to-[#00CEC9] border-b-[3px] border-emerald-700 shadow-md shadow-emerald-500/25 flex items-center justify-center shrink-0">
+                      <Bus className="w-5 h-5 text-white" />
+                    </span>
+                    <div>
+                      <h2 className="text-lg font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight">
+                        Explora el recorrido de cada ruta
+                      </h2>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        Selecciona una línea para aislar su trazo exacto, sentido y horarios en el mapa.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 sm:inline-flex sm:flex-wrap items-center gap-1 w-full sm:w-auto bg-slate-100/95 dark:bg-slate-800/90 p-1.5 sm:p-1 rounded-2xl sm:rounded-full border border-slate-200 dark:border-slate-700">
+                    {(
+                      [
+                        ['alimentadora', 'Alimentadoras (25)'],
+                        ['troncal', 'Troncales (2)'],
+                        ['aeropuerto', 'Aeropuerto (1)'],
+                        ['suburbana', 'Suburbanas'],
+                        ['auxiliares', 'Auxiliares (2)'],
+                        ['all', `Todas (${ROUTE_CATALOG.length})`],
+                      ] as const
+                    ).map(([groupKey, label]) => {
+                      const isActive = explorerGroup === groupKey;
+                      return (
+                        <button
+                          key={groupKey}
+                          type="button"
+                          onClick={() => setExplorerGroup(groupKey)}
+                          className={`relative px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-full text-[11px] sm:text-xs font-display font-bold cursor-pointer whitespace-nowrap text-center shrink-0 transition-colors ${
+                            isActive
+                              ? 'text-white'
+                              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                          }`}
+                        >
+                          {isActive && (
+                            <motion.span
+                              layoutId="explorerGroup"
+                              transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+                              className="absolute inset-0 rounded-xl sm:rounded-full bg-[#0F172A] dark:bg-gradient-to-r dark:from-[#00B894] dark:to-[#00CEC9] border-b-[2px] border-black dark:border-emerald-700 shadow-sm"
+                            />
+                          )}
+                          <span className="relative z-10">{label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
-                <div className="w-px h-4 bg-[#E2EAEA] dark:bg-[#1E3240] shrink-0" />
+                <div className="flex flex-wrap gap-2">
+                  {explorerRoutes.map((route) => {
+                    const isSelected = selectedRouteCode === route.code;
+                    const liveStatus = liveCorridas[route.code]?.status ?? 'normal';
+                    const shortLabel = getShortRouteLabel(route);
+                    return (
+                      <button
+                        key={route.code}
+                        type="button"
+                        onClick={() => handleQuickPreviewRoute(route.code)}
+                        aria-pressed={isSelected}
+                        title={`${route.code} · ${route.name}`}
+                        className={`btn-3d px-3 py-1.5 rounded-2xl border-2 border-b-[3px] text-xs font-extrabold cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                          isSelected
+                            ? 'text-white shadow-md border-black/25'
+                            : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border-slate-200 border-b-slate-300 dark:border-slate-700 hover:border-slate-300'
+                        }`}
+                        style={
+                          isSelected
+                            ? { backgroundColor: route.color }
+                            : undefined
+                        }
+                      >
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${isSelected ? 'bg-white' : ''}`}
+                          style={!isSelected ? { backgroundColor: route.color } : undefined}
+                        />
+                        <span>{route.code}</span>
+                        {route.htmlGroup === 'Auxiliares' && (
+                          <span
+                            className={`text-[10px] font-medium ${
+                              isSelected ? 'text-white/90' : 'text-slate-400'
+                            }`}
+                          >
+                            Aux
+                          </span>
+                        )}
+                        {liveStatus !== 'normal' && (
+                          <span
+                            className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0"
+                            title={`Estado: ${liveStatus}`}
+                          />
+                        )}
+                        {isSelected && (
+                          <span className="hidden sm:inline font-normal text-[11px] opacity-95 max-w-[140px] truncate">
+                            · {shortLabel}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
 
-                <div className="flex flex-nowrap lg:flex-wrap items-center gap-2.5 shrink-0 text-[11px] font-medium text-[#0B1F2E] dark:text-slate-200">
-                  <label className="inline-flex items-center gap-1 cursor-pointer select-none whitespace-nowrap">
-                    <input
-                      type="checkbox"
-                      checked={showExistingStops}
-                      onChange={(e) => setShowExistingStops(e.target.checked)}
-                      className="rounded border-[#DCE6E6] accent-[#00736B]"
-                    />
-                    Paradas oficiales
-                  </label>
-                  <label className="inline-flex items-center gap-1 cursor-pointer select-none whitespace-nowrap">
-                    <input
-                      type="checkbox"
-                      checked={showProposedStops}
-                      onChange={(e) => setShowProposedStops(e.target.checked)}
-                      className="rounded border-[#DCE6E6] accent-[#9333EA]"
-                    />
-                    Paradas alimentadoras (color)
-                  </label>
-                  <label className="inline-flex items-center gap-1 cursor-pointer select-none whitespace-nowrap">
-                    <input
-                      type="checkbox"
-                      checked={accessibleOnly}
-                      onChange={(e) => setAccessibleOnly(e.target.checked)}
-                      className="rounded border-[#DCE6E6] accent-[#00736B]"
-                    />
-                    Accesibles
-                  </label>
-                  {(selectedRouteCode || activePlan || focusTarget) && (
+                  {selectedRouteCode && (
                     <button
                       type="button"
                       onClick={() => {
                         setSelectedRouteCode(null);
-                        setActivePlan(null);
-                        setFocusTarget(null);
+                        setSelectedVariant('all');
                       }}
-                      className="px-2 py-0.5 rounded-lg bg-[#00736B] hover:bg-[#005F58] text-white font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                      className="px-3 py-1.5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 hover:opacity-90 transition-all"
                     >
-                      <Compass className="w-3 h-3" />
-                      Ver toda la red
+                      Ver todas
                     </button>
                   )}
                 </div>
-              </div>
-            }
-          />
 
-          {/* Clickable Feeder & Trunk Route Selector Strip (clean card below map so map stays high) */}
-          <div
-            aria-label="Selector rápido de rutas alimentadoras y troncales"
-            className="bg-white dark:bg-[#0D1B26] border border-[#E2EAEA] dark:border-[#1E3240] rounded-2xl shadow-sm p-3.5 space-y-2.5"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs font-bold text-[#0B1F2E] dark:text-white flex items-center gap-1.5">
-                <Bus className="w-3.5 h-3.5 text-[#00736B] dark:text-teal-400" />
-                <span>Ver recorrido exacto de cada ruta en el mapa:</span>
-              </div>
-              <div className="flex flex-wrap items-center gap-1">
-                {(
-                  [
-                    ['alimentadora', 'Alimentadoras (25)'],
-                    ['troncal', 'Troncales (2)'],
-                    ['aeropuerto', 'Aeropuerto (1)'],
-                    ['suburbana', 'TRAN01 · TACO01'],
-                    ['auxiliares', 'Auxiliares (2)'],
-                    ['all', `Todas (${ROUTE_CATALOG.length})`],
-                  ] as const
-                ).map(([groupKey, label]) => (
-                  <button
-                    key={groupKey}
-                    type="button"
-                    onClick={() => setExplorerGroup(groupKey)}
-                    className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
-                      explorerGroup === groupKey
-                        ? 'bg-[#00736B] text-white shadow-2xs'
-                        : 'bg-[#F4F7F7] dark:bg-[#10202D] text-[#0B1F2E] dark:text-slate-200 hover:bg-[#E6EEEE] dark:hover:bg-[#172C3D]'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              {explorerRoutes.map((route) => {
-                const isSelected = selectedRouteCode === route.code;
-                const liveStatus = liveCorridas[route.code]?.status ?? 'normal';
-                const shortLabel = getShortRouteLabel(route);
-                return (
-                  <button
-                    key={route.code}
-                    type="button"
-                    onClick={() => handleQuickPreviewRoute(route.code)}
-                    aria-pressed={isSelected}
-                    title={`${route.code} · ${route.name}`}
-                    className={`px-2.5 py-1 rounded-xl border text-xs font-semibold cursor-pointer transition-all inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                      isSelected
-                        ? 'text-white shadow-sm ring-2 ring-offset-1 ring-[#00736B] dark:ring-teal-400 dark:ring-offset-[#0D1B26]'
-                        : 'bg-white dark:bg-[#10202D] text-[#0B1F2E] dark:text-slate-100 border-[#DCE6E6] dark:border-[#1E3240] hover:border-[#00736B]/50 dark:hover:border-teal-400/60'
-                    }`}
-                    style={
-                      isSelected
-                        ? { backgroundColor: route.color, borderColor: route.color }
-                        : undefined
-                    }
-                  >
-                    <span
-                      className={`w-2 h-2 rounded-full shrink-0 ${isSelected ? 'bg-white' : ''}`}
-                      style={!isSelected ? { backgroundColor: route.color } : undefined}
-                    />
-                    <span>{route.code}</span>
-                    {route.htmlGroup === 'Auxiliares' && (
-                      <span
-                        className={`text-[10px] font-semibold ${
-                          isSelected ? 'text-white/90' : 'text-slate-500 dark:text-slate-400'
-                        }`}
-                      >
-                        Aux
-                      </span>
-                    )}
-                    {liveStatus !== 'normal' && (
-                      <span
-                        className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0"
-                        title={`Estado: ${liveStatus}`}
-                      />
-                    )}
-                    {isSelected && (
-                      <span className="hidden sm:inline font-medium text-[11px] opacity-95 max-w-[140px] truncate">
-                        · {shortLabel}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-
-              {selectedRouteCode && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedRouteCode(null);
-                    setSelectedVariant('all');
-                  }}
-                  className="px-2.5 py-1 rounded-xl border border-[#DCE6E6] dark:border-[#1E3240] bg-[#F4F7F7] dark:bg-[#10202D] text-[#0B1F2E] dark:text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 hover:bg-[#E6EEEE] dark:hover:bg-[#172C3D]"
-                >
-                  Ver todas
-                </button>
-              )}
-            </div>
-
-            {previewRouteMeta && (
-              <div className="rounded-xl border border-[#E2EAEA] dark:border-[#1E3240] bg-[#F8FAFA] dark:bg-[#10202D] px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="min-w-0 space-y-1 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span
-                      className="px-2 py-0.5 rounded-lg text-white border border-black/10 text-[11px] font-bold shrink-0"
-                      style={{ backgroundColor: previewRouteMeta.color }}
-                    >
-                      {previewRouteMeta.code}
-                    </span>
-                    <span className="font-bold text-[#0B1F2E] dark:text-white">
-                      {liveCorridas[previewRouteMeta.code]?.routeName || previewRouteMeta.name}
-                    </span>
-                    <span className="text-[11px] font-mono-num text-slate-600 dark:text-slate-300">
-                      · {previewRouteStopsCount} paradas · Cada{' '}
-                      {liveCorridas[previewRouteMeta.code]?.frequencyMinutes ??
-                        previewRouteMeta.defaultFrequencyMin}{' '}
-                      min ({liveCorridas[previewRouteMeta.code]?.firstRun ?? previewRouteMeta.firstRun}–
-                      {liveCorridas[previewRouteMeta.code]?.lastRun ?? previewRouteMeta.lastRun})
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-700 dark:text-slate-200 leading-snug">
-                    <b>Recorrido:</b> {previewRouteMeta.corridorSummary}
-                  </p>
-                  {previewRouteMeta.colonias.length > 0 && (
-                    <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
-                      <b>Colonias y zonas:</b>{' '}
-                      {previewRouteMeta.colonias.slice(0, 6).join(' · ')}
-                      {previewRouteMeta.colonias.length > 6
-                        ? ` (+${previewRouteMeta.colonias.length - 6} más)`
-                        : ''}
-                    </p>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto min-w-0 max-w-full">
-                  {previewRouteTracesCount > 1 && (
-                    <div className="inline-flex rounded-xl border border-[#DCE6E6] dark:border-[#1E3240] overflow-hidden shrink-0">
-                      {(['all', 1, 2] as const).map((v) => (
-                        <button
-                          key={String(v)}
-                          type="button"
-                          onClick={() => setSelectedVariant(v)}
-                          className={`px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
-                            selectedVariant === v
-                              ? 'bg-[#00736B] text-white'
-                              : 'bg-white dark:bg-[#0D1B26] text-[#0B1F2E] dark:text-slate-200 hover:bg-[#F4F7F7] dark:hover:bg-[#172C3D]'
-                          }`}
+                {previewRouteMeta && (
+                  <div className="rounded-2xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/90 dark:bg-slate-900/80 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+                    <div className="min-w-0 space-y-1 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className="px-2.5 py-0.5 rounded-full text-white text-[11px] font-bold shrink-0"
+                          style={{ backgroundColor: previewRouteMeta.color }}
                         >
-                          {v === 'all' ? 'Ambos' : v === 1 ? 'Ida' : 'Vuelta'}
-                        </button>
-                      ))}
+                          {previewRouteMeta.code}
+                        </span>
+                        <span className="font-bold text-slate-900 dark:text-white text-sm">
+                          {liveCorridas[previewRouteMeta.code]?.routeName || previewRouteMeta.name}
+                        </span>
+                        <span className="text-xs font-mono-num text-slate-500 dark:text-slate-400">
+                          · {previewRouteStopsCount} paradas · Cada{' '}
+                          {liveCorridas[previewRouteMeta.code]?.frequencyMinutes ??
+                            previewRouteMeta.defaultFrequencyMin}{' '}
+                          min ({liveCorridas[previewRouteMeta.code]?.firstRun ?? previewRouteMeta.firstRun}–
+                          {liveCorridas[previewRouteMeta.code]?.lastRun ?? previewRouteMeta.lastRun})
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                        <strong className="text-slate-900 dark:text-white">Recorrido:</strong> {previewRouteMeta.corridorSummary}
+                      </p>
+                      {previewRouteMeta.colonias.length > 0 && (
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          <strong className="text-slate-700 dark:text-slate-200">Colonias:</strong>{' '}
+                          {previewRouteMeta.colonias.slice(0, 6).join(' · ')}
+                          {previewRouteMeta.colonias.length > 6
+                            ? ` (+${previewRouteMeta.colonias.length - 6} más)`
+                            : ''}
+                        </p>
+                      )}
                     </div>
-                  )}
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const sid = `map-route-${previewRouteMeta.code}`;
-                      if (speakingId === sid) {
-                        handleStopSpeaking();
-                      } else {
-                        handleSpeak(
-                          buildRouteSpeechText(
-                            previewRouteMeta,
-                            liveCorridas[previewRouteMeta.code]
-                          ),
-                          sid
-                        );
-                      }
-                    }}
-                    className="px-2.5 py-1 rounded-xl border border-[#DCE6E6] dark:border-[#1E3240] bg-white dark:bg-[#0D1B26] text-[#0B1F2E] dark:text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    {speakingId === `map-route-${previewRouteMeta.code}` ? (
-                      <VolumeX className="w-3.5 h-3.5" />
-                    ) : (
-                      <Volume2 className="w-3.5 h-3.5 text-[#00736B] dark:text-teal-400" />
-                    )}
-                    {speakingId === `map-route-${previewRouteMeta.code}`
-                      ? 'Detener'
-                      : 'Escuchar'}
-                  </button>
+                    <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                      {previewRouteTracesCount > 1 && (
+                        <div className="inline-flex rounded-full bg-slate-200/70 dark:bg-slate-800 p-0.5 shrink-0">
+                          {(['all', 1, 2] as const).map((v) => (
+                            <button
+                              key={String(v)}
+                              type="button"
+                              onClick={() => setSelectedVariant(v)}
+                              className={`px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer transition-colors ${
+                                selectedVariant === v
+                                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                              }`}
+                            >
+                              {v === 'all' ? 'Ambos' : v === 1 ? 'Ida' : 'Vuelta'}
+                            </button>
+                          ))}
+                        </div>
+                      )}
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRoutesPanelSection('rutas');
-                      setActiveTab('routes');
-                    }}
-                    className="px-2.5 py-1 rounded-xl bg-[#00736B] hover:bg-[#005F58] text-white text-[11px] font-semibold cursor-pointer"
-                  >
-                    Ver paradas
-                  </button>
-                </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const sid = `map-route-${previewRouteMeta.code}`;
+                          if (speakingId === sid) {
+                            handleStopSpeaking();
+                          } else {
+                            handleSpeak(
+                              buildRouteSpeechText(
+                                previewRouteMeta,
+                                liveCorridas[previewRouteMeta.code]
+                              ),
+                              sid
+                            );
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:bg-slate-50 transition-colors"
+                      >
+                        {speakingId === `map-route-${previewRouteMeta.code}` ? (
+                          <VolumeX className="w-3.5 h-3.5" />
+                        ) : (
+                          <Volume2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        )}
+                        {speakingId === `map-route-${previewRouteMeta.code}`
+                          ? 'Detener'
+                          : 'Escuchar'}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRoutesPanelSection('rutas');
+                          setActiveTab('routes');
+                        }}
+                        className="px-3.5 py-1.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-500 text-white text-xs font-semibold cursor-pointer shadow-sm hover:opacity-95 transition-opacity"
+                      >
+                        Ver paradas
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
-            )}
+            </div>
           </div>
-        </section>
         )}
       </main>
 
@@ -2838,5 +2860,6 @@ export default function App() {
         onSubmit={handleSubmitCitizenReport}
       />
     </div>
+    </MotionConfig>
   );
 }
